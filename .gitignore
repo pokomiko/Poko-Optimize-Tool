@@ -1,0 +1,7 @@
+# Files of optimized avatars and outfits. They hold parts of bought models and must never be uploaded
+/Generated/
+/Generated.meta
+
+# Packages belong to the releases
+*.unitypackage
+*.unitypackage.meta
