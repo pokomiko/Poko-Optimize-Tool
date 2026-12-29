@@ -5,36 +5,82 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Poko Optimized Tool - Add to VCC</title>
 <meta name="description" content="Makes VRChat avatars lighter inside Unity. Add the tool to the VRChat Creator Companion.">
+<meta name="theme-color" content="#cdeafb">
 <link rel="icon" href="Icon.png">
 <style>
-  :root { color-scheme: light dark; --bg: #eef7fd; --card: #ffffff; --text: #1f3342; --soft: #587083; --line: #cfe4f2; --main: #1f6f9f; --on: #ffffff; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #14202a; --card: #1c2b37; --text: #e6f1f8; --soft: #a3bac9; --line: #30485a; --main: #a5d8f5; --on: #10222e; } }
+  @font-face { font-family: Mitr; src: url(fonts/Mitr-Regular.ttf); font-weight: 400; font-display: swap; }
+  @font-face { font-family: Mitr; src: url(fonts/Mitr-SemiBold.ttf); font-weight: 600; font-display: swap; }
+  :root { color-scheme: light; --text: #2c4a62; --soft: #4d6d85; --deep: #1d5f8c; --blue: #a9dcf7; --blue-low: #7fc3ea; --pale: #eaf7fe; --line: #c5e5f6; }
   * { box-sizing: border-box; }
-  body { margin: 0; padding: 40px 16px; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, "Segoe UI", sans-serif; }
-  main { max-width: 620px; margin: 0 auto; }
-  header { text-align: center; }
-  h1 { margin: 12px 0 4px; font-size: 28px; line-height: 1.25; }
-  h2 { margin: 0 0 12px; font-size: 18px; }
+  body { margin: 0; min-height: 100vh; background: linear-gradient(#c9e8fa, #e3f4fd 420px, #f3fbff); color: var(--text); font: 16px/1.65 Mitr, "Segoe UI", system-ui, sans-serif; overflow-x: hidden; }
+  a { color: var(--deep); }
+  b, h1, h2 { font-weight: 600; }
   p { margin: 0 0 12px; }
-  a { color: var(--main); }
+
+  .sky { position: absolute; inset: 0 0 auto; height: 460px; overflow: hidden; pointer-events: none; }
+  .sky svg { position: absolute; fill: #fff; }
+  .c1 { left: 6%; top: 70px; width: 170px; opacity: .9; animation: drift 11s ease-in-out infinite alternate; }
+  .c2 { right: 5%; top: 130px; width: 210px; opacity: .85; animation: drift 14s ease-in-out infinite alternate-reverse; }
+  .c3 { left: 18%; top: 300px; width: 110px; opacity: .65; animation: drift 9s ease-in-out infinite alternate-reverse; }
+  .c4 { right: 20%; top: 28px; width: 90px; opacity: .7; animation: drift 12s ease-in-out infinite alternate; }
+  .sky .star { fill: #ffe48a; animation: twinkle 3s ease-in-out infinite; }
+  .s1 { left: 27%; top: 90px; width: 22px; }
+  .s2 { right: 28%; top: 210px; width: 28px; animation-delay: 1s; }
+  .s3 { right: 12%; top: 60px; width: 16px; animation-delay: 2s; }
+  @keyframes drift { from { transform: translateX(-12px); } to { transform: translateX(18px); } }
+  @keyframes twinkle { 50% { transform: scale(.7) rotate(12deg); opacity: .6; } }
+  @keyframes float { 50% { transform: translateY(-8px); } }
+
+  main { position: relative; max-width: 660px; margin: 0 auto; padding: 48px 16px 40px; }
+  header { text-align: center; }
+  header img { display: block; margin: 0 auto; border-radius: 30px; box-shadow: 0 0 0 6px #fff, 0 14px 28px rgba(74, 150, 196, .28); animation: float 5s ease-in-out infinite; }
+  h1 { margin: 26px 0 4px; font-size: 34px; line-height: 1.25; color: var(--deep); }
   .soft { color: var(--soft); }
-  section { margin-top: 24px; padding: 24px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-  .button, button { display: inline-block; padding: 12px 24px; border: 0; border-radius: 8px; background: var(--main); color: var(--on); font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; }
-  .button:focus-visible, button:focus-visible, input:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
-  .link { display: flex; flex-wrap: wrap; gap: 8px; }
-  input { flex: 1 1 280px; min-width: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: 14px ui-monospace, Consolas, monospace; }
-  ol { margin: 0; padding-left: 22px; }
-  li { margin-bottom: 6px; }
-  footer { margin-top: 24px; text-align: center; }
+
+  .button, button { display: inline-block; border: 0; border-radius: 999px; background: var(--blue); color: #153f5c; font: inherit; font-weight: 600; text-decoration: none; cursor: pointer; box-shadow: 0 4px 0 var(--blue-low); transition: transform .12s, box-shadow .12s, background .12s; }
+  .button { margin: 10px 0 4px; padding: 14px 38px; font-size: 19px; }
+  button { padding: 10px 24px; min-width: 104px; }
+  .button:hover, button:hover { background: #bce5fa; }
+  .button:active, button:active { transform: translateY(4px); box-shadow: 0 0 0 var(--blue-low); }
+  .button:focus-visible, button:focus-visible, input:focus-visible, a:focus-visible { outline: 3px solid var(--deep); outline-offset: 3px; }
+
+  section { margin-top: 24px; padding: 24px 26px; background: #fff; border: 2px solid var(--line); border-radius: 26px; box-shadow: 0 8px 22px rgba(98, 170, 212, .16); }
+  h2 { margin: 0 0 10px; font-size: 20px; line-height: 1.35; color: var(--deep); }
+  section > :last-child { margin-bottom: 0; }
+  .link { display: flex; flex-wrap: wrap; gap: 10px; padding-bottom: 4px; }
+  input { flex: 1 1 280px; min-width: 0; padding: 12px 16px; border: 2px solid var(--line); border-radius: 999px; background: var(--pale); color: var(--text); font: 13px ui-monospace, Consolas, monospace; }
+  ol { margin: 0; padding: 0; list-style: none; counter-reset: step; }
+  li { position: relative; padding: 4px 0 4px 46px; margin-bottom: 8px; counter-increment: step; }
+  li:last-child { margin-bottom: 0; }
+  li::before { content: counter(step); position: absolute; left: 0; top: 1px; width: 32px; height: 32px; border-radius: 50%; background: var(--blue); color: #153f5c; font-weight: 600; line-height: 32px; text-align: center; }
+  code { padding: 2px 8px; border-radius: 8px; background: var(--pale); font: 14px ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+  footer { margin-top: 28px; text-align: center; font-size: 15px; }
+
+  @media (max-width: 760px) { .c4 { display: none; } .c1 { left: -80px; } .c2 { right: -120px; top: 96px; } .c3 { left: -30px; } .s1 { left: 14%; } .s2 { right: 8%; top: 280px; } }
+  @media (max-width: 480px) { h1 { font-size: 28px; } section { padding: 20px 18px; } .link button { width: 100%; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="cloud" viewBox="0 0 120 60"><path d="M26 58a18 18 0 0 1-3-35.700A25 25 0 0 1 69 15a20 20 0 0 1 29 13 15.500 15.500 0 0 1-2 30z"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="M12 0c1.500 8 4 10.500 12 12-8 1.500-10.500 4-12 12-1.500-8-4-10.500-12-12 8-1.500 10.500-4 12-12z"/></symbol>
+</svg>
+<div class="sky" aria-hidden="true">
+  <svg class="c1" viewBox="0 0 120 60"><use href="#cloud"/></svg>
+  <svg class="c2" viewBox="0 0 120 60"><use href="#cloud"/></svg>
+  <svg class="c3" viewBox="0 0 120 60"><use href="#cloud"/></svg>
+  <svg class="c4" viewBox="0 0 120 60"><use href="#cloud"/></svg>
+  <svg class="star s1" viewBox="0 0 24 24"><use href="#star"/></svg>
+  <svg class="star s2" viewBox="0 0 24 24"><use href="#star"/></svg>
+  <svg class="star s3" viewBox="0 0 24 24"><use href="#star"/></svg>
+</div>
 <main>
   <header>
-    <img src="Icon.png" width="96" height="96" alt="">
+    <img src="Icon.png" width="128" height="128" alt="">
     <h1>Poko Optimized Tool</h1>
-    <p class="soft">Makes VRChat avatars lighter inside Unity. The original is never changed.</p>
-    <p><a class="button" href="vcc://vpm/addRepo?url=https%3A%2F%2Fpokomiko.github.io%2FPoko-Optimize-Tool%2Findex.json">Add to VCC</a></p>
+    <p class="soft">Makes VRChat avatars lighter inside Unity.<br>The original is never changed.</p>
+    <a class="button" href="vcc://vpm/addRepo?url=https%3A%2F%2Fpokomiko.github.io%2FPoko-Optimize-Tool%2Findex.json">Add to VCC</a>
   </header>
   <section>
     <h2>Repository link</h2>
