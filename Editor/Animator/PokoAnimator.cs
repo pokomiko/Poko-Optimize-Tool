@@ -1,0 +1,698 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.Animations;
+using UnityEngine;
+using VRC.Dynamics;
+using VRC.SDK3.Avatars.Components;
+using VRC.SDK3.Avatars.ScriptableObjects;
+using Object = UnityEngine.Object;
+
+namespace PokoOptimizedTool
+{
+    /// <summary>
+    /// The finished FX animator during an upload. Works on its own copy of the controller, so animator files in the project are never changed.
+    /// </summary>
+    internal sealed class PokoAnimator
+    {
+        const string One = "Poko/One";
+        /// <summary>A layer that needs more parameters or combinations than this stays as it is.</summary>
+        const int MaxParameters = 3, MaxResults = 64;
+        readonly PokoOptimizer _o;
+        readonly VRCAvatarDescriptor _avatar;
+        readonly HashSet<AnimatorController> _own = new HashSet<AnimatorController>();
+        PokoLimit _limit = new PokoLimit();
+        public PokoAnimator(PokoOptimizer o) { _o = o; _avatar = o.Root.GetComponent<VRCAvatarDescriptor>(); }
+
+        /// <summary>Runs one step. When it runs away, the avatar gets back the animator it had and the step is left out.</summary>
+        public void Run(Action step)
+        {
+            if (!_avatar) return;
+            var own = _own.ToArray();
+            var layers = _avatar.baseAnimationLayers?.ToArray();
+            var special = _avatar.specialAnimationLayers?.ToArray();
+            _limit = new PokoLimit();
+            try { step(); }
+            catch (PokoTooMuch e)
+            {
+                _avatar.baseAnimationLayers = layers;
+                _avatar.specialAnimationLayers = special;
+                _own.Clear();
+                _own.UnionWith(own);
+                _o.Report.Keep(PokoZone.Animator, "FX", "why.tooMuch");
+                _o.Report.Debug("[limit] " + e.Message);
+            }
+        }
+
+        AnimatorController Fx => _avatar && _avatar.baseAnimationLayers != null
+            ? _avatar.baseAnimationLayers.Where(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX && !l.isDefault).Select(l => l.animatorController as AnimatorController).FirstOrDefault(c => c) : null;
+
+        IEnumerable<AnimatorController> Controllers() => (_avatar.baseAnimationLayers ?? new VRCAvatarDescriptor.CustomAnimLayer[0]).Concat(_avatar.specialAnimationLayers ?? new VRCAvatarDescriptor.CustomAnimLayer[0])
+            .Where(l => !l.isDefault).Select(l => l.animatorController as AnimatorController).Where(c => c).Distinct().ToArray();
+
+        // ---------------------------------------------------------------- own copy
+
+        static bool IsPart(Object o) => o is AnimatorController || o is AnimatorStateMachine || o is AnimatorState || o is AnimatorTransitionBase || o is BlendTree || o is StateMachineBehaviour;
+
+        /// <summary>A complete copy of a controller, used by the avatar from now on. Clips are shared until one has to change.</summary>
+        AnimatorController Own(AnimatorController source)
+        {
+            if (_own.Contains(source)) return source;
+            var map = new Dictionary<Object, Object>();
+            var todo = new Queue<Object>();
+            Object Take(Object o)
+            {
+                if (!o || !IsPart(o) || o is AnimatorController && o != source) return o;
+                if (map.TryGetValue(o, out var copy)) return copy;
+                _limit.Check();
+                if (o is StateMachineBehaviour) copy = Object.Instantiate(o);
+                else { copy = (Object)Activator.CreateInstance(o.GetType()); EditorUtility.CopySerialized(o, copy); }
+                copy.name = o.name;
+                copy.hideFlags = HideFlags.HideInHierarchy;
+                map[o] = copy;
+                // a controller names itself in its layers and parameters, so a copy must never be copied again
+                map[copy] = copy;
+                todo.Enqueue(copy);
+                return _o.Store.AddPart(copy);
+            }
+            var result = (AnimatorController)Take(source);
+            result.hideFlags = HideFlags.None;
+            while (todo.Count > 0)
+                using (var so = new SerializedObject(todo.Dequeue()))
+                {
+                    var it = so.GetIterator();
+                    var enter = true;
+                    while (it.Next(enter))
+                    {
+                        enter = it.propertyType == SerializedPropertyType.Generic;
+                        if (it.propertyType != SerializedPropertyType.ObjectReference) continue;
+                        var now = it.objectReferenceValue;
+                        var next = Take(now);
+                        if (next != now) it.objectReferenceValue = next;
+                    }
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+            VRCAvatarDescriptor.CustomAnimLayer[] Swap(VRCAvatarDescriptor.CustomAnimLayer[] layers)
+            {
+                for (var i = 0; layers != null && i < layers.Length; i++) if (layers[i].animatorController == source) layers[i].animatorController = result;
+                return layers;
+            }
+            _avatar.baseAnimationLayers = Swap(_avatar.baseAnimationLayers);
+            _avatar.specialAnimationLayers = Swap(_avatar.specialAnimationLayers);
+            _own.Add(result);
+            return result;
+        }
+
+        // ---------------------------------------------------------------- reading
+
+        static IEnumerable<AnimatorStateMachine> Machines(AnimatorStateMachine m) => m ? new[] { m }.Concat(m.stateMachines.SelectMany(c => Machines(c.stateMachine))) : Enumerable.Empty<AnimatorStateMachine>();
+        static IEnumerable<AnimatorState> States(AnimatorStateMachine m) => Machines(m).SelectMany(x => x.states).Select(s => s.state).Where(s => s);
+        static IEnumerable<StateMachineBehaviour> Behaviours(AnimatorStateMachine m) => Machines(m).SelectMany(x => x.behaviours).Concat(States(m).SelectMany(s => s.behaviours)).Where(b => b);
+        static IEnumerable<AnimatorTransitionBase> Transitions(AnimatorStateMachine m) => Machines(m).SelectMany(x => x.anyStateTransitions.Cast<AnimatorTransitionBase>().Concat(x.entryTransitions).Concat(x.stateMachines.SelectMany(c => x.GetStateMachineTransitions(c.stateMachine))))
+            .Concat(States(m).SelectMany(s => s.transitions));
+
+        static IEnumerable<AnimationClip> Clips(Motion m) => m is AnimationClip c ? new[] { c } : m is BlendTree t ? t.children.SelectMany(x => Clips(x.motion)) : Enumerable.Empty<AnimationClip>();
+        static IEnumerable<BlendTree> Trees(Motion m) => m is BlendTree t ? new[] { t }.Concat(t.children.SelectMany(x => Trees(x.motion))) : Enumerable.Empty<BlendTree>();
+
+        // Some shader tools animate every setting of every material, which gives clips with thousands of curves. Bindings are compared
+        // by number, because comparing them directly builds a new text every time.
+        readonly Dictionary<(string path, Type type, string property, bool reference), int> _numbers = new Dictionary<(string, Type, string, bool), int>();
+        readonly List<EditorCurveBinding> _curves = new List<EditorCurveBinding>();
+        readonly List<bool> _exists = new List<bool>();
+        readonly Dictionary<int, float?> _values = new Dictionary<int, float?>();
+        readonly Dictionary<AnimationClip, int[]> _live = new Dictionary<AnimationClip, int[]>();
+        readonly Dictionary<AnimationClip, bool> _constant = new Dictionary<AnimationClip, bool>();
+
+        int Number(EditorCurveBinding b)
+        {
+            var key = (b.path, b.type, b.propertyName, b.isPPtrCurve);
+            if (_numbers.TryGetValue(key, out var n)) return n;
+            _numbers[key] = n = _curves.Count;
+            _curves.Add(b);
+            _exists.Add(AnimationUtility.GetAnimatedObject(_o.Root, b));
+            return n;
+        }
+
+        /// <summary>What a clip changes on this avatar. Curves for objects that do not exist have no effect.</summary>
+        int[] Live(AnimationClip c)
+        {
+            if (!_live.TryGetValue(c, out var l)) _live[c] = l = AnimationUtility.GetCurveBindings(c).Concat(AnimationUtility.GetObjectReferenceCurveBindings(c)).Select(Number).Where(n => _exists[n]).ToArray();
+            return l;
+        }
+
+        HashSet<int> Live(AnimatorStateMachine m) => new HashSet<int>(States(m).SelectMany(s => Clips(s.motion)).Distinct().SelectMany(Live));
+
+        /// <summary>The value a property has on the avatar itself, which is what write defaults give back.</summary>
+        float? Value(int n)
+        {
+            if (!_values.TryGetValue(n, out var v)) _values[n] = v = AnimationUtility.GetFloatValue(_o.Root, _curves[n], out var f) ? f : (float?)null;
+            return v;
+        }
+
+        bool IsConstant(AnimationClip c)
+        {
+            if (_constant.TryGetValue(c, out var known)) return known;
+            return _constant[c] = AnimationUtility.GetObjectReferenceCurveBindings(c).Length == 0 && AnimationUtility.GetCurveBindings(c).All(b =>
+            {
+                var k = AnimationUtility.GetEditorCurve(c, b).keys;
+                return k.Length > 0 && k.All(x => x.value == k[0].value && (k.Length == 1 || Flat(x)));
+            });
+        }
+        static bool Flat(Keyframe k) => (k.inTangent == 0 || float.IsInfinity(k.inTangent)) && (k.outTangent == 0 || float.IsInfinity(k.outTangent));
+
+        // ---------------------------------------------------------------- layers
+
+        /// <summary>A parameter that a layer depends on, with the values it can have.</summary>
+        sealed class Choice { public string Name; public float[] Values; }
+        /// <summary>A layer that only depends on the present values of its parameters. One result for every combination of them.</summary>
+        sealed class Toggle { public int Layer; public Choice[] Choices; public AnimatorState[] Results; public HashSet<int> Bindings; }
+
+        public void Layers()
+        {
+            var fx = Fx;
+            if (!fx) return;
+            var layers = fx.layers;
+            if (layers.Any(l => l.syncedLayerIndex >= 0)) return;
+            var controls = Controllers().SelectMany(c => c.layers).SelectMany(l => Behaviours(l.stateMachine)).OfType<VRCAnimatorLayerControl>().Where(c => c.playable == VRC.SDKBase.VRC_AnimatorLayerControl.BlendableLayer.FX).ToArray();
+            var faded = new HashSet<int>(controls.Select(c => c.layer));
+            var first = _o.Settings.KeepMmd ? 3 : 1;
+            var live = layers.Select(l => Live(l.stateMachine)).ToArray();
+
+            var remove = new HashSet<int>();
+            if (_o.Options.RemoveUselessLayers)
+                for (var i = first; i < layers.Length; i++)
+                    if (!Behaviours(layers[i].stateMachine).Any() && (live[i].Count == 0 || layers[i].defaultWeight == 0 && !faded.Contains(i))) remove.Add(i);
+            var useless = remove.Count;
+
+            var toggles = new List<Toggle>();
+            if (_o.Options.MergeToggleLayers)
+            {
+                var known = Choices(fx);
+                _defaults = layers.SelectMany(l => States(l.stateMachine)).All(s => s.writeDefaultValues);
+                var users = new int[_curves.Count];
+                for (var i = 0; i < layers.Length; i++) if (!remove.Contains(i)) foreach (var id in live[i]) users[id]++;
+                for (var i = first; i < layers.Length; i++)
+                {
+                    if (remove.Contains(i) || faded.Contains(i)) continue;
+                    var why = Read(layers[i], i, live, users, known, out var t);
+                    if (why == null) toggles.Add(t);
+                    else _o.Report.Debug($"[layer] {layers[i].name}: kept, {why}");
+                }
+                if (toggles.Count < 2) toggles.Clear();
+            }
+            if (remove.Count + toggles.Count == 0) return;
+
+            fx = Own(fx);
+            // the copy has its own states, so read the same layers again
+            layers = fx.layers;
+            var copies = new List<Toggle>();
+            foreach (var t in toggles)
+            {
+                var states = layers[t.Layer].stateMachine.states;
+                var old = OldStates(t);
+                copies.Add(new Toggle { Layer = t.Layer, Choices = t.Choices, Bindings = t.Bindings, Results = t.Results.Select(s => states[Array.IndexOf(old, s)].state).ToArray() });
+                remove.Add(t.Layer);
+            }
+            if (copies.Count > 0)
+            {
+                ToFloat(fx, new HashSet<string>(copies.SelectMany(t => t.Choices).Select(c => c.Name)));
+                var tree = Part(new BlendTree { name = "Toggles", blendType = BlendTreeType.Direct, useAutomaticThresholds = false });
+                tree.children = copies.Select(t => new ChildMotion { motion = Branch(t, 0, 0, 1, layers[t.Layer].name), directBlendParameter = One, timeScale = 1 }).ToArray();
+                var state = Part(new AnimatorState { name = "Toggles", motion = tree, writeDefaultValues = true });
+                var machine = Part(new AnimatorStateMachine { name = PokoInfo.Title });
+                machine.states = new[] { new ChildAnimatorState { state = state, position = new Vector3(260, 120) } };
+                machine.defaultState = state;
+                layers = layers.Append(new AnimatorControllerLayer { name = PokoInfo.Title, stateMachine = machine, defaultWeight = 1, blendingMode = AnimatorLayerBlendingMode.Override }).ToArray();
+            }
+
+            // Layer Controls of all playable layers point at FX layers by number
+            var index = new int[layers.Length]; var n = 0;
+            for (var i = 0; i < layers.Length; i++) index[i] = remove.Contains(i) ? -1 : n++;
+            if (controls.Any(c => c.layer < index.Length && index[c.layer] != c.layer))
+                foreach (var c in Controllers())
+                {
+                    if (!c.layers.SelectMany(l => Behaviours(l.stateMachine)).OfType<VRCAnimatorLayerControl>().Any()) continue;
+                    foreach (var b in Own(c).layers.SelectMany(l => Behaviours(l.stateMachine)).OfType<VRCAnimatorLayerControl>())
+                        if (b.playable == VRC.SDKBase.VRC_AnimatorLayerControl.BlendableLayer.FX && b.layer >= 0 && b.layer < index.Length && index[b.layer] >= 0) b.layer = index[b.layer];
+                }
+            fx.layers = layers.Where((l, i) => !remove.Contains(i)).ToArray();
+            if (useless > 0) _o.Report.Done(PokoZone.Animator, "log.uselessLayers", useless);
+            if (copies.Count > 0) _o.Report.Done(PokoZone.Animator, "log.toggleLayers", copies.Count);
+        }
+
+        /// <summary>True when every state writes defaults. As soon as one does not, Unity no longer gives back the default values reliably.</summary>
+        bool _defaults;
+
+        AnimatorState[] OldStates(Toggle t) => _statesOf[t];
+        readonly Dictionary<Toggle, AnimatorState[]> _statesOf = new Dictionary<Toggle, AnimatorState[]>();
+
+        T Part<T>(T o) where T : Object { o.hideFlags = HideFlags.HideInHierarchy; return _o.Store.AddPart(o); }
+
+        /// <summary>
+        /// Parameters with only a few possible values, and these values: switches, and numbers that the menu picks. Nothing may use such
+        /// a parameter in a way that depends on its type, because a blend tree needs a number with decimals.
+        /// </summary>
+        Dictionary<string, HashSet<float>> Choices(AnimatorController fx)
+        {
+            var known = new Dictionary<string, HashSet<float>>();
+            var numbers = new HashSet<string>();
+            var synced = new Dictionary<string, VRCExpressionParameters.Parameter>();
+            if (_avatar.expressionParameters && _avatar.expressionParameters.parameters != null)
+                foreach (var p in _avatar.expressionParameters.parameters) if (!string.IsNullOrEmpty(p.name)) synced[p.name] = p;
+            foreach (var p in fx.parameters)
+            {
+                synced.TryGetValue(p.name, out var s);
+                if (p.type == AnimatorControllerParameterType.Bool || p.type == AnimatorControllerParameterType.Float && s?.valueType == VRCExpressionParameters.ValueType.Bool) known[p.name] = new HashSet<float> { 0, 1 };
+                else if (p.type == AnimatorControllerParameterType.Int && s?.valueType == VRCExpressionParameters.ValueType.Int && numbers.Add(p.name)) known[p.name] = new HashSet<float> { 0, p.defaultInt, s.defaultValue };
+            }
+            foreach (var n in new[] { "Seated", "AFK", "InStation", "Earmuffs", "MuteSelf", "Grounded", "IsOnFriendsList", "IsAnimatorEnabled", "VRCEmote", "Viseme", "GestureLeft", "GestureRight", "TrackingType", "VRMode", "AvatarVersion", "PreviewMode" })
+                // VRChat writes its own switches into numbers as 0 and 1
+                if (!known.ContainsKey(n) || fx.parameters.Any(p => p.name == n && p.type != AnimatorControllerParameterType.Bool)) known.Remove(n);
+
+            var menus = new HashSet<VRCExpressionsMenu>();
+            void Menu(VRCExpressionsMenu m)
+            {
+                if (!m || !menus.Add(m) || m.controls == null) return;
+                foreach (var c in m.controls)
+                {
+                    if (c.parameter?.name != null && numbers.Contains(c.parameter.name) && known.TryGetValue(c.parameter.name, out var set)) set.Add(c.value);
+                    // a puppet can set any value in between
+                    if (c.type == VRCExpressionsMenu.Control.ControlType.TwoAxisPuppet || c.type == VRCExpressionsMenu.Control.ControlType.FourAxisPuppet || c.type == VRCExpressionsMenu.Control.ControlType.RadialPuppet)
+                        foreach (var s in c.subParameters ?? new VRCExpressionsMenu.Control.Parameter[0]) if (s?.name != null) known.Remove(s.name);
+                    Menu(c.subMenu);
+                }
+            }
+            Menu(_avatar.expressionsMenu);
+
+            // PhysBones, contacts and other components that write a parameter
+            foreach (var c in _o.Root.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (!c || c is VRCAvatarDescriptor) continue;
+                if (c is VRCPhysBoneBase pb)
+                {
+                    // being grabbed or posed is a plain switch, the others are numbers in between
+                    if (!string.IsNullOrEmpty(pb.parameter)) foreach (var end in new[] { "_Angle", "_Stretch", "_Squish" }) known.Remove(pb.parameter + end);
+                    continue;
+                }
+                if (c is ContactReceiver r && r.receiverType != ContactReceiver.ReceiverType.Proximity && !string.IsNullOrEmpty(r.parameter) && !numbers.Contains(r.parameter)) continue;
+                foreach (var text in Strings(c)) known.Remove(text);
+            }
+
+            var seen = new HashSet<AnimationClip>();
+            var copied = new List<(string to, string from)>();
+            foreach (var c in Controllers())
+                foreach (var l in c.layers)
+                {
+                    foreach (var s in States(l.stateMachine))
+                    {
+                        if (s.mirrorParameter != null) known.Remove(s.mirrorParameter);
+                        if (s.cycleOffsetParameterActive) known.Remove(s.cycleOffsetParameter);
+                        if (s.speedParameterActive) known.Remove(s.speedParameter);
+                        foreach (var clip in Clips(s.motion)) if (seen.Add(clip)) foreach (var b in AnimationUtility.GetCurveBindings(clip)) if (b.type == typeof(Animator)) known.Remove(b.propertyName);
+                    }
+                    foreach (var b in Behaviours(l.stateMachine))
+                    {
+                        if (!(b is VRCAvatarParameterDriver d)) { foreach (var text in Strings(b)) known.Remove(text); continue; }
+                        foreach (var p in d.parameters)
+                        {
+                            var fixedValue = p.type == VRC.SDKBase.VRC_AvatarParameterDriver.ChangeType.Set;
+                            if (fixedValue && p.name != null && numbers.Contains(p.name)) { if (known.TryGetValue(p.name, out var set)) set.Add(p.value); }
+                            else if (p.type == VRC.SDKBase.VRC_AvatarParameterDriver.ChangeType.Copy && !p.convertRange) { if (p.name != null) copied.Add((p.name, p.source ?? "")); }
+                            else if (!fixedValue || p.value != 0 && p.value != 1) { known.Remove(p.name ?? ""); known.Remove(p.source ?? ""); }
+                        }
+                    }
+                }
+            // "not equal" would need two transitions once the number has decimals
+            foreach (var c in fx.layers.SelectMany(l => Transitions(l.stateMachine)).SelectMany(t => t.conditions)) if (c.mode == AnimatorConditionMode.NotEqual) known.Remove(c.parameter);
+            // a copy of a switch is a switch, a copy of anything else can be any number
+            for (var again = true; again;)
+            {
+                again = false;
+                foreach (var (to, from) in copied) if (known.ContainsKey(to) && (numbers.Contains(to) || numbers.Contains(from) || !known.ContainsKey(from))) again |= known.Remove(to);
+            }
+            return known;
+        }
+
+        static IEnumerable<string> Strings(Object o)
+        {
+            using (var so = new SerializedObject(o))
+            {
+                var it = so.GetIterator();
+                for (var enter = true; it.Next(enter);)
+                {
+                    enter = it.propertyType == SerializedPropertyType.Generic;
+                    if (it.propertyType == SerializedPropertyType.String && !string.IsNullOrEmpty(it.stringValue)) yield return it.stringValue;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Checks that a layer only depends on the current value of a few parameters: from every state it has to reach the same one, at once.
+        /// Such a layer can become a part of a blend tree. Returns the reason when it can not.
+        /// </summary>
+        string Read(AnimatorControllerLayer layer, int number, HashSet<int>[] live, int[] users, Dictionary<string, HashSet<float>> known, out Toggle toggle)
+        {
+            _limit.Check();
+            toggle = null;
+            var m = layer.stateMachine;
+            if (!m || m.states.Length == 0 || m.stateMachines.Length > 0) return "sub state machines";
+            if (layer.defaultWeight != 1 || layer.blendingMode != AnimatorLayerBlendingMode.Override || layer.avatarMask || layer.iKPass) return "weight, mask or additive";
+            if (Behaviours(m).Any()) return "state behaviours";
+            var states = m.states.Select(s => s.state).ToArray();
+            if (states.Any(s => !s) || !m.defaultState) return "missing state";
+            var bindings = live[number];
+            if (bindings.Select(n => _curves[n]).Any(b => b.type == typeof(Animator) || b.type == typeof(Transform) || b.isPPtrCurve)) return "animates bones, parameters or materials";
+            if (bindings.Any(n => users[n] > 1)) return "shares a property with another layer";
+            var transitions = Transitions(m).ToArray();
+            if (transitions.Any(t => t.mute || t.solo)) return "muted transition";
+            var switchesOnly = bindings.All(n => _curves[n].propertyName == "m_IsActive" || _curves[n].propertyName == "m_Enabled");
+            // something that is only on or off does not fade, whatever the length of the transition says
+            foreach (var t in transitions.OfType<AnimatorStateTransition>())
+                if (t.hasExitTime && t.exitTime != 0 || t.duration != 0 && !(switchesOnly && t.duration <= .3f)) return "timed transition";
+            var conditions = transitions.SelectMany(t => t.conditions).ToArray();
+            var names = conditions.Select(c => c.parameter).Distinct().ToArray();
+            if (names.Length > MaxParameters) return "too many parameters";
+            foreach (var n in names) if (!known.ContainsKey(n)) return "parameter " + n;
+            var choices = names.Select(n => new Choice { Name = n, Values = known[n].Concat(conditions.Where(c => c.parameter == n && c.mode == AnimatorConditionMode.Equals).Select(c => c.threshold)).Distinct().OrderBy(v => v).ToArray() }).ToArray();
+            var count = choices.Aggregate(1, (a, c) => a * c.Values.Length);
+            if (count > MaxResults) return "too many values";
+            foreach (var s in states)
+            {
+                if (s.motion is AnimationClip c ? !IsConstant(c) || s.timeParameterActive : s.motion && Clips(s.motion).Any(x => !IsConstant(x))) return "moving animation";
+                if (s.motion is BlendTree tree && Trees(tree).Any(x => x.blendType == BlendTreeType.Direct) && !s.writeDefaultValues) return "direct blend tree without write defaults";
+            }
+
+            var results = new AnimatorState[count];
+            for (var at = 0; at < count; at++)
+            {
+                var values = new Dictionary<string, float>();
+                var rest = at;
+                foreach (var c in choices) { values[c.Name] = c.Values[rest % c.Values.Length]; rest /= c.Values.Length; }
+                foreach (var from in states)
+                {
+                    var end = Settle(m, from, values);
+                    if (!end || results[at] && results[at] != end) return "depends on earlier states";
+                    results[at] = end;
+                }
+            }
+            // a state that does not write a property relies on write defaults, or on whatever was there before
+            var ends = results.Distinct().ToArray();
+            foreach (var s in ends)
+            {
+                var clips = Clips(s.motion).ToArray();
+                var complete = s.motion is BlendTree
+                    ? ends.Length == 1 || clips.All(c => bindings.SetEquals(Live(c)))
+                    : bindings.SetEquals(clips.SelectMany(Live)) || _defaults && bindings.All(n => Value(n) != null);
+                if (!complete) return "not every state writes every property";
+            }
+            toggle = new Toggle { Layer = number, Choices = choices, Results = results, Bindings = bindings };
+            _statesOf[toggle] = states;
+            return null;
+        }
+
+        /// <summary>The state a layer ends up in while the parameters stay the same. Null when it never stops changing.</summary>
+        static AnimatorState Settle(AnimatorStateMachine m, AnimatorState s, Dictionary<string, float> values)
+        {
+            bool Holds(AnimatorTransitionBase t) => t.conditions.All(c =>
+            {
+                var v = values[c.parameter];
+                switch (c.mode)
+                {
+                    case AnimatorConditionMode.If: return v > .5f;
+                    case AnimatorConditionMode.IfNot: return v < .5f;
+                    case AnimatorConditionMode.Greater: return v > c.threshold;
+                    case AnimatorConditionMode.Less: return v < c.threshold;
+                    case AnimatorConditionMode.Equals: return v == c.threshold;
+                    default: return v != c.threshold;
+                }
+            });
+            for (var step = 0; step < 32; step++)
+            {
+                AnimatorTransitionBase next = null;
+                foreach (var t in m.anyStateTransitions)
+                {
+                    if (t.conditions.Length == 0 || !Holds(t)) continue;
+                    if (t.destinationState == s) { if (t.canTransitionToSelf) return s; continue; }
+                    next = t;
+                    break;
+                }
+                // a transition without condition and exit time never starts
+                if (!next) next = s.transitions.FirstOrDefault(t => (t.conditions.Length > 0 || t.hasExitTime) && Holds(t));
+                if (!next) return s;
+                if (next.isExit)
+                {
+                    var entry = m.entryTransitions.FirstOrDefault(Holds);
+                    s = entry ? entry.destinationState : m.defaultState;
+                }
+                else
+                {
+                    if (next.destinationState == s) return s;
+                    s = next.destinationState;
+                }
+                if (!s) return null;
+            }
+            return null;
+        }
+
+        /// <summary>One parameter after the other: a small tree with one motion for every value it can have.</summary>
+        Motion Branch(Toggle t, int depth, int at, int stride, string name)
+        {
+            if (depth == t.Choices.Length) return Complete(t.Results[at], t);
+            var values = t.Choices[depth].Values;
+            var motions = values.Select((v, i) => Branch(t, depth + 1, at + i * stride, stride * values.Length, name)).ToArray();
+            if (motions.All(m => m == motions[0])) return motions[0];
+            var tree = Part(new BlendTree { name = name, blendType = BlendTreeType.Simple1D, blendParameter = t.Choices[depth].Name, useAutomaticThresholds = false });
+            tree.children = values.Select((v, i) => new ChildMotion { motion = motions[i], threshold = v, timeScale = 1, directBlendParameter = One }).ToArray();
+            return tree;
+        }
+
+        readonly Dictionary<AnimatorState, Motion> _complete = new Dictionary<AnimatorState, Motion>();
+
+        /// <summary>The motion of a state, with the values it relied on write defaults for.</summary>
+        Motion Complete(AnimatorState s, Toggle t)
+        {
+            if (s.motion is BlendTree) return s.motion;
+            if (_complete.TryGetValue(s, out var done)) return done;
+            _limit.Check();
+            var clip = s.motion as AnimationClip;
+            var has = new HashSet<int>(clip ? Live(clip) : new int[0]);
+            var missing = t.Bindings.Where(n => !has.Contains(n)).ToArray();
+            if (missing.Length == 0) return _complete[s] = clip;
+            var full = clip ? Object.Instantiate(clip) : new AnimationClip();
+            _o.Store.Add(full, clip ? clip.name : s.name);
+            // all at once: the clip is built again after every call
+            AnimationUtility.SetEditorCurves(full, missing.Select(n => _curves[n]).ToArray(), missing.Select(n => { var v = Value(n) ?? 0; return new AnimationCurve(new Keyframe(0, v, 0, 0), new Keyframe(1f / 60, v, 0, 0)); }).ToArray());
+            return _complete[s] = full;
+        }
+
+        /// <summary>Blend trees need numbers with decimals, so switches become 0 and 1. VRChat converts the synced values by itself.</summary>
+        static void ToFloat(AnimatorController fx, HashSet<string> names)
+        {
+            var parameters = fx.parameters;
+            foreach (var p in parameters)
+            {
+                if (!names.Contains(p.name) || p.type == AnimatorControllerParameterType.Float) continue;
+                p.defaultFloat = p.type == AnimatorControllerParameterType.Int ? p.defaultInt : p.defaultBool ? 1 : 0;
+                p.type = AnimatorControllerParameterType.Float;
+            }
+            if (parameters.All(p => p.name != One)) parameters = parameters.Append(new AnimatorControllerParameter { name = One, type = AnimatorControllerParameterType.Float, defaultFloat = 1 }).ToArray();
+            fx.parameters = parameters;
+            foreach (var t in fx.layers.SelectMany(l => Transitions(l.stateMachine)).Distinct())
+            {
+                if (!t.conditions.Any(c => names.Contains(c.parameter) && (c.mode == AnimatorConditionMode.If || c.mode == AnimatorConditionMode.IfNot || c.mode == AnimatorConditionMode.Equals))) continue;
+                var now = new List<AnimatorCondition>();
+                foreach (var c in t.conditions)
+                {
+                    void Add(AnimatorConditionMode mode, float threshold) => now.Add(new AnimatorCondition { parameter = c.parameter, mode = mode, threshold = threshold });
+                    if (!names.Contains(c.parameter)) now.Add(c);
+                    else if (c.mode == AnimatorConditionMode.If) Add(AnimatorConditionMode.Greater, .5f);
+                    else if (c.mode == AnimatorConditionMode.IfNot) Add(AnimatorConditionMode.Less, .5f);
+                    else if (c.mode == AnimatorConditionMode.Equals) { Add(AnimatorConditionMode.Greater, c.threshold - .5f); Add(AnimatorConditionMode.Less, c.threshold + .5f); }
+                    else now.Add(c);
+                }
+                t.conditions = now.ToArray();
+            }
+        }
+
+        // ---------------------------------------------------------------- changed names and leftovers
+
+        /// <summary>Every clip in the controllers of the avatar, always in the same order.</summary>
+        public AnimationClip[] AllClips() => Controllers().SelectMany(c => c.animationClips).Where(c => c).Distinct().ToArray();
+
+        /// <summary>Gives blendshape curves a new path and name, or takes them away (null).</summary>
+        public void Rename(Dictionary<(string path, string property), (string path, string property)?> map)
+        {
+            _limit = new PokoLimit();
+            foreach (var c in Controllers()) Edit(c, b => map.TryGetValue((b.path, b.propertyName), out var to) && b.type != typeof(GameObject)
+                ? to == null ? (EditorCurveBinding?)null : EditorCurveBinding.FloatCurve(to.Value.path, b.type, to.Value.property) : b);
+        }
+
+        /// <summary>Changes the curves of a controller in copies of its clips. Returns the number of curves that were taken away.</summary>
+        int Edit(AnimatorController controller, Func<EditorCurveBinding, EditorCurveBinding?> change)
+        {
+            var copies = new Dictionary<AnimationClip, AnimationClip>();
+            var gone = 0;
+            foreach (var clip in controller.animationClips.Where(c => c).Distinct())
+            {
+                var targets = new List<EditorCurveBinding>(); var curves = new List<AnimationCurve>();
+                var added = new List<EditorCurveBinding>(); var moved = new List<AnimationCurve>();
+                foreach (var b in AnimationUtility.GetCurveBindings(clip))
+                {
+                    var to = change(b);
+                    if (to.HasValue && to.Value.path == b.path && to.Value.propertyName == b.propertyName) continue;
+                    targets.Add(b); curves.Add(null);
+                    if (to.HasValue) { added.Add(to.Value); moved.Add(AnimationUtility.GetEditorCurve(clip, b)); } else gone++;
+                }
+                var swaps = AnimationUtility.GetObjectReferenceCurveBindings(clip).Where(b => !change(b).HasValue).ToArray();
+                if (targets.Count + swaps.Length == 0) continue;
+                _limit.Check();
+                var copy = copies[clip] = _o.Store.Add(Object.Instantiate(clip), clip.name);
+                if (targets.Count > 0) AnimationUtility.SetEditorCurves(copy, targets.Concat(added).ToArray(), curves.Concat(moved).ToArray());
+                foreach (var b in swaps) { AnimationUtility.SetObjectReferenceCurve(copy, b, null); gone++; }
+                // transitions with an exit time count in lengths of the clip
+                if (Mathf.Abs(copy.length - clip.length) > 1e-5f && clip.length > 0)
+                    AnimationUtility.SetEditorCurve(copy, EditorCurveBinding.FloatCurve("Poko/Length", typeof(GameObject), "m_IsActive"), new AnimationCurve(new Keyframe(0, 1, 0, 0), new Keyframe(clip.length, 1, 0, 0)));
+            }
+            if (copies.Count > 0) Replace(Own(controller), copies);
+            return gone;
+        }
+
+        static void Replace(AnimatorController own, Dictionary<AnimationClip, AnimationClip> copies)
+        {
+            var done = new HashSet<BlendTree>();
+            Motion Swap(Motion m)
+            {
+                if (m is BlendTree tree)
+                {
+                    if (!done.Add(tree)) return tree;
+                    var children = tree.children;
+                    for (var i = 0; i < children.Length; i++) children[i].motion = Swap(children[i].motion);
+                    tree.children = children;
+                    return tree;
+                }
+                return m is AnimationClip clip && copies.TryGetValue(clip, out var copy) ? copy : m;
+            }
+            foreach (var s in own.layers.SelectMany(l => States(l.stateMachine)).Distinct()) s.motion = Swap(s.motion);
+        }
+
+        /// <summary>Takes away curves for things the avatar does not have, and parameters that nothing in the controller reads.</summary>
+        public void Leftovers()
+        {
+            var fx = Fx;
+            if (!fx || fx.layers.Any(l => l.syncedLayerIndex >= 0)) return;
+            var objects = new Dictionary<string, List<Transform>>();
+            foreach (var t in _o.Root.GetComponentsInChildren<Transform>(true))
+            {
+                var path = _o.Usage.Path(t);
+                if (!objects.TryGetValue(path, out var l)) objects[path] = l = new List<Transform>();
+                l.Add(t);
+            }
+            var known = new Dictionary<(string, Type, string), bool>();
+            bool Exists(EditorCurveBinding b)
+            {
+                if (b.path.Length == 0 || b.type == null || b.type == typeof(Animator)) return true;
+                var shape = b.propertyName.StartsWith("blendShape.", StringComparison.Ordinal);
+                var key = (b.path, b.type, shape ? b.propertyName : "");
+                if (known.TryGetValue(key, out var yes)) return yes;
+                return known[key] = objects.TryGetValue(b.path, out var l) && l.Any(t =>
+                    b.type == typeof(GameObject) || t.TryGetComponent(b.type, out var c) && (!shape || !(c is SkinnedMeshRenderer s) || s.sharedMesh && s.sharedMesh.GetBlendShapeIndex(b.propertyName.Substring(11)) >= 0));
+            }
+            var curves = Edit(fx, b => Exists(b) ? b : (EditorCurveBinding?)null);
+            if (curves > 0) _o.Report.Done(PokoZone.Animator, "log.deadCurves", curves);
+
+            fx = Fx;
+            var read = new HashSet<string> { One };
+            foreach (var c in Controllers()) foreach (var b in c.layers.SelectMany(l => Behaviours(l.stateMachine))) read.UnionWith(Strings(b));
+            foreach (var m in fx.layers.Select(l => l.stateMachine))
+            {
+                read.UnionWith(Transitions(m).SelectMany(t => t.conditions).Select(c => c.parameter));
+                foreach (var s in States(m))
+                {
+                    if (s.speedParameterActive) read.Add(s.speedParameter);
+                    if (s.timeParameterActive) read.Add(s.timeParameter);
+                    if (s.mirrorParameterActive) read.Add(s.mirrorParameter);
+                    if (s.cycleOffsetParameterActive) read.Add(s.cycleOffsetParameter);
+                    foreach (var t in Trees(s.motion))
+                    {
+                        if (t.blendType != BlendTreeType.Direct) { read.Add(t.blendParameter); if (t.blendType != BlendTreeType.Simple1D) read.Add(t.blendParameterY); }
+                        else foreach (var x in t.children) read.Add(x.directBlendParameter);
+                    }
+                    foreach (var clip in Clips(s.motion)) foreach (var b in AnimationUtility.GetCurveBindings(clip)) if (b.type == typeof(Animator)) read.Add(b.propertyName);
+                }
+            }
+            // face tracking and other components send values to parameters they know by name, and tools check at the end that these still exist
+            read.UnionWith(fx.parameters.Select(p => p.name).Where(n => _o.Usage.IsNamedInComponent(n)));
+            var spare = fx.parameters.Count(p => !read.Contains(p.name));
+            if (spare == 0) return;
+            fx = Own(fx);
+            fx.parameters = fx.parameters.Where(p => read.Contains(p.name)).ToArray();
+            _o.Report.Done(PokoZone.Animator, "log.parameters", spare);
+        }
+
+        // ---------------------------------------------------------------- PhysBones of hidden clothes
+
+        /// <summary>Lets the animation that hides a piece of clothing also stop the PhysBones that only move this piece.</summary>
+        public void StopHiddenPhysBones()
+        {
+            var fx = Fx;
+            if (!fx) return;
+            var root = _o.Root.transform;
+            HashSet<string> Switched(IEnumerable<AnimationClip> clips) => new HashSet<string>(clips.Distinct().SelectMany(AnimationUtility.GetCurveBindings).Where(b => b.type == typeof(GameObject) && b.propertyName == "m_IsActive").Select(b => b.path));
+            var switched = Switched(fx.animationClips);
+            switched.ExceptWith(Switched(Controllers().Where(c => c != fx).SelectMany(c => c.animationClips)));
+            if (switched.Count == 0) return;
+
+            var movedBy = new Dictionary<Transform, List<SkinnedMeshRenderer>>();
+            foreach (var r in _o.Root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                if (!r.sharedMesh) continue;
+                var bones = r.bones; var hit = new bool[bones.Length];
+                foreach (var w in r.sharedMesh.GetAllBoneWeights()) if (w.weight > 0 && w.boneIndex < hit.Length) hit[w.boneIndex] = true;
+                for (var i = 0; i < bones.Length; i++)
+                {
+                    if (!hit[i] || !bones[i]) continue;
+                    if (!movedBy.TryGetValue(bones[i], out var l)) movedBy[bones[i]] = l = new List<SkinnedMeshRenderer>();
+                    if (!l.Contains(r)) l.Add(r);
+                }
+            }
+            List<Transform> Owners(Transform t) { var l = new List<Transform>(); for (; t && t != root; t = t.parent) if (switched.Contains(_o.Usage.Path(t))) l.Add(t); return l; }
+
+            var stop = new Dictionary<string, List<EditorCurveBinding>>();
+            var enable = new List<(VRCPhysBoneBase PhysBone, bool On)>();
+            foreach (var p in _o.Root.GetComponentsInChildren<VRCPhysBoneBase>(true))
+            {
+                var t = p.transform;
+                if (!p.enabled || !string.IsNullOrEmpty(p.parameter) || _o.IsExcluded(t) || _o.Usage.IsComponentReferenced(p) || _o.Usage.AnimatedProperties(t).Any(n => n != "m_IsActive") || t.GetComponents<VRCPhysBoneBase>().Length > 1) continue;
+                var family = p.GetRootTransform().GetComponentsInChildren<Transform>(true);
+                if (family.Any(x => _o.Usage.IsHumanoid(x) || x.GetComponents<Component>().Any(c => !(c is Transform || c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase)) || _o.Usage.ReferencesTo(x).Any(c => !(c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase)))) continue;
+                var renderers = family.SelectMany(x => movedBy.TryGetValue(x, out var l) ? l : new List<SkinnedMeshRenderer>()).Distinct().ToArray();
+                if (renderers.Length == 0) continue;
+                var common = Owners(renderers[0].transform);
+                foreach (var r in renderers.Skip(1)) { var o = Owners(r.transform); common.RemoveAll(x => !o.Contains(x)); }
+                // the outermost switch is the one of a whole outfit, which is what hides most of the PhysBones
+                var owner = common.LastOrDefault();
+                if (!owner || t.IsChildOf(owner)) continue;
+                var path = _o.Usage.Path(owner);
+                if (!stop.TryGetValue(path, out var list)) stop[path] = list = new List<EditorCurveBinding>();
+                list.Add(EditorCurveBinding.FloatCurve(_o.Usage.Path(t), p.GetType(), "m_Enabled"));
+                enable.Add((p, owner.gameObject.activeSelf));
+            }
+            if (enable.Count == 0) return;
+
+            var copies = new Dictionary<AnimationClip, AnimationClip>();
+            foreach (var clip in fx.animationClips.Where(c => c).Distinct())
+            {
+                var curves = AnimationUtility.GetCurveBindings(clip).Where(b => b.type == typeof(GameObject) && b.propertyName == "m_IsActive" && stop.ContainsKey(b.path)).ToArray();
+                if (curves.Length == 0) continue;
+                _limit.Check();
+                var add = curves.SelectMany(b => { var curve = AnimationUtility.GetEditorCurve(clip, b); return stop[b.path].Select(target => (target, curve)); }).ToArray();
+                var copy = copies[clip] = _o.Store.Add(Object.Instantiate(clip), clip.name);
+                AnimationUtility.SetEditorCurves(copy, add.Select(a => a.target).ToArray(), add.Select(a => a.curve).ToArray());
+            }
+            Replace(Own(fx), copies);
+            foreach (var e in enable) e.PhysBone.enabled = e.On;
+            _o.Report.Done(PokoZone.PhysBone, "log.pbHidden", enable.Count);
+        }
+    }
+}
