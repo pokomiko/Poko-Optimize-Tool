@@ -1,0 +1,158 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEngine;
+using VRC.Dynamics;
+using Object = UnityEngine.Object;
+
+namespace PokoOptimizedTool
+{
+    /// <summary>Removes objects, components and bones that nothing uses. Objects are only taken away, never moved, so the draw order stays.</summary>
+    internal sealed class PokoCleaner
+    {
+        readonly PokoOptimizer _o;
+        PokoUsage Usage => _o.Usage;
+        public PokoCleaner(PokoOptimizer o) { _o = o; }
+
+        /// <summary>Points unused bone entries at the nearest bone that stays, so no renderer is left with a missing bone.</summary>
+        public static void Detach(GameObject root, HashSet<Transform> dead)
+        {
+            foreach (var r in root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var bones = r.bones;
+                var changed = false;
+                for (var i = 0; i < bones.Length; i++)
+                {
+                    if (!bones[i] || !dead.Contains(bones[i])) continue;
+                    while (dead.Contains(bones[i])) bones[i] = bones[i].parent;
+                    changed = true;
+                }
+                if (changed) r.bones = bones;
+            }
+            foreach (var p in root.GetComponentsInChildren<VRCPhysBoneBase>(true)) p.ignoreTransforms.RemoveAll(t => t && dead.Contains(t));
+        }
+
+        bool IsUsed(Transform t) => Usage.ReferencesTo(t).Any() || Usage.IsAnimated(t) || Usage.IsHumanoid(t) || Usage.HasCounterpart(t, false) || Usage.IsNamedInComponent(t.name) || _o.IsExcluded(t);
+
+        /// <summary>Parts that do nothing by themselves while their object is switched off. Anything else (setup components of other tools, scripts) keeps the object.</summary>
+        static bool IsPassive(Component c) => c is Transform || c is MeshRenderer || c is SkinnedMeshRenderer || c is MeshFilter || c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase || c is ContactBase
+            || c is ParticleSystem || c is ParticleSystemRenderer || c is TrailRenderer || c is LineRenderer || c is Light || c is AudioSource;
+
+        // ---------------------------------------------------------------- objects
+
+        public void RemoveUnusedObjects()
+        {
+            var root = _o.Root.transform;
+            var renderers = 0;
+            foreach (var r in _o.Root.GetComponentsInChildren<Renderer>(true))
+            {
+                if (r.enabled && !(r is SkinnedMeshRenderer s && !s.sharedMesh) || !(r is SkinnedMeshRenderer || r is MeshRenderer)) continue;
+                var t = r.transform;
+                if (_o.IsExcluded(t) || PokoStats.EditorOnly(t, root) || Usage.IsComponentReferenced(r) || Usage.ReferencesTo(t).Any() || Usage.IsNamedInComponent(t.name) || Usage.AnimatedProperties(t).Any(p => p != "m_IsActive")) continue;
+                if (t.GetComponents<Component>().Any(c => !c || !IsPassive(c))) continue;
+                var filter = t.GetComponent<MeshFilter>();
+                Object.DestroyImmediate(r);
+                if (filter) Object.DestroyImmediate(filter);
+                renderers++;
+            }
+            if (renderers > 0) _o.Report.Done(PokoZone.Avatar, "log.renderers", renderers);
+
+            // switched off, and nothing on the avatar can switch it on
+            var bones = new HashSet<Transform>();
+            foreach (var r in _o.Root.GetComponentsInChildren<SkinnedMeshRenderer>(true)) foreach (var b in r.bones) if (b) bones.Add(b);
+            var hidden = new List<Transform>();
+            FindHidden(root, bones, hidden);
+            foreach (var t in hidden)
+            {
+                _o.Report.Done(PokoZone.Avatar, "log.hidden", t.name);
+                Object.DestroyImmediate(t.gameObject);
+            }
+
+            var empty = 0;
+            Empty(root);
+            if (empty > 0) _o.Report.Done(PokoZone.Avatar, "log.empty", empty);
+
+            bool Empty(Transform t)
+            {
+                foreach (var c in t.Cast<Transform>().ToArray()) Empty(c);
+                if (t == root || t.childCount > 0 || t.GetComponents<Component>().Length > 1 || bones.Contains(t) || PokoStats.EditorOnly(t, root) || IsUsed(t) || IsChain(t)) return false;
+                Object.DestroyImmediate(t.gameObject);
+                empty++;
+                return true;
+            }
+        }
+
+        void FindHidden(Transform t, HashSet<Transform> bones, List<Transform> found)
+        {
+            foreach (Transform c in t)
+            {
+                if (c.CompareTag("EditorOnly")) continue;
+                if (!c.gameObject.activeSelf && CanGo(c, bones)) found.Add(c);
+                else FindHidden(c, bones, found);
+            }
+        }
+
+        bool CanGo(Transform t, HashSet<Transform> bones)
+        {
+            if (Usage.AnimatedProperties(t).Contains("m_IsActive") || Usage.IsNamedInComponent(t.name)) return false;
+            var family = new HashSet<Transform>(t.GetComponentsInChildren<Transform>(true));
+            var inside = new HashSet<Transform>(t.GetComponentsInChildren<SkinnedMeshRenderer>(true).SelectMany(r => r.bones).Where(b => b));
+            foreach (var x in family)
+            {
+                if (_o.IsExcluded(x) || Usage.IsHumanoid(x) || Usage.HasCounterpart(x, false)) return false;
+                foreach (var c in x.GetComponents<Component>()) if (!c || !IsPassive(c)) return false;
+                if (Usage.ReferencesTo(x).Any(c => !family.Contains(c.transform))) return false;
+                if (bones.Contains(x) && (!inside.Contains(x) || UsedOutside(x, family))) return false;
+            }
+            return true;
+        }
+
+        bool UsedOutside(Transform bone, HashSet<Transform> family) =>
+            _o.Root.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(r => !family.Contains(r.transform) && r.bones.Contains(bone));
+
+        HashSet<Transform> _chains;
+
+        /// <summary>Bones that belong to a PhysBone. Even one without weights can hold the tip of a chain.</summary>
+        bool IsChain(Transform t)
+        {
+            if (_chains == null)
+            {
+                _chains = new HashSet<Transform>();
+                foreach (var p in _o.Root.GetComponentsInChildren<VRCPhysBoneBase>(true))
+                {
+                    p.InitTransforms(true);
+                    _chains.UnionWith(p.bones.Select(b => b.transform).Where(b => b));
+                    _chains.Add(p.GetRootTransform());
+                }
+            }
+            return _chains.Contains(t);
+        }
+
+        // ---------------------------------------------------------------- bones
+
+        public void RemoveUnusedBones()
+        {
+            var weighted = PokoUsage.WeightedBones(_o.Root);
+            var bones = new HashSet<Transform>();
+            foreach (var r in _o.Root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                foreach (var b in r.bones)
+                    if (b && b != _o.Root.transform && b.IsChildOf(_o.Root.transform) && !bones.Contains(b)) bones.UnionWith(b.GetComponentsInChildren<Transform>(true));
+            var dead = new HashSet<Transform>();
+            Visit(_o.Root.transform);
+            Detach(_o.Root, dead);
+            var count = dead.Count;
+            foreach (var t in dead.Where(t => !dead.Contains(t.parent)).ToArray()) Object.DestroyImmediate(t.gameObject);
+            if (count > 0) _o.Report.Done(PokoZone.Bone, "log.bones", count);
+
+            bool Visit(Transform t)
+            {
+                var all = true;
+                foreach (Transform c in t) all &= Visit(c);
+                if (!all || !bones.Contains(t) || weighted.Contains(t) || IsChain(t) || Usage.IsHumanoid(t)) return false;
+                if (t.GetComponents<Component>().Length > 1 || Usage.IsAnimated(t) || Usage.HasCounterpart(t, true) || _o.IsExcluded(t)) return false;
+                if (Usage.ReferencesTo(t).Any(c => !(c is VRCPhysBoneBase p && p.ignoreTransforms.Contains(t)))) return false;
+                dead.Add(t);
+                return true;
+            }
+        }
+    }
+}

@@ -1,0 +1,292 @@
+using System.Collections.Generic;
+using System.Linq;
+using Unity.Collections;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PokoOptimizedTool
+{
+    /// <summary>Builds one new mesh out of one or more meshes. The source meshes are only read.</summary>
+    internal sealed class PokoMeshBuilder
+    {
+        internal sealed class Part
+        {
+            public Mesh Mesh;
+            public Transform[] Bones = new Transform[0];
+            public float[] Weights = new float[0];                  // current value of every blendshape
+            /// <summary>A mesh without bones follows this object. Null for skinned meshes.</summary>
+            public Transform Rigid;
+            public int[] OutSlot;                                   // new material slot of every source submesh
+            public List<int> Bake = new List<int>();                // blendshapes that become part of the mesh
+            /// <summary>Optional: for every submesh the move (index into <see cref="Moves"/>) of every vertex.</summary>
+            public int[][] Move;
+            public List<Vector4> Moves;                             // scale (xy) and offset (zw) for UV0
+            /// <summary>For every move the UV channel that receives a copy of the old UV0, for effects that must not move with the texture sheet. Zero for none.</summary>
+            public List<int> Keeps;
+            /// <summary>The new mesh is drawn from the other side than this one was, see <see cref="Mirrored"/>.</summary>
+            public bool Flip;
+            /// <summary>Submeshes with a shader that uses the number of a vertex, like fur does for the direction of its strands.</summary>
+            public bool[] Numbered;
+
+            public static Part Of(Renderer r)
+            {
+                var skinned = r as SkinnedMeshRenderer;
+                var mesh = skinned ? skinned.sharedMesh : r.GetComponent<MeshFilter>().sharedMesh;
+                var materials = r.sharedMaterials;
+                var part = new Part { Mesh = mesh, OutSlot = Enumerable.Range(0, mesh.subMeshCount).ToArray() };
+                part.Numbered = part.OutSlot.Select(i => i < materials.Length && materials[i] && PokoShader.UsesVertexNumbers(materials[i])).ToArray();
+                if (skinned) { part.Bones = skinned.bones; part.Weights = Enumerable.Range(0, mesh.blendShapeCount).Select(skinned.GetBlendShapeWeight).ToArray(); }
+                return part;
+            }
+        }
+
+        internal sealed class Shape
+        {
+            public string Name;
+            public float Weight;
+            public List<(int part, int index)> Sources = new List<(int, int)>();
+            /// <summary>Optional: how strong every source is. Empty when all of them count fully.</summary>
+            public List<float> Scales = new List<float>();
+        }
+
+        public Mesh Mesh;
+        public Transform[] Bones;
+
+        /// <summary>
+        /// Unity turns the triangles around when the object they are drawn from is mirrored, which means that it has a negative scale.
+        /// For skinned meshes that is the root bone, and the object itself when there is none. The other bones do not count.
+        /// </summary>
+        public static bool Mirrored(Renderer r) => (r is SkinnedMeshRenderer s && s.rootBone ? s.rootBone : r.transform).localToWorldMatrix.determinant < 0;
+
+        public static PokoMeshBuilder Build(string name, List<Part> parts, int slots, List<Shape> shapes)
+        {
+            var map = new List<(int part, int vertex, int move)>();
+            var indices = Enumerable.Range(0, slots).Select(_ => new List<int>()).ToArray();
+            for (var p = 0; p < parts.Count; p++)
+            {
+                var mesh = parts[p].Mesh;
+                var seen = new Dictionary<long, int>();
+                for (var s = 0; s < mesh.subMeshCount; s++)
+                {
+                    var move = parts[p].Move?[s];
+                    var target = indices[parts[p].OutSlot[s]];
+                    var corners = mesh.GetIndices(s);
+                    if (parts[p].Flip) for (var i = 0; i + 2 < corners.Length; i += 3) (corners[i + 1], corners[i + 2]) = (corners[i + 2], corners[i + 1]);
+                    foreach (var v in corners)
+                    {
+                        var m = move == null ? -1 : move[v];
+                        var key = ((long)m << 32) | (uint)v;
+                        if (!seen.TryGetValue(key, out var n)) { seen[key] = n = map.Count; map.Add((p, v, m)); }
+                        target.Add(n);
+                    }
+                }
+            }
+            KeepNumbers(parts, ref map, indices);
+
+            var result = new Mesh { name = name, indexFormat = map.Count > 65535 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+            var meshes = parts.Select(p => p.Mesh).ToArray();
+            var pos = meshes.Select(m => m.vertices).ToArray();
+            var nor = meshes.Select(m => m.normals).ToArray();
+            var tan = meshes.Select(m => m.tangents).ToArray();
+            for (var p = 0; p < parts.Count; p++)
+            {
+                BakeShapes(parts[p], pos[p], nor[p], tan[p]);
+                if (parts[p].Rigid) Straighten(nor[p], parts[p].Rigid.localToWorldMatrix);
+                if (parts[p].Flip) for (var v = 0; v < tan[p].Length; v++) tan[p][v].w = -tan[p][v].w;
+            }
+
+            result.SetVertices(map.Select(m => pos[m.part][m.vertex]).ToList());
+            if (nor.All(n => n.Length > 0)) result.SetNormals(map.Select(m => nor[m.part][m.vertex]).ToList());
+            if (tan.All(t => t.Length > 0)) result.SetTangents(map.Select(m => tan[m.part][m.vertex]).ToList());
+            CopyColors(meshes, map, result);
+            CopyUvs(parts, meshes, map, result);
+
+            result.subMeshCount = slots;
+            for (var s = 0; s < slots; s++) result.SetIndices(indices[s], MeshTopology.Triangles, s, false);
+            result.RecalculateBounds();
+
+            var builder = new PokoMeshBuilder { Mesh = result };
+            if (parts.Any(p => p.Rigid || p.Bones.Length > 0)) builder.CopyWeights(parts, meshes, map);
+            CopyShapes(meshes, map, shapes, result);
+            // tells mipmap streaming how large the textures are on this mesh
+            result.RecalculateUVDistributionMetrics();
+            return builder;
+        }
+
+        /// <summary>Puts the vertices of fur back at the places they had in their mesh, so every strand keeps its direction. The others fill the gaps.</summary>
+        static void KeepNumbers(List<Part> parts, ref List<(int part, int vertex, int move)> map, List<int>[] indices)
+        {
+            var wish = new List<(int part, int sub)>();
+            for (var p = 0; p < parts.Count; p++)
+                for (var s = 0; s < parts[p].Mesh.subMeshCount; s++)
+                    if (parts[p].Numbered != null && parts[p].Numbered[s]) wish.Add((p, s));
+            if (wish.Count == 0) return;
+            var place = Enumerable.Repeat(-1, map.Count).ToArray();
+            var who = Enumerable.Repeat(-1, map.Count).ToArray();
+            foreach (var (p, s) in wish.OrderByDescending(w => parts[w.part].Mesh.GetIndexCount(w.sub)))
+                foreach (var n in indices[parts[p].OutSlot[s]])
+                    if (map[n].part == p && place[n] < 0 && map[n].vertex < who.Length && who[map[n].vertex] < 0) { place[n] = map[n].vertex; who[place[n]] = n; }
+            var free = 0;
+            for (var n = 0; n < place.Length; n++)
+            {
+                if (place[n] >= 0) continue;
+                while (who[free] >= 0) free++;
+                place[n] = free; who[free] = n;
+            }
+            var old = map;
+            map = who.Select(n => old[n]).ToList();
+            foreach (var list in indices) for (var i = 0; i < list.Count; i++) list[i] = place[list[i]];
+        }
+
+        /// <summary>Shaders turn the normals of a stretched object upright again, but bones do not. So that is done here once.</summary>
+        static void Straighten(Vector3[] normals, Matrix4x4 at)
+        {
+            at.SetColumn(3, new Vector4(0, 0, 0, 1));               // directions have no place
+            if (Mathf.Abs(at.determinant) < 1e-20f) return;
+            var back = at.inverse;
+            var turn = back * back.transpose;
+            float most = Mathf.Max(turn.m00, Mathf.Max(turn.m11, turn.m22)), least = Mathf.Min(turn.m00, Mathf.Min(turn.m11, turn.m22));
+            if (most - least + Mathf.Abs(turn.m01) + Mathf.Abs(turn.m02) + Mathf.Abs(turn.m12) < most * .002f) return;
+            for (var i = 0; i < normals.Length; i++) normals[i] = turn.MultiplyVector(normals[i]).normalized;
+        }
+
+        static void BakeShapes(Part part, Vector3[] pos, Vector3[] nor, Vector4[] tan)
+        {
+            if (part.Bake.Count == 0) return;
+            var mesh = part.Mesh;
+            var dv = new Vector3[mesh.vertexCount]; var dn = new Vector3[mesh.vertexCount]; var dt = new Vector3[mesh.vertexCount];
+            foreach (var i in part.Bake)
+            {
+                var w = part.Weights[i] / mesh.GetBlendShapeFrameWeight(i, 0);
+                mesh.GetBlendShapeFrameVertices(i, 0, dv, dn, dt);
+                for (var v = 0; v < pos.Length; v++)
+                {
+                    pos[v] += dv[v] * w;
+                    if (nor.Length > 0) nor[v] += dn[v] * w;
+                    if (tan.Length > 0) { var t = dt[v] * w; tan[v] += new Vector4(t.x, t.y, t.z, 0); }
+                }
+            }
+        }
+
+        static void CopyColors(Mesh[] meshes, List<(int part, int vertex, int move)> map, Mesh result)
+        {
+            if (!meshes.Any(m => m.HasVertexAttribute(VertexAttribute.Color))) return;
+            if (meshes.All(m => !m.HasVertexAttribute(VertexAttribute.Color) || m.GetVertexAttributeFormat(VertexAttribute.Color) == VertexAttributeFormat.UNorm8))
+            {
+                var col = meshes.Select(m => m.colors32).ToArray();
+                var white = new Color32(255, 255, 255, 255);
+                result.SetColors(map.Select(m => col[m.part].Length > 0 ? col[m.part][m.vertex] : white).ToList());
+            }
+            else
+            {
+                var col = meshes.Select(m => m.colors).ToArray();
+                result.SetColors(map.Select(m => col[m.part].Length > 0 ? col[m.part][m.vertex] : Color.white).ToList());
+            }
+        }
+
+        static void CopyUvs(List<Part> parts, Mesh[] meshes, List<(int part, int vertex, int move)> map, Mesh result)
+        {
+            for (var channel = 0; channel < 8; channel++)
+            {
+                var attribute = (VertexAttribute)((int)VertexAttribute.TexCoord0 + channel);
+                var keep = channel > 0 && parts.Any(p => p.Keeps != null && p.Keeps.Contains(channel));
+                if (!keep && !meshes.Any(m => m.HasVertexAttribute(attribute))) continue;
+                var dimension = Mathf.Max(keep ? 2 : 0, meshes.Max(m => m.HasVertexAttribute(attribute) ? m.GetVertexAttributeDimension(attribute) : 0));
+                var source = new List<Vector4>[meshes.Length]; var main = new List<Vector4>[meshes.Length];
+                for (var i = 0; i < meshes.Length; i++)
+                {
+                    source[i] = new List<Vector4>(); main[i] = new List<Vector4>();
+                    if (keep) meshes[i].GetUVs(0, main[i]);
+                    // a mesh without this channel shows its last existing one, so copy that
+                    for (var c = channel; c >= 0 && source[i].Count == 0; c--) meshes[i].GetUVs(c, source[i]);
+                }
+                var values = new List<Vector4>(map.Count);
+                foreach (var m in map)
+                {
+                    // some vertices that move keep a copy of their old position here; what the others have in this channel stays
+                    var from = keep && m.move >= 0 && parts[m.part].Keeps?[m.move] == channel ? main[m.part] : source[m.part];
+                    var v = from.Count > 0 ? from[m.vertex] : Vector4.zero;
+                    if (channel == 0 && m.move >= 0) { var t = parts[m.part].Moves[m.move]; v.x = v.x * t.x + t.z; v.y = v.y * t.y + t.w; }
+                    values.Add(v);
+                }
+                if (dimension <= 2) result.SetUVs(channel, values.Select(v => new Vector2(v.x, v.y)).ToList());
+                else if (dimension == 3) result.SetUVs(channel, values.Select(v => new Vector3(v.x, v.y, v.z)).ToList());
+                else result.SetUVs(channel, values);
+            }
+        }
+
+        void CopyWeights(List<Part> parts, Mesh[] meshes, List<(int part, int vertex, int move)> map)
+        {
+            var bones = new List<Transform>();
+            var bind = new List<Matrix4x4>();
+            var index = new Dictionary<(Transform, Matrix4x4), int>();
+            int Bone(Transform t, Matrix4x4 m)
+            {
+                if (index.TryGetValue((t, m), out var b)) return b;
+                index[(t, m)] = b = bones.Count; bones.Add(t); bind.Add(m);
+                return b;
+            }
+            var data = new List<(byte[] per, BoneWeight1[] all, int[] start, Matrix4x4[] bind)>();
+            for (var p = 0; p < parts.Count; p++)
+            {
+                if (parts[p].Rigid) { data.Add(default); continue; }
+                var per = meshes[p].GetBonesPerVertex().ToArray();
+                var start = new int[per.Length];
+                for (int v = 0, n = 0; v < per.Length; v++) { start[v] = n; n += per[v]; }
+                data.Add((per, meshes[p].GetAllBoneWeights().ToArray(), start, meshes[p].bindposes));
+            }
+            var outPer = new byte[map.Count];
+            var outAll = new List<BoneWeight1>(map.Count * 4);
+            for (var i = 0; i < map.Count; i++)
+            {
+                var part = parts[map[i].part];
+                if (part.Rigid) { outAll.Add(new BoneWeight1 { boneIndex = Bone(part.Rigid, Matrix4x4.identity), weight = 1 }); outPer[i] = 1; continue; }
+                var d = data[map[i].part];
+                byte kept = 0;
+                for (var k = 0; k < d.per[map[i].vertex]; k++)
+                {
+                    var w = d.all[d.start[map[i].vertex] + k];
+                    if (w.weight <= 0 && k > 0) continue;
+                    outAll.Add(new BoneWeight1 { boneIndex = Bone(part.Bones[w.boneIndex], d.bind[w.boneIndex]), weight = w.weight });
+                    kept++;
+                }
+                outPer[i] = kept;
+            }
+            Mesh.bindposes = bind.ToArray();
+            using (var a = new NativeArray<byte>(outPer, Allocator.Temp))
+            using (var b = new NativeArray<BoneWeight1>(outAll.ToArray(), Allocator.Temp))
+                Mesh.SetBoneWeights(a, b);
+            Bones = bones.ToArray();
+        }
+
+        static void CopyShapes(Mesh[] meshes, List<(int part, int vertex, int move)> map, List<Shape> shapes, Mesh result)
+        {
+            if (shapes.Count == 0) return;
+            var dv = meshes.Select(m => new Vector3[m.vertexCount]).ToArray();
+            var dn = meshes.Select(m => new Vector3[m.vertexCount]).ToArray();
+            var dt = meshes.Select(m => new Vector3[m.vertexCount]).ToArray();
+            var ov = new Vector3[map.Count]; var on = new Vector3[map.Count]; var ot = new Vector3[map.Count];
+            foreach (var shape in shapes)
+            {
+                var first = shape.Sources[0];
+                var bySource = shape.Sources.Select((s, i) => (s.part, s.index, scale: i < shape.Scales.Count ? shape.Scales[i] : 1f)).GroupBy(s => s.part).ToDictionary(g => g.Key, g => g.Select(s => (s.index, s.scale)).ToArray());
+                for (var f = 0; f < meshes[first.part].GetBlendShapeFrameCount(first.index); f++)
+                {
+                    System.Array.Clear(ov, 0, ov.Length); System.Array.Clear(on, 0, on.Length); System.Array.Clear(ot, 0, ot.Length);
+                    foreach (var s in bySource)
+                        foreach (var (shapeIndex, scale) in s.Value)
+                        {
+                            meshes[s.Key].GetBlendShapeFrameVertices(shapeIndex, f, dv[s.Key], dn[s.Key], dt[s.Key]);
+                            for (var i = 0; i < map.Count; i++)
+                            {
+                                if (map[i].part != s.Key) continue;
+                                var v = map[i].vertex;
+                                ov[i] += dv[s.Key][v] * scale; on[i] += dn[s.Key][v] * scale; ot[i] += dt[s.Key][v] * scale;
+                            }
+                        }
+                    result.AddBlendShapeFrame(shape.Name, meshes[first.part].GetBlendShapeFrameWeight(first.index, f), ov, on, ot);
+                }
+            }
+        }
+    }
+}
