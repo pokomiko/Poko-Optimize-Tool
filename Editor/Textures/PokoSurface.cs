@@ -1,0 +1,202 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
+
+namespace PokoOptimizedTool
+{
+    /// <summary>
+    /// Where a texture lies on the avatar. For every tile of the texture: how many pixels fall on one metre of the surface.
+    /// Tiles that no surface uses do not have to keep their detail.
+    /// </summary>
+    internal sealed class PokoSurface
+    {
+        public readonly int Columns, Rows;
+        /// <summary>Pixels per metre along U and V where the surface has the fewest; zero where nothing is seen.</summary>
+        public readonly float[] U, V;
+
+        PokoSurface(int columns, int rows) { Columns = columns; Rows = rows; U = new float[columns * rows]; V = new float[columns * rows]; }
+
+        /// <summary>One material slot that shows the texture, with the change of UV per metre of every triangle. Triangles without a size are left out.</summary>
+        internal sealed class Slot : IDisposable
+        {
+            public Vector2[] Uv; public int[] Triangles; public float[] PerMetreU, PerMetreV;
+            /// <summary>The triangles as they lie on the texture. Null when there are none.</summary>
+            public Mesh Shape;
+            Hash128 _id;
+            /// <summary>Equal for equal surfaces.</summary>
+            public Hash128 Id
+            {
+                get
+                {
+                    if (!_id.isValid) { _id.Append(Uv); _id.Append(Triangles); _id.Append(PerMetreU); _id.Append(PerMetreV); }
+                    return _id;
+                }
+            }
+            public void Dispose() { if (Shape) Object.DestroyImmediate(Shape); }
+        }
+
+        /// <param name="uses">Every place the texture is used, with the tiling that applies there.</param>
+        public static PokoSurface Of(int w, int h, bool clampU, bool clampV, IEnumerable<(Slot slot, Vector4 st)> uses)
+        {
+            const int tile = PokoGraphics.Tile;
+            var s = new PokoSurface((w + tile - 1) / tile, (h + tile - 1) / tile);
+            foreach (var (slot, st) in uses)
+            {
+                for (var i = 0; i < slot.Triangles.Length; i += 3)
+                {
+                    float du = Mathf.Max(1e-3f, slot.PerMetreU[i / 3] * Mathf.Abs(st.x) * w), dv = Mathf.Max(1e-3f, slot.PerMetreV[i / 3] * Mathf.Abs(st.y) * h);
+                    Vector2 At(int v) => new Vector2((slot.Uv[v].x * st.x + st.z) * w / tile, (slot.Uv[v].y * st.y + st.w) * h / tile);
+                    Vector2 a = At(slot.Triangles[i]), b = At(slot.Triangles[i + 1]), c = At(slot.Triangles[i + 2]);
+                    // two pixels around the triangle are mixed in by the filter
+                    const float pad = 2f / tile;
+                    var min = Vector2.Min(a, Vector2.Min(b, c)) - Vector2.one * pad; var max = Vector2.Max(a, Vector2.Max(b, c)) + Vector2.one * pad;
+                    int x0 = Mathf.FloorToInt(min.x), x1 = Mathf.FloorToInt(max.x), y0 = Mathf.FloorToInt(min.y), y1 = Mathf.FloorToInt(max.y);
+                    // a triangle that repeats the whole texture shows every tile
+                    if (x1 - x0 >= s.Columns && !clampU) { x0 = 0; x1 = s.Columns - 1; }
+                    if (y1 - y0 >= s.Rows && !clampV) { y0 = 0; y1 = s.Rows - 1; }
+                    var single = x0 == x1 && y0 == y1;
+                    for (var y = y0; y <= y1; y++)
+                    {
+                        var ty = clampV ? Mathf.Clamp(y, 0, s.Rows - 1) : (y % s.Rows + s.Rows) % s.Rows;
+                        for (var x = x0; x <= x1; x++)
+                        {
+                            if (!single && !Touches(a, b, c, new Vector2(x + .5f, y + .5f), .5f + pad)) continue;
+                            var n = ty * s.Columns + (clampU ? Mathf.Clamp(x, 0, s.Columns - 1) : (x % s.Columns + s.Columns) % s.Columns);
+                            if (s.U[n] == 0 || du < s.U[n]) s.U[n] = du;
+                            if (s.V[n] == 0 || dv < s.V[n]) s.V[n] = dv;
+                        }
+                    }
+                }
+            }
+            return s;
+        }
+
+        /// <summary>Separating axis test between a triangle and a square.</summary>
+        internal static bool Touches(Vector2 a, Vector2 b, Vector2 c, Vector2 center, float half)
+        {
+            a -= center; b -= center; c -= center;
+            if (Mathf.Min(a.x, Mathf.Min(b.x, c.x)) > half || Mathf.Max(a.x, Mathf.Max(b.x, c.x)) < -half || Mathf.Min(a.y, Mathf.Min(b.y, c.y)) > half || Mathf.Max(a.y, Mathf.Max(b.y, c.y)) < -half) return false;
+            return !Apart(a, b, c, half) && !Apart(b, c, a, half) && !Apart(c, a, b, half);
+        }
+
+        static bool Apart(Vector2 a, Vector2 b, Vector2 c, float half)
+        {
+            var n = new Vector2(a.y - b.y, b.x - a.x);
+            float r = half * (Mathf.Abs(n.x) + Mathf.Abs(n.y)), p = Vector2.Dot(n, a), q = Vector2.Dot(n, c);
+            return Mathf.Min(p, q) > r || Mathf.Max(p, q) < -r;
+        }
+
+        // ---------------------------------------------------------------- size on the avatar
+
+        /// <summary>
+        /// The slots of one renderer. The size of every triangle is taken with its present blendshapes and without any; the larger one counts.
+        /// Something that is hidden by a scale of zero counts with the size it has in its mesh.
+        /// </summary>
+        public static Slot[] SlotsOf(Renderer r)
+        {
+            var part = PokoMeshBuilder.Part.Of(r);
+            var mesh = part.Mesh;
+            var uv = mesh.uv;
+            var own = mesh.vertices;
+            var shapes = r is SkinnedMeshRenderer s ? new[] { Skinned(s, mesh), Baked(s) } : new[] { Placed((Vector3[])own.Clone(), r.transform.localToWorldMatrix) };
+            var slots = new Slot[mesh.subMeshCount];
+            for (var i = 0; i < slots.Length; i++)
+            {
+                if (mesh.GetTopology(i) != MeshTopology.Triangles || uv.Length == 0) continue;
+                var all = mesh.GetIndices(i);
+                var count = all.Length / 3;
+                float[] us = new float[count], vs = new float[count];
+                Parallel.For(0, count, t =>
+                {
+                    int a = all[t * 3], b = all[t * 3 + 1], c = all[t * 3 + 2];
+                    float u = -1, v = -1;
+                    foreach (var p in shapes) Change(p, uv, a, b, c, ref u, ref v);
+                    if (u < 0) Change(own, uv, a, b, c, ref u, ref v);
+                    us[t] = u; vs[t] = v;
+                });
+                var seen = Enumerable.Range(0, count).Where(t => us[t] >= 0).ToArray();
+                if (seen.Length == 0) continue;
+                var slot = slots[i] = new Slot { Uv = uv, PerMetreU = seen.Select(t => us[t]).ToArray(), PerMetreV = seen.Select(t => vs[t]).ToArray(), Triangles = new int[seen.Length * 3] };
+                for (var t = 0; t < seen.Length; t++) Array.Copy(all, seen[t] * 3, slot.Triangles, t * 3, 3);
+                slot.Shape = Flatten(slot);
+            }
+            return slots;
+        }
+
+        /// <summary>How fast the UV changes along one triangle.</summary>
+        static void Change(Vector3[] p, Vector2[] uv, int a, int b, int c, ref float u, ref float v)
+        {
+            Vector3 ab = p[b] - p[a], ac = p[c] - p[a];
+            var length = ab.magnitude;
+            if (length < 1e-6f) return;
+            var along = Vector3.Dot(ac, ab) / length;
+            var up = Mathf.Sqrt(Mathf.Max(0, ac.sqrMagnitude - along * along));
+            if (up * length < 1e-9f) return;                        // less than a thousandth of a square millimetre
+            Vector2 x = (uv[b] - uv[a]) / length, y = (uv[c] - uv[a] - x * along) / up;
+            float nu = Mathf.Sqrt(x.x * x.x + y.x * y.x), nv = Mathf.Sqrt(x.y * x.y + y.y * y.y);
+            if (float.IsNaN(nu) || float.IsNaN(nv)) return;
+            if (u < 0 || nu < u) u = nu;
+            if (v < 0 || nv < v) v = nv;
+        }
+
+        static Mesh Flatten(Slot slot)
+        {
+            var index = new Dictionary<int, int>();
+            var points = new List<Vector3>();
+            var triangles = new int[slot.Triangles.Length];
+            for (var i = 0; i < triangles.Length; i++)
+            {
+                var v = slot.Triangles[i];
+                if (!index.TryGetValue(v, out var n)) { index[v] = n = points.Count; points.Add(slot.Uv[v]); }
+                triangles[i] = n;
+            }
+            var m = new Mesh { hideFlags = HideFlags.HideAndDontSave, indexFormat = IndexFormat.UInt32 };
+            m.SetVertices(points);
+            m.SetIndices(triangles, MeshTopology.Triangles, 0, true);
+            return m;
+        }
+
+        static Vector3[] Placed(Vector3[] points, Matrix4x4 m)
+        {
+            Parallel.For(0, points.Length, i => points[i] = m.MultiplyPoint3x4(points[i]));
+            return points;
+        }
+
+        static Vector3[] Baked(SkinnedMeshRenderer s)
+        {
+            var mesh = new Mesh { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                PokoLook.Bake(s, mesh);
+                return Placed(mesh.vertices, s.transform.localToWorldMatrix);
+            }
+            finally { Object.DestroyImmediate(mesh); }
+        }
+
+        /// <summary>The mesh in its present pose with all blendshapes at zero.</summary>
+        static Vector3[] Skinned(SkinnedMeshRenderer s, Mesh mesh)
+        {
+            var points = mesh.vertices;
+            var weights = mesh.boneWeights;
+            var bones = s.bones;
+            var poses = mesh.bindposes;
+            if (weights.Length != points.Length || bones.Length < poses.Length) return Placed(points, s.transform.localToWorldMatrix);
+            var moves = poses.Select((p, i) => bones[i] ? bones[i].localToWorldMatrix * p : Matrix4x4.zero).ToArray();
+            Parallel.For(0, points.Length, i =>
+            {
+                var w = weights[i]; var p = points[i];
+                var to = Vector3.zero;
+                if (w.weight0 > 0) to += moves[w.boneIndex0].MultiplyPoint3x4(p) * w.weight0;
+                if (w.weight1 > 0) to += moves[w.boneIndex1].MultiplyPoint3x4(p) * w.weight1;
+                if (w.weight2 > 0) to += moves[w.boneIndex2].MultiplyPoint3x4(p) * w.weight2;
+                if (w.weight3 > 0) to += moves[w.boneIndex3].MultiplyPoint3x4(p) * w.weight3;
+                points[i] = to;
+            });
+            return points;
+        }
+    }
+}
