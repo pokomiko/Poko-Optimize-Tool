@@ -10,6 +10,8 @@
 </p>
 
 <p align="center">
+  <a href="#preview">Preview</a> ·
+  <a href="https://pokomiko.github.io/Poko-Optimize-Tool/">Add to VCC</a> ·
   <a href="../../releases/latest">Download</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="LICENSE.txt">MIT License</a>
@@ -18,6 +20,61 @@
 ---
 
 Poko Optimized Tool merges meshes, materials, textures, PhysBones and FX layers, and removes what nothing uses. You choose a preset, press one button, and see what became lighter. It is made for avatars with many outfits, and works best with Modular Avatar.
+
+## Preview
+
+The pictures show an example avatar with two outfits, optimized with the preset Medium. Your numbers depend on your avatar.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>Avatar, Preset and How to use it</b><br>
+      Performance Rank of the avatar, three presets, and the choice between a clone and Apply on Upload.<br><br>
+      <img src="Documentation~/images/overview.png" alt="Main window with the Performance Rank, the presets Low, Medium and High, and the two ways to use the tool">
+    </td>
+    <td width="50%" valign="top">
+      <b>Outfit</b><br>
+      Optimizes a single outfit with its own preset, and lists what was done.<br><br>
+      <img src="Documentation~/images/outfit.png" alt="Outfit card with the numbers before and after and the list of changes">
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>Result</b><br>
+      Every number before and after, and how close the avatar is to the recommended values.<br><br>
+      <img src="Documentation~/images/result.png" alt="Result card: fewer meshes, material slots, bones and less texture memory">
+    </td>
+    <td valign="top">
+      <b>Benchmark</b><br>
+      Measures CPU, GPU and texture memory of two avatars. Green is less, red is more.<br><br>
+      <img src="Documentation~/images/benchmark.png" alt="Benchmark card that compares the original avatar with the optimized one">
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>What to optimize</b><br>
+      Every option has its own switch and a short explanation.<br><br>
+      <img src="Documentation~/images/options.png" alt="Switches for meshes, materials and textures">
+    </td>
+    <td valign="top">
+      <b>Materials on this avatar</b><br>
+      All materials sorted by shader, and which of them can share an Atlas.<br><br>
+      <img src="Documentation~/images/materials.png" alt="Materials sorted by lilToon, UTS2, Standard and Poiyomi">
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>Excluded objects and textures</b><br>
+      Anything you put here stays exactly as it is.<br><br>
+      <img src="Documentation~/images/excluded.png" alt="Fields for objects and textures that are left alone">
+    </td>
+    <td valign="top">
+      <b>Safety and compatibility</b><br>
+      Compares pictures before and after, and keeps MMD dances working.<br><br>
+      <img src="Documentation~/images/safety.png" alt="Switches for the picture check, MMD worlds, Play Mode and the avatar ID">
+    </td>
+  </tr>
+</table>
 
 ## Features
 
@@ -84,13 +141,38 @@ The window is available in English, Japanese, Thai, Korean and Simplified Chines
 
 ## Installation
 
-1. Back up your Unity project.
-2. Download the latest `Poko Optimized Tool vX.X.X.unitypackage` from [Releases](../../releases/latest).
-3. Open your avatar project in Unity and drag the file into the **Project** window.
-4. Press **Import**.
-5. Open the tool from **Tools > Poko Optimized Tool**.
+Back up your Unity project first, then choose **one** of the two ways.
+
+### VCC (recommended)
+
+Repository link for the VRChat Creator Companion:
+
+```
+https://pokomiko.github.io/Poko-Optimize-Tool/index.json
+```
+
+1. Open **[the VCC page of this tool](https://pokomiko.github.io/Poko-Optimize-Tool/)** and press **Add to VCC**. VCC opens and asks you to confirm.
+
+   Or add it by hand: in VCC, open **Settings > Packages > Add Repository**, paste the link above, press **Add** and confirm.
+2. In VCC, open **Projects** and press **Manage Project** on your avatar project.
+3. Find **Poko Optimized Tool** in the list and press **+**.
+4. Open the project and start the tool from **Tools > Poko Optimized Tool**.
+
+ALCOM can use the same link.
+
+**Update:** choose the newer version in **Manage Project**.
+
+### Unity package
+
+1. Download the latest `Poko Optimized Tool vX.X.X.unitypackage` from [Releases](../../releases/latest).
+2. Open your avatar project in Unity and drag the file into the **Project** window.
+3. Press **Import**, then open the tool from **Tools > Poko Optimized Tool**.
 
 **Update:** import the newer `.unitypackage` over the old version. Your clones in `Generated` stay.
+
+### Changing from the Unity package to VCC
+
+Do not keep both in one project, or Unity shows errors. Close Unity and delete everything in `Assets/Poko Optimized Tool` **except** the folder `Generated` and `Generated.meta`, then add the tool in VCC. `Generated` holds the meshes and textures of your clones.
 
 ## Manual Installation
 
@@ -101,9 +183,9 @@ Use this if you want to install from the source code.
 3. Copy everything into it, including the `.meta` files, so that `package.json` is at `Assets/Poko Optimized Tool/package.json`.
 4. Go back to Unity and wait until it has compiled.
 
-Keep exactly this folder name and place. The tool stores its files in `Assets/Poko Optimized Tool/Generated`.
+Keep exactly this folder name and place. The tool stores the files of your clones in `Assets/Poko Optimized Tool/Generated`, also when it was installed with VCC.
 
-**Uninstall:** first press **Revert** on every avatar and outfit that uses the tool, then delete the folder `Assets/Poko Optimized Tool`. Clones and outfit copies lose their meshes and textures when `Generated` is deleted.
+**Uninstall:** first press **Revert** on every avatar and outfit that uses the tool. Then remove the package in VCC, if you installed it there, and delete the folder `Assets/Poko Optimized Tool`. Clones and outfit copies lose their meshes and textures when `Generated` is deleted.
 
 ## Usage
 
