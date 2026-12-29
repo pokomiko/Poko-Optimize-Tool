@@ -1,0 +1,173 @@
+<p align="center">
+  <img src="Icon.png" width="128" alt="Poko Optimized Tool icon">
+</p>
+
+<h1 align="center">Poko Optimized Tool</h1>
+
+<p align="center">
+  Makes VRChat avatars lighter inside Unity.<br>
+  <b>Your original avatar and its files are never changed.</b>
+</p>
+
+<p align="center">
+  <a href="../../releases/latest">Download</a> ·
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="LICENSE.txt">MIT License</a>
+</p>
+
+---
+
+Poko Optimized Tool merges meshes, materials, textures, PhysBones and FX layers, and removes what nothing uses. You choose a preset, press one button, and see what became lighter. It is made for avatars with many outfits, and works best with Modular Avatar.
+
+## Features
+
+### Two ways to use it
+
+- **Create Clone Avatar** makes a separate avatar named `Name (Optimized)` next to the original. You can look at it, test it and upload it.
+- **Apply on Upload** adds a component to the avatar. Every upload is optimized automatically, and the scene stays as it is.
+- **Revert** removes the clone and its files, or the component.
+
+### What it optimizes
+
+| Zone | What it does |
+|---|---|
+| **Mesh** | Merges the meshes of an outfit that are always shown together, removes unused Blendshapes, and merges Blendshapes that always move together |
+| **Material** | Merges equal materials and material slots, for fewer draw calls |
+| **Texture** | Packs textures into an Atlas, shrinks them where no difference can be seen, uses smaller formats, and removes textures of effects that are switched off |
+| **Bone** | Removes unused bones and replaces `_end` bones |
+| **PhysBone** | Removes PhysBones that do nothing, merges PhysBones with the same settings, and stops those of hidden clothes |
+| **Animator** | Merges toggle layers and removes FX layers that do nothing (during the upload) |
+| **Avatar** | Removes objects that nothing uses |
+
+Every option can be switched on or off by itself. Point at an option to read what it does and why it helps. Triangles are not reduced, so the shape stays the same.
+
+### Presets
+
+| Preset | What you get |
+|---|---|
+| **Low** | Only cleans up. Meshes and different materials stay separate |
+| **Medium** (Recommend) | Also merges meshes, materials, textures, PhysBones and toggle layers. The best choice for most avatars |
+| **High** | Also merges accessories without bones and PhysBones that can be grabbed. Only one ribbon of each merged group can be grabbed at a time |
+
+Textures stay as sharp in High as in Medium.
+
+### Checks the quality
+
+- Merged pieces are compared with pictures from before. A merge that looks different is taken back.
+- Smaller textures are compared with the original where they lie on your avatar. The smallest one that still looks the same from 30 cm away is used.
+- Objects and textures can be excluded, so they stay exactly as they are.
+
+### Outfits, results and Benchmark
+
+- **Outfit** optimizes a single outfit, from the avatar or from a `.prefab` file. It has its own preset, and the original outfit is not changed.
+- **Result** shows the numbers before and after, everything that was done, and what was left alone and why.
+- **Benchmark** compares CPU, GPU and texture memory of two avatars.
+- **Performance Rank** shows the VRChat rank of the avatar, from Excellent to Very Poor, for every category.
+- **Recommended** shows how close textures, polygons and PhysBones are to the recommended values.
+
+### Supported shaders
+
+Atlases work with **lilToon**, **Poiyomi** (unlocked materials), **NonToon**, **UTS2**, **Standard**, **VRChat Mobile** and **Unlit**. Other shaders keep their own textures, and their equal materials are still merged.
+
+### Languages
+
+The window is available in English, Japanese, Thai, Korean and Simplified Chinese.
+
+## Requirements
+
+| | Version |
+|---|---|
+| Unity | 2022.3 or newer |
+| VRChat SDK - Avatars | 3.7.0 or newer |
+| [NDMF](https://github.com/bdunderscore/ndmf) (optional, recommended) | 1.8.0 or newer |
+| [Modular Avatar](https://github.com/bdunderscore/modular-avatar) (optional, recommended) | A version that works with the NDMF above |
+
+## Installation
+
+1. Back up your Unity project.
+2. Download the latest `Poko Optimized Tool vX.X.X.unitypackage` from [Releases](../../releases/latest).
+3. Open your avatar project in Unity and drag the file into the **Project** window.
+4. Press **Import**.
+5. Open the tool from **Tools > Poko Optimized Tool**.
+
+**Update:** import the newer `.unitypackage` over the old version. Your clones in `Generated` stay.
+
+## Manual Installation
+
+Use this if you want to install from the source code.
+
+1. Press **Code > Download ZIP** on this page and unpack it, or clone the repository.
+2. Create the folder `Assets/Poko Optimized Tool` in your Unity project.
+3. Copy everything into it, including the `.meta` files, so that `package.json` is at `Assets/Poko Optimized Tool/package.json`.
+4. Go back to Unity and wait until it has compiled.
+
+Keep exactly this folder name and place. The tool stores its files in `Assets/Poko Optimized Tool/Generated`.
+
+**Uninstall:** first press **Revert** on every avatar and outfit that uses the tool, then delete the folder `Assets/Poko Optimized Tool`. Clones and outfit copies lose their meshes and textures when `Generated` is deleted.
+
+## Usage
+
+### Optimize an avatar
+
+1. Open **Tools > Poko Optimized Tool** and drag your avatar from the scene into the **Avatar** field.
+2. Choose a **Preset**.
+3. Choose **How to use it**: Create Clone Avatar or Apply on Upload.
+4. Press **Create Clone Avatar**. Apply on Upload is active as soon as you choose it; there, **Preview** is optional and shows beforehand what the upload will do.
+5. Look at the **Result**, and try all outfits and menus once.
+6. Upload with the VRChat SDK as usual:
+   - With **Create Clone Avatar**, upload the clone. It becomes a new avatar unless you turn on **Keep the avatar ID on the clone**.
+   - With **Apply on Upload**, upload the original. The preview clone does not have to be uploaded.
+
+### Optimize a single outfit
+
+1. In the **Outfit** card, press **Choose** or drag in an outfit from the avatar or a `.prefab` file.
+2. Choose the preset for outfits in the same card.
+3. Press **Optimize this outfit**. The copy `Name (Optimized)` appears next to the original.
+4. To wear the copy, delete the old outfit and give the copy its name, so that menus and animations find it. Keep a backup.
+
+### Compare two avatars
+
+1. In the **Benchmark** card, put the avatar before optimizing into **Before** and the optimized one into **After**.
+2. Press **Start Benchmark**. Green needs less than before, red needs more.
+
+When **After** is empty, a hidden copy is optimized just for the benchmark. The times come from your computer in the Unity Editor and are only for comparing.
+
+### When something looks wrong
+
+- Put the object into **Excluded objects and textures**, or choose a lower preset, and create the clone again.
+- Press **Debug**, then **Copy**, and add the text to your [issue](../../issues).
+
+## Recommended
+
+- **Start with Medium.** Choose High when the avatar has many ribbons and skirts, or is close to the limit of 256 PhysBones.
+- **Set up outfits with Modular Avatar**, so the tool can see which parts belong together.
+- **Unlock Poiyomi materials** before optimizing, so their textures can be packed.
+- **Use Apply on Upload for avatars you change often.** The VRChat SDK then counts the PhysBones that are left after optimizing.
+- **Keep the `Generated` folder** as long as you use a clone. Folders that are not used any more are shown with a **Clean up** button.
+- **Other optimizers can stay on the avatar.** Avatar Compressor leaves the textures alone that this tool has taken care of. If d4rkAvatarOptimizer or AAO: Avatar Optimizer is on the avatar, FX layers are left to it.
+
+## License
+
+[MIT License](LICENSE.txt), Copyright (c) 2026 pokomiko.
+
+The fonts in `Editor/UI/Fonts` have their own license, the SIL Open Font License 1.1. See [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+## Author
+
+**pokomiko**
+
+## Credits
+
+This tool has learned from these projects, all under the MIT License. Thank you!
+
+| Project | Author | What it taught |
+|---|---|---|
+| [Avatar Compressor](https://github.com/Limitex/avatar-compressor) | Limitex | Sizes that follow the detail of a texture, the preset High Quality |
+| [d4rkAvatarOptimizer](https://github.com/d4rkc0d3r/d4rkAvatarOptimizer) | d4rkpl4y3r | Optimizing on upload, merging toggle layers |
+| [AAO: Avatar Optimizer](https://github.com/anatawa12/AvatarOptimizer) | anatawa12 | Merging PhysBones, the PhysBone count of the VRChat SDK |
+| [NDMF](https://github.com/bdunderscore/ndmf) and [Modular Avatar](https://github.com/bdunderscore/modular-avatar) | bd_ | Changing an avatar without touching the original |
+| [lilToon](https://github.com/lilxyzw/lilToon) | lilxyzw | What every texture slot does |
+
+Fonts: [Mitr](https://github.com/cadsondemak/mitr), [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c), [Jua](https://fonts.google.com/specimen/Jua) and [ZCOOL KuaiLe](https://github.com/googlefonts/zcool-kuaile).
+
+None of these authors are involved in this tool or responsible for it. Poko Optimized Tool is not affiliated with VRChat Inc.
