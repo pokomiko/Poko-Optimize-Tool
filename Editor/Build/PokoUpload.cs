@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+using VRC.SDKBase.Editor.BuildPipeline;
+using Object = UnityEngine.Object;
+
+namespace PokoOptimizedTool
+{
+    /// <summary>
+    /// "Apply on Upload": VRChat makes a temporary copy of the avatar for every upload, and the work is done on that copy.
+    /// The avatar in the scene stays as it is.
+    /// </summary>
+    internal static class PokoUpload
+    {
+        /// <summary>The upload has to stop. The message is written for the person who uploads.</summary>
+        public sealed class Stopped : InvalidOperationException
+        {
+            public readonly string Avatar, Reason;
+            public Stopped(string avatar, string reason, Exception e) : base(PokoText.Format("ui.uploadFailed", avatar, reason), e) { Avatar = avatar; Reason = reason; }
+        }
+
+        sealed class Job { public PokoSettings Settings; public PokoReport Report; public bool Clone; public int PhysBones, Colliders; public System.Diagnostics.Stopwatch Time; }
+
+        /// <summary>Set by the NDMF plugin. The steps then run inside NDMF, in the right order with Modular Avatar.</summary>
+        public static bool HandledByNdmf;
+        /// <summary>Set while a copy is finished only to be measured. That is no upload, so its report must not replace the one of the last upload.</summary>
+        public static PokoReport Benchmark;
+        static readonly Dictionary<GameObject, Job> Jobs = new Dictionary<GameObject, Job>();
+
+        public static string ReportPath(string avatar) => PokoInfo.Library + "/" + PokoPreview.Safe(avatar) + ".json";
+
+        static string NameOf(GameObject copy) => copy.name.Replace("(Clone)", "").Trim();
+
+        /// <summary>First stage, before Modular Avatar. An optimized clone has this stage behind it already.</summary>
+        public static void Outfit(GameObject root, PokoStore store)
+        {
+            foreach (var old in Jobs.Keys.Where(k => !k).ToArray()) Jobs.Remove(old);
+            Jobs.Remove(root);
+            // outfits that were optimized one by one are finished, also when the avatar itself does not use this tool
+            var outfits = PokoOutfits.Lift(root);
+            foreach (var o in outfits) ExcludeFromCompressor(root, o.Folder, o.Textures);
+            var component = root.GetComponent<PokoOptimizedAvatar>();
+            if (!component) return;
+            var clone = component.IsClone;
+            var settings = component.Settings.Copy();
+            settings.KeptTextures.AddRange(outfits.SelectMany(o => o.Textures));
+            Object.DestroyImmediate(component);
+            // play mode has to start quickly, so there only the finished clone gets its last steps, unless it was asked for
+            if (!clone && (settings.Mode != PokoMode.ApplyOnUpload || EditorApplication.isPlayingOrWillChangePlaymode && !settings.InPlayMode)) return;
+            var job = new Job { Settings = settings, Clone = clone, Time = System.Diagnostics.Stopwatch.StartNew() };
+            job.Report = new PokoReport { Avatar = NameOf(root), Date = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), Mode = settings.Mode, Preset = settings.Preset };
+            Jobs[root] = job;
+            job.Report.Before = PokoStats.Measure(root);
+            PokoUploadCount.Count(root, out job.PhysBones, out job.Colliders);
+            if (!clone) Run(root, job, () =>
+            {
+                var optimizer = new PokoOptimizer(root, settings, job.Report, store, Progress);
+                optimizer.Outfit();
+                Save(job, store, root);
+                ExcludeFromCompressor(root, store.Folder, store.Textures.Concat(optimizer.Judged));
+            });
+            job.Report.After = PokoStats.Measure(root);
+            job.Time.Stop();
+        }
+
+        /// <summary>Second stage, when Modular Avatar and VRCFury are done and the final animator exists.</summary>
+        public static void Baked(GameObject root, PokoStore store)
+        {
+            if (!Jobs.TryGetValue(root, out var job)) return;
+            Jobs.Remove(root);
+            job.Time.Start();
+            var before = PokoStats.Measure(root);
+            var after = before;
+            Run(root, job, () =>
+            {
+                new PokoOptimizer(root, job.Settings, job.Report, store, Progress).Baked();
+                Save(job, store, root);
+                after = PokoStats.Measure(root);
+                // the SDK has let this avatar through because of the forecast, so now it has to be true
+                PokoUploadCount.Count(root, out var bones, out var colliders);
+                if (!job.Clone && (TooMany(job.PhysBones, bones) || TooMany(job.Colliders, colliders)))
+                    throw new Exception(PokoText.Format("ui.tooManyPb", bones, colliders, PokoUploadCount.Most));
+            });
+            // only the finished avatar has all layers; the other numbers compare the avatar as it stands in the scene
+            job.Report.Before.Layers = before.Layers;
+            job.Report.After.Layers = after.Layers;
+            if (job.Report.After.PhysBones > after.PhysBones && before.PhysBones > after.PhysBones) job.Report.After.PhysBones -= before.PhysBones - after.PhysBones;
+            job.Report.Debug($"[upload] finished avatar: {after.Meshes} meshes, {after.Slots} slots, {after.TextureBytes / 1048576f:0.0} MB textures, {after.Transforms} transforms, {after.PhysBones} PhysBones, {after.Layers} FX layers");
+            job.Report.Seconds = (float)job.Time.Elapsed.TotalSeconds;
+            Remember(job);
+            Debug.Log($"[{PokoInfo.Title} v{PokoInfo.Version}] {job.Report.Avatar}: {before.Meshes} meshes, {after.Slots} slots, {after.Layers} FX layers, {job.Report.Seconds:0.0} s");
+        }
+
+        static bool TooMany(int before, int after) => before > PokoUploadCount.Most && after > PokoUploadCount.Most;
+
+        static void Run(GameObject root, Job job, Action work)
+        {
+            try { work(); }
+            catch (Exception e)
+            {
+                // a half finished avatar must not be uploaded, and nothing more is done with it
+                Jobs.Remove(root);
+                job.Report.Error = e.Message;
+                job.Report.Debug(e.ToString());
+                Remember(job);
+                throw new Stopped(job.Report.Avatar, e.Message, e);
+            }
+            finally { EditorUtility.ClearProgressBar(); }
+        }
+
+        /// <summary>The window shows the last upload. Play mode is none.</summary>
+        static void Remember(Job job)
+        {
+            if (Benchmark != null) { Benchmark.Error = job.Report.Error; Benchmark.After = job.Report.After; }
+            else if (!EditorApplication.isPlayingOrWillChangePlaymode) job.Report.Save(ReportPath(job.Report.Avatar));
+        }
+
+        static void Save(Job job, PokoStore store, GameObject root)
+        {
+            Progress("step.save", .96f);
+            job.Report.Step("save");
+            store.Finish(root);
+            job.Report.Step(null);
+        }
+
+        static void Progress(string key, float value) => EditorUtility.DisplayProgressBar(PokoInfo.Title, PokoText.Get(key), value);
+
+        /// <summary>
+        /// Avatar Compressor would shrink the finished textures a second time, and also those that were left large because their detail can be seen.
+        /// Both go on its list of exceptions. It still takes care of all others.
+        /// </summary>
+        public static void ExcludeFromCompressor(GameObject root, string folder, IEnumerable<Texture2D> textures)
+        {
+            foreach (var c in root.GetComponentsInChildren<MonoBehaviour>(true))
+            {
+                if (!PokoUsage.IsType(c, "TextureCompressor")) continue;
+                using (var so = new SerializedObject(c))
+                {
+                    var paths = so.FindProperty("ExcludedPaths"); var list = so.FindProperty("ExcludedTextures");
+                    if (!string.IsNullOrEmpty(folder) && paths != null && paths.isArray) { paths.arraySize++; paths.GetArrayElementAtIndex(paths.arraySize - 1).stringValue = folder + "/"; }
+                    if (textures != null && list != null && list.isArray) foreach (var t in textures.Where(t => t).Distinct()) { list.arraySize++; list.GetArrayElementAtIndex(list.arraySize - 1).objectReferenceValue = t; }
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+            }
+        }
+    }
+
+    /// <summary>Used when NDMF is not installed or too old. Runs before Modular Avatar and VRCFury.</summary>
+    internal sealed class PokoUploadOutfit : IVRCSDKPreprocessAvatarCallback
+    {
+        internal const string Folder = PokoInfo.Generated + "/_Upload";
+        public int callbackOrder => -12000;
+
+        public bool OnPreprocessAvatar(GameObject avatar)
+        {
+            if (PokoUpload.HandledByNdmf || !avatar.GetComponent<PokoOptimizedAvatar>() && !avatar.GetComponentInChildren<PokoOptimizedOutfit>(true)) return true;
+            AssetDatabase.DeleteAsset(Folder);
+            return PokoUploadBaked.Try(() => PokoUpload.Outfit(avatar, PokoStore.InFolder(PokoPreview.EnsureFolder(Folder + "/Outfit"))));
+        }
+    }
+
+    internal sealed class PokoUploadBaked : IVRCSDKPreprocessAvatarCallback, IVRCSDKPostprocessAvatarCallback
+    {
+        public int callbackOrder => -1030;
+
+        public bool OnPreprocessAvatar(GameObject avatar) =>
+            PokoUpload.HandledByNdmf || Try(() => PokoUpload.Baked(avatar, PokoStore.InFolder(PokoPreview.EnsureFolder(PokoUploadOutfit.Folder + "/Baked"))));
+
+        public void OnPostprocessAvatar() { if (AssetDatabase.IsValidFolder(PokoUploadOutfit.Folder)) AssetDatabase.DeleteAsset(PokoUploadOutfit.Folder); }
+
+        internal static bool Try(Action work)
+        {
+            try { work(); return true; }
+            catch (Exception e) { Debug.LogException(e); return false; }
+        }
+    }
+}

@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using VRC.Dynamics;
+using VRC.SDK3.Avatars.Components;
+using VRC.SDKBase.Validation.Performance;
+using VRC.SDKBase.Validation.Performance.Stats;
+using Object = UnityEngine.Object;
+
+namespace PokoOptimizedTool
+{
+    /// <summary>
+    /// The VRChat SDK counts the PhysBones of the avatar in the scene, before anything is optimized, and refuses to build when there are more
+    /// than 256. With "Apply on Upload" most of them would be merged during that build. So the merging is tried on a hidden copy, and the SDK is
+    /// told to leave out exactly those components that will be gone. The finished avatar is counted again before it is uploaded.
+    /// </summary>
+    internal static class PokoUploadCount
+    {
+        /// <summary>The SDK does not build an avatar with more PhysBones, or with more colliders for them.</summary>
+        public const int Most = 256;
+
+        public sealed class Plan
+        {
+            public int Before, After, CollidersBefore, CollidersAfter;
+            public bool Fits => After <= Most && CollidersAfter <= Most;
+            internal string Key, Options;
+            internal readonly HashSet<int> Gone = new HashSet<int>();
+        }
+
+        static readonly Dictionary<int, Plan> Plans = new Dictionary<int, Plan>();
+        static readonly Dictionary<int, double> Checked = new Dictionary<int, double>();
+        static bool _working;
+        /// <summary>A new plan while it is checked with the SDK.</summary>
+        static Plan _trial;
+
+        [InitializeOnLoadMethod]
+        static void Install()
+        {
+            // other tools use the same place, so theirs is asked as well
+            var others = AvatarPerformance.ShouldIgnoreComponent;
+            AvatarPerformance.ShouldIgnoreComponent = c => (others?.Invoke(c) ?? false) || WillBeGone(c);
+        }
+
+        /// <summary>The numbers that decide whether the SDK builds the avatar, counted by the SDK itself.</summary>
+        public static void Count(GameObject avatar, out int bones, out int colliders)
+        {
+            var stats = new AvatarPerformanceStats(false);
+            AvatarPerformance.CalculatePerformanceStats(avatar.name, avatar, stats, false);
+            bones = stats.physBone?.componentCount ?? 0;
+            colliders = stats.physBone?.colliderCount ?? 0;
+        }
+
+        static bool WillBeGone(Component c)
+        {
+            if (!(c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase)) return false;
+            if (_working) return _trial != null && _trial.Gone.Contains(c.GetInstanceID());
+            var avatar = c.GetComponentInParent<VRCAvatarDescriptor>(true);
+            var plan = avatar ? Of(avatar.gameObject) : null;
+            return plan != null && plan.Gone.Contains(c.GetInstanceID());
+        }
+
+        /// <summary>What will be left of the PhysBones after the next upload. Null when nothing is optimized during the upload.</summary>
+        public static Plan Of(GameObject avatar)
+        {
+            if (_working || EditorApplication.isPlayingOrWillChangePlaymode || EditorUtility.IsPersistent(avatar)) return null;
+            if (!avatar.TryGetComponent<PokoOptimizedAvatar>(out var c) || c.IsClone || c.Settings.Mode != PokoMode.ApplyOnUpload) return null;
+            var o = c.Settings.Copy().Options;
+            if (!(o.MergePhysBones || o.RemoveUnusedPhysBones || o.RemoveUnusedObjects)) return null;
+            var id = avatar.GetInstanceID(); var now = EditorApplication.timeSinceStartup;
+            Plans.TryGetValue(id, out var plan);
+            var options = JsonUtility.ToJson(o) + c.Settings.Excluded.Count;
+            // the SDK asks for every single component
+            if (plan != null && plan.Options == options && Checked.TryGetValue(id, out var last) && now - last < 1) return plan;
+            var key = options + Key(avatar, c.Settings);
+            if (plan == null || plan.Key != key) { Plans[id] = plan = Make(avatar, key); plan.Options = options; }
+            Checked[id] = EditorApplication.timeSinceStartup;
+            return plan;
+        }
+
+        static string Key(GameObject avatar, PokoSettings s)
+        {
+            var key = new StringBuilder();
+            foreach (var g in s.Excluded) if (g) key.Append('|').Append(g.GetInstanceID());
+            foreach (var c in avatar.GetComponentsInChildren<Component>(true))
+                if (c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase) key.Append('|').Append(c.GetInstanceID()).Append(':').Append(EditorUtility.GetDirtyCount(c)).Append(PokoStats.EditorOnly(c.transform, avatar.transform) ? "-" : "+").Append(c.transform.parent ? c.transform.parent.GetInstanceID() : 0);
+            return key.Append('|').Append(avatar.GetComponentsInChildren<Transform>(true).Length).Append('|').Append(avatar.GetComponentsInChildren<Renderer>(true).Length).ToString();
+        }
+
+        static Component[] Counted(GameObject root) =>
+            root.GetComponentsInChildren<Component>(true).Where(c => (c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase) && !PokoStats.EditorOnly(c.transform, root.transform)).ToArray();
+
+        static Plan Make(GameObject avatar, string key)
+        {
+            var plan = new Plan { Key = key };
+            var here = Counted(avatar);
+            _working = true;
+            Count(avatar, out plan.Before, out plan.CollidersBefore);
+            plan.After = plan.Before; plan.CollidersAfter = plan.CollidersBefore;
+            var scene = EditorSceneManager.NewPreviewScene();
+            var store = PokoStore.InBuild(o => { }, null);
+            try
+            {
+                // switched off, so that no script of another tool wakes up on the copy
+                var holder = EditorUtility.CreateGameObjectWithHideFlags("Poko", HideFlags.HideAndDontSave);
+                holder.SetActive(false);
+                SceneManager.MoveGameObjectToScene(holder, scene);
+                var copy = Object.Instantiate(avatar, holder.transform);
+                copy.name = avatar.name;
+                var there = Counted(copy);
+                if (there.Length != here.Length) return plan;
+                var own = copy.GetComponent<PokoOptimizedAvatar>();
+                var copied = own.Settings.Copy();
+                Object.DestroyImmediate(own);
+                PokoOutfits.Lift(copy);
+                new PokoOptimizer(copy, copied, new PokoReport(), store).PhysBonesOnly();
+
+                foreach (var bones in new[] { true, false })
+                {
+                    var gone = Enumerable.Range(0, here.Length).Where(i => here[i] is VRCPhysBoneBase == bones && !there[i]).Select(i => here[i].GetInstanceID()).ToList();
+                    // every group gets a new component, so one of its old ones still counts
+                    var made = Counted(copy).Count(c => c is VRCPhysBoneBase == bones && Array.IndexOf(there, c) < 0);
+                    gone.RemoveRange(0, Mathf.Min(made, gone.Count));
+                    plan.Gone.UnionWith(gone);
+                }
+                _trial = plan;
+                Count(avatar, out plan.After, out plan.CollidersAfter);
+            }
+            catch (Exception e)
+            {
+                // without a sure result the SDK counts everything, as it would without this tool
+                plan.Gone.Clear();
+                plan.After = plan.Before; plan.CollidersAfter = plan.CollidersBefore;
+                Debug.LogWarning($"[{PokoInfo.Title}] The PhysBones could not be counted in advance: {e}");
+            }
+            finally
+            {
+                store.Abandon();
+                EditorSceneManager.ClosePreviewScene(scene);
+                _trial = null;
+                _working = false;
+            }
+            return plan;
+        }
+    }
+}
