@@ -5,11 +5,12 @@
 <h1 align="center">Poko Optimized Tool</h1>
 
 <p align="center">
-  Makes VRChat avatars lighter inside Unity.<br>
-  <b>Your original avatar and its files are never changed.</b>
+  <b>Same quality, better performance.</b><br>
+  Makes VRChat avatars lighter inside Unity. Your original avatar and its files are never changed.
 </p>
 
 <p align="center">
+  <a href="#concept">Concept</a> ·
   <a href="#preview">Preview</a> ·
   <a href="https://pokomiko.github.io/Poko-Optimize-Tool/">Add to VCC</a> ·
   <a href="../../releases/latest">Download</a> ·
@@ -20,6 +21,16 @@
 ---
 
 Poko Optimized Tool merges meshes, materials, textures, PhysBones and FX layers, and removes what nothing uses. You choose a preset, press one button, and see what became lighter. It is made for avatars with many outfits, and works best with Modular Avatar.
+
+## Concept
+
+> **Same quality, better performance.**
+
+This is the reason the tool was made. A lighter avatar should not have to look worse, so every step follows the same idea:
+
+- **The look comes first.** Your avatar should look and move as it did before. Triangles are not reduced, and a merge that looks different is taken back.
+- **Remove the waste, not the detail.** The tool saves on what nobody sees: separate meshes that could be one, equal materials, textures larger than their detail, and bones, PhysBones and layers that do nothing.
+- **Show it with numbers.** Result and Benchmark compare before and after, so you can see what became better on your own avatar.
 
 ## Preview
 
