@@ -1,0 +1,95 @@
+Poko Optimized Tool - third-party notices
+
+===============================================================================
+1. Projects this tool has learned from
+===============================================================================
+
+Poko Optimized Tool would not exist without the people below, who share their
+work under the MIT License. It was written by studying how their tools solve the
+same problems and how to work together with them. Thank you!
+
+* Avatar Compressor (LAC)
+  https://github.com/Limitex/avatar-compressor
+  Copyright (c) 2026 Limitex
+  Learned: judging how small a texture may become by its detail, and the
+  preset "High Quality".
+
+* d4rkAvatarOptimizer
+  https://github.com/d4rkc0d3r/d4rkAvatarOptimizer
+  Copyright (c) 2021 d4rkpl4y3r
+  Learned: optimizing during the upload with a component, merging toggle
+  layers, PhysBones of hidden clothes, MMD worlds.
+
+* AAO: Avatar Optimizer
+  https://github.com/anatawa12/AvatarOptimizer
+  Copyright (c) 2022 anatawa12
+  Learned: merging PhysBones, telling VRCSDK which components will be gone,
+  removing what is not used.
+
+* NDMF (Nondestructive Modular Framework)
+  https://github.com/bdunderscore/ndmf
+  Copyright (c) 2023-2024 bd_ (and other contributors)
+  Learned: changing an avatar during the build without touching the original.
+  The tool uses the public interface of NDMF when it is installed.
+
+* Modular Avatar
+  https://github.com/bdunderscore/modular-avatar
+  Copyright (c) 2022 bd_
+  Learned: how outfits are put together and which bones belong to each other.
+
+* lilToon
+  https://github.com/lilxyzw/lilToon
+  Copyright (c) 2020-present lilxyzw
+  Learned: what every texture slot and setting of the shader does.
+
+The MIT License of these projects:
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+===============================================================================
+2. Included fonts
+===============================================================================
+
+* Mitr (Editor/UI/Fonts/Mitr-Regular.ttf and Mitr-SemiBold.ttf)
+  https://github.com/cadsondemak/mitr
+  Copyright 2015 The Mitr Project Authors
+  License: Editor/UI/Fonts/OFL-Mitr.txt
+
+* M PLUS Rounded 1c (MPLUSRounded1c-Medium.ttf and MPLUSRounded1c-Bold.ttf)
+  https://fonts.google.com/specimen/M+PLUS+Rounded+1c
+  Copyright 2016 The Rounded M+ Project Authors
+  License: Editor/UI/Fonts/OFL-MPLUSRounded1c.txt
+
+* Jua (Jua-Regular.ttf)
+  https://fonts.google.com/specimen/Jua
+  Copyright 2018 The Jua Project Authors
+  License: Editor/UI/Fonts/OFL-Jua.txt
+
+* Poko Chinese (PokoChinese-Regular.ttf and PokoChinese-SemiBold.ttf)
+  ZCOOL KuaiLe, https://github.com/googlefonts/zcool-kuaile
+  Copyright 2018 The ZCOOL KuaiLe Project Authors
+  Changed for this tool: the English letters, digits and signs come from Mitr
+  (see above), and the font has a name of its own.
+  License: Editor/UI/Fonts/OFL-ZCOOLKuaiLe.txt
+
+All of them are licensed under the SIL Open Font License, Version 1.1, also the
+changed one. They are not covered by the MIT License.
+
+None of these authors are involved in Poko Optimized Tool or responsible for it.
+Please do not ask them for support.
