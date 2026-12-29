@@ -1,0 +1,100 @@
+using System.Collections.Generic;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+using VRC.SDK3.Avatars.Components;
+using Object = UnityEngine.Object;
+
+namespace PokoOptimizedTool
+{
+    /// <summary>What the animations of the avatar touch: object paths with their properties, and materials that are swapped in.</summary>
+    internal sealed class PokoClips
+    {
+        public readonly Dictionary<string, HashSet<string>> Paths = new Dictionary<string, HashSet<string>>();
+        public readonly HashSet<Material> Materials = new HashSet<Material>();
+        static readonly HashSet<string> None = new HashSet<string>();
+
+        public PokoClips(GameObject root) : this(All(root)) { }
+
+        public PokoClips(IEnumerable<AnimationClip> clips)
+        {
+            foreach (var clip in clips)
+            {
+                foreach (var b in AnimationUtility.GetCurveBindings(clip)) Add(b);
+                foreach (var b in AnimationUtility.GetObjectReferenceCurveBindings(clip))
+                {
+                    Add(b);
+                    foreach (var k in AnimationUtility.GetObjectReferenceCurve(clip, b)) if (k.value is Material m) Materials.Add(m);
+                }
+            }
+        }
+
+        /// <summary>Unity only lists stored files as dependencies, so controllers that a build still has in memory are asked for their clips.</summary>
+        public static IEnumerable<AnimationClip> All(GameObject root)
+        {
+            var clips = new HashSet<AnimationClip>(EditorUtility.CollectDependencies(new Object[] { root }).OfType<AnimationClip>());
+            void Take(RuntimeAnimatorController c) { if (c) clips.UnionWith(c.animationClips.Where(x => x)); }
+            foreach (var a in root.GetComponentsInChildren<Animator>(true)) Take(a.runtimeAnimatorController);
+            foreach (var d in root.GetComponentsInChildren<VRCAvatarDescriptor>(true))
+                foreach (var layers in new[] { d.baseAnimationLayers, d.specialAnimationLayers })
+                    if (layers != null) foreach (var l in layers) Take(l.animatorController);
+            return clips;
+        }
+
+        /// <summary>
+        /// The clips of a finished avatar. The controller in the Animator of the avatar itself is left out, because VRChat plays the ones in the
+        /// descriptor instead. While uploading it still is the controller from before the build, with names that no longer mean anything.
+        /// </summary>
+        public static HashSet<AnimationClip> Finished(GameObject root)
+        {
+            var clips = new HashSet<AnimationClip>();
+            var avatar = root.GetComponent<VRCAvatarDescriptor>();
+            if (avatar)
+                foreach (var layers in new[] { avatar.baseAnimationLayers, avatar.specialAnimationLayers })
+                    if (layers != null) foreach (var l in layers) if (l.animatorController) clips.UnionWith(l.animatorController.animationClips.Where(x => x));
+            var seen = new HashSet<Object>();
+            foreach (var c in root.GetComponentsInChildren<Component>(true))
+            {
+                if (!c || c is Transform || c is Renderer || c is VRCAvatarDescriptor || c is Animator && c.gameObject == root) continue;
+                using (var so = new SerializedObject(c))
+                {
+                    var it = so.GetIterator();
+                    for (var enter = true; it.Next(enter);)
+                    {
+                        enter = it.propertyType == SerializedPropertyType.Generic || it.propertyType == SerializedPropertyType.ManagedReference;
+                        if (it.propertyType != SerializedPropertyType.ObjectReference) continue;
+                        var o = it.objectReferenceValue;
+                        // objects of the scene are looked at by themselves
+                        if (!o || o is GameObject || o is Component || !(o is Motion || o is RuntimeAnimatorController || o is ScriptableObject) || !seen.Add(o)) continue;
+                        if (o is RuntimeAnimatorController r) clips.UnionWith(r.animationClips.Where(x => x));
+                        else clips.UnionWith(EditorUtility.CollectDependencies(new[] { o }).OfType<AnimationClip>());
+                    }
+                }
+            }
+            return clips;
+        }
+
+        void Add(EditorCurveBinding b)
+        {
+            if (string.IsNullOrEmpty(b.path)) return;
+            if (!Paths.TryGetValue(b.path, out var set)) Paths[b.path] = set = new HashSet<string>();
+            set.Add(b.propertyName);
+        }
+
+        /// <summary>
+        /// Clips can be relative to the avatar or to an object below it (Modular Avatar, VRCFury), so every ending of the path counts as a match.
+        /// </summary>
+        public HashSet<string> Properties(string path)
+        {
+            HashSet<string> found = null;
+            for (var p = path; p.Length > 0;)
+            {
+                if (Paths.TryGetValue(p, out var set)) { if (found == null) found = new HashSet<string>(set); else found.UnionWith(set); }
+                var i = p.IndexOf('/');
+                if (i < 0) break;
+                p = p.Substring(i + 1);
+            }
+            return found ?? None;
+        }
+    }
+}

@@ -1,0 +1,176 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using Object = UnityEngine.Object;
+
+namespace PokoOptimizedTool
+{
+    /// <summary>
+    /// Makes the optimized copy "Name (Optimized)" next to the original, and takes it back again.
+    /// The original is only hidden in the Scene view while the copy is there; nothing on it is changed.
+    /// </summary>
+    internal static class PokoPreview
+    {
+        const string ReportFile = "Report.json";
+
+        /// <summary>The optimized copies of an avatar that are in the open scenes.</summary>
+        public static PokoOptimizedAvatar[] Clones(GameObject source) => PokoFiles.Find<PokoOptimizedAvatar>()
+            .Where(c => c.IsClone && c.Source == source && source).ToArray();
+
+        public static PokoReport Report(PokoOptimizedAvatar clone) => clone && !string.IsNullOrEmpty(clone.Folder) ? PokoReport.Load(clone.Folder + "/" + ReportFile) : null;
+
+        /// <summary>Returns the finished copy, or null with the reason in the report.</summary>
+        public static PokoOptimizedAvatar Create(GameObject source, PokoSettings settings, out PokoReport report)
+        {
+            var time = System.Diagnostics.Stopwatch.StartNew();
+            report = new PokoReport { Avatar = source.name, Date = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), Mode = settings.Mode, Preset = settings.Preset };
+            GameObject clone = null; string folder = null; PokoStore store = null;
+            try
+            {
+                Progress("step.clone", 0);
+                clone = Object.Instantiate(source, source.transform.parent);
+                // a copy without a parent starts in the active scene, which can be another one
+                if (!source.transform.parent && clone.scene != source.scene) SceneManager.MoveGameObjectToScene(clone, source.scene);
+                clone.name = UniqueName(source.name, clone.transform);
+                clone.transform.SetSiblingIndex(source.transform.GetSiblingIndex() + 1);
+                clone.SetActive(true);
+                if (!settings.KeepAvatarId) ClearAvatarId(clone);
+                var own = settings.Copy();
+                var marks = PokoOutfits.Lift(clone);
+                own.KeptTextures.AddRange(marks.SelectMany(m => m.Textures));
+                own.Excluded = settings.Excluded.Select(g => Twin(g, source.transform, clone.transform)).Where(g => g).ToList();
+                var mark = clone.TryGetComponent<PokoOptimizedAvatar>(out var c) ? c : clone.AddComponent<PokoOptimizedAvatar>();
+                mark.Settings = own; mark.IsClone = true; mark.Source = source;
+                report.Before = PokoStats.Measure(clone);
+                folder = CreateFolder(source.name);
+                store = PokoStore.InFolder(folder);
+                var optimizer = new PokoOptimizer(clone, own, report, store, Progress);
+                optimizer.Outfit();
+                Progress("step.save", .96f);
+                report.Step("save");
+                store.Finish(clone);
+                report.Step(null);
+                report.After = PokoStats.Measure(clone);
+                report.Seconds = (float)time.Elapsed.TotalSeconds;
+                mark.Folder = folder;
+                PokoOutfits.PutBack(marks, clone);
+                PokoUpload.ExcludeFromCompressor(clone, folder, optimizer.Judged);
+                report.Save(folder + "/" + ReportFile);
+                AssetDatabase.ImportAsset(folder + "/" + ReportFile);
+                Undo.RegisterCreatedObjectUndo(clone, PokoInfo.Title);
+                return mark;
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                report.Error = e.Message;
+                report.Debug(e.ToString());
+                if (clone) Object.DestroyImmediate(clone);
+                store?.Abandon();
+                DeleteFolder(folder);
+                return null;
+            }
+            finally { EditorUtility.ClearProgressBar(); }
+        }
+
+        /// <summary>Removes the copy together with the files that were made for it, and shows the original again.</summary>
+        public static void Revert(GameObject source)
+        {
+            foreach (var c in Clones(source)) Remove(c);
+            Show(source, true);
+        }
+
+        public static void Remove(PokoOptimizedAvatar clone)
+        {
+            var folder = clone.Folder;
+            PokoFiles.Destroy(clone.gameObject);
+            PokoFiles.GiveUp(new[] { folder });
+        }
+
+        /// <summary>The new copy takes the place and the name of the old ones.</summary>
+        public static void Replace(IEnumerable<PokoOptimizedAvatar> old, PokoOptimizedAvatar clone)
+        {
+            var any = false;
+            foreach (var c in old) if (c && c != clone) { Remove(c); any = true; }
+            if (any && clone && clone.Source) clone.name = UniqueName(clone.Source.name, clone.transform);
+        }
+
+        internal static void DeleteFolder(string folder)
+        {
+            if (!string.IsNullOrEmpty(folder) && folder.StartsWith(PokoInfo.Generated + "/", StringComparison.Ordinal) && !folder.Contains("..")) AssetDatabase.DeleteAsset(folder);
+        }
+
+        public static void Show(GameObject source, bool visible)
+        {
+            if (!source) return;
+            if (visible) SceneVisibilityManager.instance.Show(source, true); else SceneVisibilityManager.instance.Hide(source, true);
+        }
+
+        public static bool IsShown(GameObject source) => source && !SceneVisibilityManager.instance.IsHidden(source, false);
+
+        // ---------------------------------------------------------------- helpers
+
+        /// <summary>The same object inside the copy. The copy has the same order of children, so the way down from the root is the same.</summary>
+        internal static GameObject Twin(GameObject g, Transform from, Transform to)
+        {
+            if (!g || !g.transform.IsChildOf(from)) return null;
+            var way = new Stack<int>();
+            for (var t = g.transform; t != from; t = t.parent) way.Push(t.GetSiblingIndex());
+            foreach (var i in way) to = to.GetChild(i);
+            return to.gameObject;
+        }
+
+        /// <summary>"Name (Optimized)", with a number when something beside the copy is called that already.</summary>
+        internal static string UniqueName(string source, Transform copy)
+        {
+            var beside = copy.parent ? copy.parent.Cast<Transform>() : copy.gameObject.scene.GetRootGameObjects().Select(g => g.transform);
+            var taken = new HashSet<string>(beside.Where(t => t != copy).Select(t => t.name));
+            var name = source + PokoInfo.CloneSuffix;
+            for (var i = 2; taken.Contains(name); i++) name = source + PokoInfo.CloneSuffix + " " + i;
+            return name;
+        }
+
+        public static string Safe(string name)
+        {
+            foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+            name = name.Trim(' ', '.', '-');
+            return name.Length == 0 ? "Avatar" : name.Length > 60 ? name.Substring(0, 60) : name;
+        }
+
+        internal static string CreateFolder(string avatar) => AddFolder(AssetDatabase.GenerateUniqueAssetPath(EnsureFolder(PokoInfo.Generated) + "/" + Safe(avatar) + "_" + DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture)));
+
+        public static string EnsureFolder(string path)
+        {
+            if (!AssetDatabase.IsValidFolder(path)) { EnsureFolder(Path.GetDirectoryName(path).Replace('\\', '/')); AddFolder(path); }
+            return path;
+        }
+
+        static string AddFolder(string path)
+        {
+            AssetDatabase.CreateFolder(Path.GetDirectoryName(path).Replace('\\', '/'), Path.GetFileName(path));
+            return path;
+        }
+
+        static void ClearAvatarId(GameObject clone)
+        {
+            foreach (var c in clone.GetComponents<Component>())
+            {
+                if (!PokoUsage.IsType(c, "PipelineManager")) continue;
+                using (var so = new SerializedObject(c))
+                {
+                    var p = so.FindProperty("blueprintId");
+                    if (p == null) continue;
+                    p.stringValue = "";
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+            }
+        }
+
+        static void Progress(string key, float value) => EditorUtility.DisplayProgressBar(PokoInfo.Title, PokoText.Get(key), value);
+    }
+}
