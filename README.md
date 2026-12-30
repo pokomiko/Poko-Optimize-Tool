@@ -136,7 +136,7 @@ Textures stay as sharp in High as in Medium.
 
 - Merged pieces are compared with pictures from before. A merge that looks different is taken back.
 - Smaller textures are compared with the original where they lie on your avatar. The smallest one that still looks the same from 30 cm away is used.
-- Objects and textures can be excluded, so they stay exactly as they are.
+- Objects and textures can be excluded, so they stay exactly as they are. Find them by name, or add what is selected with **+**.
 
 ### Outfits, results and Benchmark
 
@@ -193,6 +193,8 @@ ALCOM can use the same link.
 3. Press **Import**, then open the tool from **Tools > Poko Optimized Tool**.
 
 **Update:** import the newer `.unitypackage` over the old version. Your clones in `Generated` stay.
+
+The window tells you when there is a newer version. While it is open, it reads the public version list of this tool on GitHub at most once a day. Nothing about you, your project or your avatar is sent.
 
 ### Changing from the Unity package to VCC
 

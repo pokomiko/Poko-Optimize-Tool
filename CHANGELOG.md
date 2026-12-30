@@ -2,6 +2,14 @@
 
 Small changes and fixes raise the last number (1.0.0 to 1.0.1), many new functions raise the middle one (1.0.0 to 1.1.0). The number is shown at the top right of the window.
 
+## 1.1.1 - 2026-12-30
+
+**What's Changed**
+
+- New: the window tells you when there is a newer version, with its number and how to update. It reads the public version list of this tool on GitHub at most once a day, and sends nothing about you, your project or your avatar. This works for updates after 1.1.1.
+- New: find objects and textures by name in **Excluded objects and textures**. Press **+** to add what is selected in the Hierarchy or Project window, also several at once.
+- Changed: Traditional Chinese uses the same round font as Simplified Chinese.
+
 ## 1.1.0 - 2026-12-30
 
 Published as 1.6.13 at first.
