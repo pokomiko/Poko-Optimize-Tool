@@ -52,6 +52,13 @@ namespace PokoOptimizedTool
             return Cuts[text] = new Cut { Plain = plain?.ToString() ?? text, Marks = marks?.ToArray() ?? None };
         }
 
+        /// <summary>True when a tone mark stands above a vowel. Such a word needs more room at the top.</summary>
+        public static bool High(string text)
+        {
+            foreach (var m in Of(text ?? "").Marks) if (m.Up) return true;
+            return false;
+        }
+
         public static void Draw(Rect r, string text, GUIStyle style)
         {
             var cut = Of(text ?? "");

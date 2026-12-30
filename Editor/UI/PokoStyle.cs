@@ -14,6 +14,9 @@ namespace PokoOptimizedTool
         public static readonly Color Blue = new Color(.30f, .60f, 1), Teal = new Color(.18f, .77f, .71f), Pink = new Color(1, .36f, .54f), Orange = new Color(1, .71f, .28f),
             Purple = new Color(.61f, .48f, 1), Green = new Color(.36f, .81f, .53f), Red = new Color(1, .38f, .34f), Yellow = new Color(1, .80f, .25f), Grey = new Color(.55f, .57f, .60f);
 
+        /// <summary>The light pastel blue of the buttons, and the dark letters on it.</summary>
+        public static readonly Color Pastel = new Color(.66f, .85f, .98f), OnPastel = new Color(.07f, .20f, .34f);
+
         static bool Dark => EditorGUIUtility.isProSkin;
         static Color G(float dark, float light) { var v = Dark ? dark : light; return new Color(v, v, v); }
         public static Color CardBack => G(.255f, .87f);
@@ -78,20 +81,21 @@ namespace PokoOptimizedTool
         /// <summary>
         /// The font of the system for languages with very many letters. Unity 6 would fall back to the same one, but then it writes an error
         /// to the console each time the texture of the font is full. Null means that the normal font of the editor is used.
+        /// Traditional Chinese always uses it: the round fonts of the tool do not have all of its letters, and the editor could mix in Japanese ones.
         /// </summary>
         static Font SystemFont(PokoLanguage language)
         {
+            string name = null;
+            if (language == PokoLanguage.ChineseTraditional) name = Application.platform == RuntimePlatform.OSXEditor ? "PingFang TC" : "Microsoft JhengHei UI";
 #if UNITY_6000_0_OR_NEWER && UNITY_EDITOR_WIN
-            var name = language == PokoLanguage.Japanese ? "Yu Gothic UI" : language == PokoLanguage.Korean ? "Malgun Gothic" : language == PokoLanguage.Chinese ? "Microsoft YaHei UI" : null;
+            else name = language == PokoLanguage.Japanese ? "Yu Gothic UI" : language == PokoLanguage.Korean ? "Malgun Gothic" : language == PokoLanguage.Chinese ? "Microsoft YaHei UI" : null;
+#endif
             if (name == null) return null;
             if (Fonts.TryGetValue(language, out var font)) return font;
             if (Fonts.Count == 0) AssemblyReloadEvents.beforeAssemblyReload += () => { foreach (var f in Fonts.Values) if (f) UnityEngine.Object.DestroyImmediate(f); };
             font = Font.GetOSInstalledFontNames().Contains(name) ? Font.CreateDynamicFontFromOSFont(name, 12) : null;
             if (font) font.hideFlags = HideFlags.HideAndDontSave;
             return Fonts[language] = font;
-#else
-            return null;
-#endif
         }
 
         static GUIStyle Label(string name, int size, FontStyle font, Color color, TextAnchor anchor = TextAnchor.MiddleLeft, bool wrap = false, bool clip = true) => Style(name, () =>
@@ -144,9 +148,9 @@ namespace PokoOptimizedTool
             if (Event.current.type == EventType.Repaint) GUI.DrawTexture(r, EditorGUIUtility.whiteTexture, ScaleMode.StretchToFill, true, 0, c, width, radius);
         }
 
-        public static void Icon(Rect r, Texture t, float alpha = 1)
+        public static void Icon(Rect r, Texture t, float alpha = 1, Color? tint = null)
         {
-            if (t && Event.current.type == EventType.Repaint) GUI.DrawTexture(r, t, ScaleMode.ScaleToFit, true, 0, new Color(1, 1, 1, alpha * (GUI.enabled ? 1 : .5f)), 0, 0);
+            if (t && Event.current.type == EventType.Repaint) GUI.DrawTexture(r, t, ScaleMode.ScaleToFit, true, 0, A(tint ?? Color.white, alpha * (GUI.enabled ? 1 : .5f)), 0, 0);
         }
 
         /// <summary>An icon on a square in the color of its zone.</summary>
@@ -241,15 +245,18 @@ namespace PokoOptimizedTool
 
         public static bool Button(Rect r, string text, Look look, string tip = null, Texture icon = null, bool big = false)
         {
-            Color back, edge, ink = Color.white;
+            // light pastel blue with dark letters; what removes something stays red
+            Color back, edge, ink = OnPastel;
             switch (look)
             {
-                case Look.Primary: back = new Color(.22f, .37f, .60f); edge = new Color(.48f, .62f, .84f); break;
+                case Look.Primary: back = Pastel; edge = new Color(.50f, .74f, .94f); break;
                 case Look.Remove: back = Dark ? new Color(.223f, .216f, .22f) : new Color(.95f, .90f, .90f); edge = new Color(.69f, .51f, .50f); ink = Dark ? new Color(1, .82f, .80f) : new Color(.50f, .12f, .10f); break;
-                case Look.Quiet: back = Dark ? new Color(.30f, .30f, .32f) : new Color(.93f, .93f, .94f); edge = G(.40f, .70f); ink = TextColor; break;
-                default: back = Dark ? new Color(.32f, .33f, .357f) : new Color(.96f, .96f, .97f); edge = Dark ? new Color(.518f, .533f, .565f) : new Color(.55f, .56f, .60f); ink = TextColor; break;
+                case Look.Quiet: back = Dark ? new Color(.64f, .81f, .93f) : new Color(.85f, .93f, .99f); edge = new Color(.50f, .70f, .87f); break;
+                default: back = Dark ? Pastel : new Color(.76f, .89f, .98f); edge = new Color(.50f, .72f, .90f); break;
             }
             var dim = GUI.enabled ? 1 : .42f;
+            // dark letters fade into a button that is off much sooner than light ones
+            var inkDim = GUI.enabled ? 1 : look == Look.Remove ? dim : .85f;
             var over = Over(r);
             var down = over && Event.current.type == EventType.Repaint && GUIUtility.hotControl != 0;
             if (over) back = Color.Lerp(back, down ? Color.black : Color.white, down ? .12f : .10f);
@@ -259,8 +266,10 @@ namespace PokoOptimizedTool
             var w = Mathf.Min(style.CalcSize(new GUIContent(text)).x, r.width - 8);
             var i = icon ? (big ? 20 : 14) : 0;
             var x = r.x + (r.width - w - (i > 0 ? i + 5 : 0)) / 2;
-            if (i > 0 && x > r.x + 3) Icon(new Rect(x, r.y + (r.height - i) / 2, i, i), icon, dim);
-            Text(new Rect(i > 0 && x > r.x + 3 ? x + i + 5 : r.x + 4, r.y, i > 0 && x > r.x + 3 ? w + 2 : r.width - 8, r.height), text, style, A(ink, dim));
+            if (i > 0 && x > r.x + 3) Icon(new Rect(x, r.y + (r.height - i) / 2, i, i), icon, inkDim, look == Look.Remove ? Color.white : ink);
+            // dark letters cannot be seen above the edge of a low button
+            var lower = r.height < 24 && PokoThai.High(text) ? 2 : 0;
+            Text(new Rect(i > 0 && x > r.x + 3 ? x + i + 5 : r.x + 4, r.y + lower, i > 0 && x > r.x + 3 ? w + 2 : r.width - 8, r.height), text, style, A(ink, inkDim));
             if (GUI.enabled) EditorGUIUtility.AddCursorRect(r, MouseCursor.Link);
             Tip(r, tip);
             return GUI.Button(r, GUIContent.none, GUIStyle.none);

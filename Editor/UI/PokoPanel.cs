@@ -252,8 +252,8 @@ namespace PokoOptimizedTool
             {
                 var b = new Rect(row.x + 10 + w * i + 1, row.y + 2, w - 2, 20);
                 var chosen = (int)PokoText.Language == i;
-                S.Box(b, chosen ? S.A(S.Pink, .85f) : S.Inset, 10);
-                S.Text(b, PokoText.LanguageNames[i], S.SmallCenter, chosen ? Color.white : S.TextColor);
+                S.Box(b, chosen ? S.Pastel : S.Inset, 10);
+                S.Text(b, PokoText.LanguageNames[i], S.SmallCenter, chosen ? S.OnPastel : S.TextColor);
                 if (S.Click(b, T("tip.language"))) { PokoText.Language = (PokoLanguage)i; GUIUtility.keyboardControl = 0; _repaint(); }
             }
             // one color for every zone

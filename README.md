@@ -34,55 +34,49 @@ This is the reason the tool was made. A lighter avatar should not have to look w
 
 ## Preview
 
-The pictures show an example avatar with two outfits, optimized with the preset Medium. Your numbers depend on your avatar.
+The window of version 1.1.0 with an example avatar that has two outfits, before optimizing.
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <b>Avatar, Preset and How to use it</b><br>
       Performance Rank of the avatar, three presets, and the choice between a clone and Apply on Upload.<br><br>
-      <img src="Documentation~/images/overview.png" alt="Main window with the Performance Rank, the presets Low, Medium and High, and the two ways to use the tool">
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/overview.png" alt="Main window with the Performance Rank, the presets Low, Medium and High, and the two ways to use the tool">
     </td>
     <td width="50%" valign="top">
       <b>Outfit</b><br>
-      Optimizes a single outfit with its own preset, and lists what was done.<br><br>
-      <img src="Documentation~/images/outfit.png" alt="Outfit card with the numbers before and after and the list of changes">
-    </td>
-  </tr>
-  <tr>
-    <td valign="top">
-      <b>Result</b><br>
-      Every number before and after, and how close the avatar is to the recommended values.<br><br>
-      <img src="Documentation~/images/result.png" alt="Result card: fewer meshes, material slots, bones and less texture memory">
-    </td>
-    <td valign="top">
-      <b>Benchmark</b><br>
-      Measures CPU, GPU and texture memory of two avatars. Green is less, red is more.<br><br>
-      <img src="Documentation~/images/benchmark.png" alt="Benchmark card that compares the original avatar with the optimized one">
+      Optimizes a single outfit with its own preset.<br><br>
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/outfit.png" alt="Outfit card with the chosen outfit, its preset and its numbers"><br><br>
+      <b>Warnings</b><br>
+      Names the objects that can stop the upload, and what is left to other optimizers. Only shown when there is something to say.<br><br>
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/warnings.png" alt="Red box with two VRCFury objects that miss a file, and yellow box with Avatar Compressor and d4rkAvatarOptimizer">
     </td>
   </tr>
   <tr>
     <td valign="top">
       <b>What to optimize</b><br>
       Every option has its own switch and a short explanation.<br><br>
-      <img src="Documentation~/images/options.png" alt="Switches for meshes, materials and textures">
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/options.png" alt="Switches for meshes and materials">
     </td>
     <td valign="top">
-      <b>Materials on this avatar</b><br>
-      All materials sorted by shader, and which of them can share an Atlas.<br><br>
-      <img src="Documentation~/images/materials.png" alt="Materials sorted by lilToon, UTS2, Standard and Poiyomi">
+      <b>Texture</b><br>
+      Atlas, smaller sizes and smaller formats, each with its own switch.<br><br>
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/texture.png" alt="Switches for textures">
     </td>
   </tr>
   <tr>
     <td valign="top">
-      <b>Excluded objects and textures</b><br>
-      Anything you put here stays exactly as it is.<br><br>
-      <img src="Documentation~/images/excluded.png" alt="Fields for objects and textures that are left alone">
+      <b>Materials on this avatar</b><br>
+      All materials sorted by shader, and which of them can share an Atlas.<br><br>
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/materials.png" alt="Materials sorted by lilToon, UTS2, Poiyomi and another shader">
     </td>
     <td valign="top">
       <b>Safety and compatibility</b><br>
       Compares pictures before and after, and keeps MMD dances working.<br><br>
-      <img src="Documentation~/images/safety.png" alt="Switches for the picture check, MMD worlds, Play Mode and the avatar ID">
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/safety.png" alt="Switches for the picture check, MMD worlds, Play Mode and the avatar ID"><br><br>
+      <b>Excluded objects and textures</b><br>
+      Anything you put here stays exactly as it is.<br><br>
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/excluded.png" alt="Fields for objects and textures that are left alone">
     </td>
   </tr>
 </table>
@@ -139,7 +133,7 @@ Atlases work with **lilToon**, **Poiyomi** (unlocked materials), **NonToon**, **
 
 ### Languages
 
-The window is available in English, Japanese, Thai, Korean and Simplified Chinese.
+The window is available in English, Japanese, Thai, Korean, Simplified Chinese and Traditional Chinese.
 
 ## Requirements
 

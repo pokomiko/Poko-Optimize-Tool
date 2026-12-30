@@ -12,6 +12,8 @@ Published as 1.6.13 at first. / ตอนแรกใช้เลข 1.6.13
 
 - New: a red box when **VRCFury** would stop the upload or break face tracking. It lists the objects by name: a **Full Controller** with an empty field or a missing file, and the **Blendshape Optimizer** when VRCFury is newer than 1.1499, because it can then delete shapes such as `vrc.v_sil` that tools like **FermataFT** need. Click a name to select the object, hover over it to see what to do.
 - New: a yellow note when **d4rkAvatarOptimizer**, **LAC: Avatar Compressor** or **AAO: Avatar Optimizer** is on the avatar. It lists what is left to each of them, and says that the numbers shown are not the final ones.
+- New: the window is also available in Traditional Chinese (繁體中文).
+- Changed: the buttons are light pastel blue. Buttons that remove something stay red.
 - Faster: **Create Clone**, **Optimize outfit**, the benchmark and the upload take much less time. On a test avatar with 12 outfits and the preset High, the first run went from 122 to 71 seconds, and a repeated one from about 45 to 10 seconds.
 - Faster: finished textures are kept in the `Library` folder of the project (at most 512 MB) and used again while nothing about them has changed.
 - Less memory: large pictures are held one at a time. Repeated work needs about 300 MB at its peak instead of 700 to 1000 MB.
@@ -33,6 +35,8 @@ Published as 1.6.13 at first. / ตอนแรกใช้เลข 1.6.13
 
 - ใหม่: กล่องสีแดงเมื่อ **VRCFury** จะทำให้อัปโหลดหยุดหรือ Face Tracking เสีย โดยบอกชื่อ object ที่มีปัญหา ได้แก่ **Full Controller** ที่มีช่องว่างหรือไฟล์หาย และ **Blendshape Optimizer** เมื่อใช้ VRCFury ใหม่กว่า 1.1499 เพราะอาจลบ shape เช่น `vrc.v_sil` ที่เครื่องมืออย่าง **FermataFT** ต้องใช้ กดชื่อเพื่อไปที่ object นั้น หรือชี้ค้างไว้เพื่อดูวิธีแก้
 - ใหม่: ข้อความสีเหลืองเมื่ออวตารมี **d4rkAvatarOptimizer**, **LAC: Avatar Compressor** หรือ **AAO: Avatar Optimizer** บอกว่าปล่อยส่วนไหนให้ตัวไหนทำ และตัวเลขที่แสดงยังไม่ใช่ค่าที่ถูกต้องทั้งหมด
+- ใหม่: ใช้หน้าต่างเป็นภาษาจีนตัวเต็ม (繁體中文) ได้
+- ปรับ: ปุ่มเป็นสีฟ้าอ่อนพาสเทล ส่วนปุ่มที่ลบของยังเป็นสีแดง
 - เร็วขึ้น: **สร้าง Clone**, **Optimize ชุด**, Benchmark และตอนอัปโหลดใช้เวลาน้อยลงมาก อวตารทดสอบที่มี 12 ชุด Preset High ครั้งแรกลดจาก 122 เหลือ 71 วินาที ครั้งต่อไปลดจากราว 45 เหลือ 10 วินาที
 - เร็วขึ้น: Texture ที่ทำเสร็จแล้วจะถูกเก็บไว้ในโฟลเดอร์ `Library` ของโปรเจกต์ (ไม่เกิน 512 MB) และนำมาใช้ซ้ำตราบที่ยังไม่มีอะไรเปลี่ยน
 - ใช้แรมน้อยลง: ภาพขนาดใหญ่จะถูกเปิดค้างไว้ทีละภาพ งานรอบที่ทำซ้ำใช้แรมเพิ่มสูงสุดราว 300 MB จากเดิม 700 ถึง 1000 MB

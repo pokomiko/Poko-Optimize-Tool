@@ -7,21 +7,24 @@ using UnityEngine;
 namespace PokoOptimizedTool
 {
     /// <summary>The order is also the order of the texts in every table, and the number is stored in the settings of the editor.</summary>
-    internal enum PokoLanguage { English, Japanese, Thai, Korean, Chinese }
+    internal enum PokoLanguage { English, Japanese, Thai, Korean, Chinese, ChineseTraditional }
 
-    /// <summary>All texts of the tool in five languages. The tables are in the other PokoText files.</summary>
+    /// <summary>All texts of the tool in six languages. The tables are in the other PokoText files.</summary>
     internal static partial class PokoText
     {
         const string Pref = "PokoOptimizedTool.Language";
-        public static readonly string[] LanguageNames = { "English", "日本語", "ไทย", "한국어", "简体中文" };
+        public static readonly string[] LanguageNames = { "English", "日本語", "ไทย", "한국어", "简体中文", "繁體中文" };
         /// <summary>Goes on the preset that suits most avatars. Stays the same in every language.</summary>
         public const string Recommend = "(Recommend)";
 
         static PokoLanguage? _language;
         static readonly Dictionary<string, string[]> Texts = new Dictionary<string, string[]>();
 
+        static readonly Dictionary<string, string> Traditional = new Dictionary<string, string>();
+
         static PokoText()
         {
+            AddTraditional();
             AddInterface();
             AddOptions();
             AddReport();
@@ -47,15 +50,17 @@ namespace PokoOptimizedTool
                 case SystemLanguage.Japanese: return PokoLanguage.Japanese;
                 case SystemLanguage.Thai: return PokoLanguage.Thai;
                 case SystemLanguage.Korean: return PokoLanguage.Korean;
-                case SystemLanguage.Chinese: case SystemLanguage.ChineseSimplified: case SystemLanguage.ChineseTraditional: return PokoLanguage.Chinese;
+                case SystemLanguage.Chinese: case SystemLanguage.ChineseSimplified: return PokoLanguage.Chinese;
+                case SystemLanguage.ChineseTraditional: return PokoLanguage.ChineseTraditional;
                 default: return PokoLanguage.English;
             }
         }
 
-        static void Add(string key, string english, string japanese, string thai, string korean, string chinese) => Texts.Add(key, new[] { english, japanese, thai, korean, chinese });
+        static void Add(string key, string english, string japanese, string thai, string korean, string chinese) =>
+            Texts.Add(key, new[] { english, japanese, thai, korean, chinese, Traditional.TryGetValue(key, out var traditional) ? traditional : "" });
 
         /// <summary>For words that are the same in every language.</summary>
-        static void Add(string key, string all) => Add(key, all, all, all, all, all);
+        static void Add(string key, string all) => Texts.Add(key, Enumerable.Repeat(all, LanguageNames.Length).ToArray());
 
         public static string Get(string key) => Texts.TryGetValue(key, out var t) ? t[(int)Language] : key;
 
@@ -82,7 +87,7 @@ namespace PokoOptimizedTool
         public static IEnumerable<string> Problems()
         {
             string Places(string s) => string.Join("", Enumerable.Range(0, 9).Where(i => s.Contains("{" + i)));
-            return Texts.Where(t => t.Value.Length != LanguageNames.Length || t.Value.Any(string.IsNullOrWhiteSpace) || t.Value.Select(Places).Distinct().Count() > 1).Select(t => t.Key);
+            return Texts.Where(t => t.Value.Length != LanguageNames.Length || t.Value.Any(string.IsNullOrWhiteSpace) || t.Value.Select(Places).Distinct().Count() > 1).Select(t => t.Key).Concat(Traditional.Keys.Where(k => !Texts.ContainsKey(k)));
         }
 
         public static bool Has(string key) => Texts.ContainsKey(key);
