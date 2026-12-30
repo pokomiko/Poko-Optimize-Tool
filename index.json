@@ -6,6 +6,22 @@
   "packages": {
     "com.poko.optimized-tool": {
       "versions": {
+        "1.1.2": {
+          "name": "com.poko.optimized-tool",
+          "displayName": "Poko Optimized Tool",
+          "version": "1.1.2",
+          "license": "MIT",
+          "author": { "name": "pokomiko" },
+          "unity": "2022.3",
+          "description": "Optimizes VRChat avatars without changing the original: merges meshes, material slots, textures, bones, PhysBones and FX layers. Works as an optimized clone or automatically on upload. Made for Modular Avatar setups.",
+          "keywords": ["vrchat", "avatar", "optimization", "modular avatar", "ndmf"],
+          "vpmDependencies": { "com.vrchat.avatars": ">=3.7.0" },
+          "documentationUrl": "https://github.com/pokomiko/Poko-Optimize-Tool#readme",
+          "changelogUrl": "https://github.com/pokomiko/Poko-Optimize-Tool/blob/main/CHANGELOG.md",
+          "licensesUrl": "https://github.com/pokomiko/Poko-Optimize-Tool/blob/main/LICENSE.txt",
+          "url": "https://github.com/pokomiko/Poko-Optimize-Tool/releases/download/v1.1.2/com.poko.optimized-tool-1.1.2.zip",
+          "zipSHA256": "64152704663569d71b916e5dea9f6e0d4e8a74a4132abe5503839cd570219eae"
+        },
         "1.1.1": {
           "name": "com.poko.optimized-tool",
           "displayName": "Poko Optimized Tool",
