@@ -27,6 +27,11 @@
   <a href="LICENSE.txt">MIT License</a>
 </p>
 
+<p align="center">
+  <a href="https://pokomiko.github.io/Poko-Optimize-Tool/video/promo.mp4"><img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/promo.webp" width="720" alt="Promo video: an avatar with many outfits becomes lighter and looks the same"></a><br>
+  <a href="https://pokomiko.github.io/Poko-Optimize-Tool/video/promo.mp4">Watch the video with sound (45 seconds)</a>
+</p>
+
 ---
 
 Poko Optimized Tool merges meshes, materials, textures, PhysBones and FX layers, and removes what nothing uses. You choose a preset, press one button, and see what became lighter. It is made for avatars with many outfits, and works best with Modular Avatar.
