@@ -27,6 +27,8 @@ namespace PokoOptimizedTool
             public bool Drawn;
             /// <summary>The number of the level, or the width.</summary>
             public float At;
+            /// <summary>The level that is read from the original, with the share of the next one behind the point.</summary>
+            public float Read;
             /// <summary>The setting of the original material.</summary>
             public float Was;
             public (Texture2D, int, float) Key => (Tex, Level, Drawn ? At : -1);
@@ -69,6 +71,7 @@ namespace PokoOptimizedTool
                 }
             }
             _whole.UnionWith(uses.Where(u => u.Level == 0 && !u.Drawn).Select(u => u.Tex));
+            Share(uses);
             // the full version stays when something else reads it, and then the first smaller level is not worth a texture of its own
             using (var graphics = new PokoGraphics())
                 foreach (var u in uses.Where(u => u.Drawn ? !Make(u, graphics) : u.Level == 1 && _whole.Contains(u.Tex) || u.Level > 0 && !Make(u, graphics)).ToArray()) { _whole.Add(u.Tex); uses.Remove(u); }
@@ -120,22 +123,45 @@ namespace PokoOptimizedTool
         /// <summary>True when every pixel of a level can be taken over without a loss.</summary>
         public static bool Readable(Texture2D t) => PokoPixels.IsPlainRange(t) && (PokoPixels.IsCompressed(t) || PokoPixels.BitsPerPixel(t) <= 32 && !t.graphicsFormat.ToString().Contains("16") && !t.graphicsFormat.ToString().Contains("10"));
 
+        /// <summary>
+        /// Materials can blur the same texture more or less. One texture from the first level that any of them reads is smaller than one for each of them.
+        /// Levels smaller than a compressed block can not be taken over as they are, so whoever reads those gets its own.
+        /// </summary>
+        void Share(List<Use> uses)
+        {
+            bool Exact(Use u) => Math.Min(u.Tex.width, u.Tex.height) >> Mathf.CeilToInt(u.Read - .004f) >= 4;
+            foreach (var g in uses.Where(u => !u.Drawn && u.Level > (_whole.Contains(u.Tex) ? 1 : 0) && Exact(u)).GroupBy(u => u.Tex))
+            {
+                var level = g.Min(u => u.Level);
+                foreach (var u in g.Where(u => u.Level > level)) { u.Level = level; u.Value = Left(u); }
+            }
+        }
+
+        /// <summary>What the setting has to be so that a texture which starts with the level of this use looks the same.</summary>
+        static float Left(Use u)
+        {
+            var rest = u.Read - u.Level > .004f ? u.Read - u.Level : 0;
+            if (u.Blur.Kind == PokoShader.BlurKind.Width) return u.Was;
+            return u.Blur.Kind != PokoShader.BlurKind.Share ? rest : rest == 0 ? 1 : 1 - rest / (Last(u.Tex) - u.Level);
+        }
+
+        static int Last(Texture2D t) => Mathf.FloorToInt(Mathf.Log(Mathf.Max(t.width, t.height), 2) + 1e-4f);
+
         /// <summary>Finds the first level that is read, and what the setting has to be when the texture starts with that one.</summary>
         static Use Read(Use u, bool draw)
         {
             var kind = u.Blur.Kind;
             float w = u.Tex.width, h = u.Tex.height, value = u.Was = u.Blur.Value(u.M);
-            var last = Mathf.FloorToInt(Mathf.Log(Mathf.Max(w, h), 2) + 1e-4f);
             var wide = kind == PokoShader.BlurKind.Width;
-            u.At = kind == PokoShader.BlurKind.Share ? (1 - value) * last : value;
+            u.At = kind == PokoShader.BlurKind.Share ? (1 - value) * Last(u.Tex) : value;
             // graphics cards do not agree on the level for a width, this is the first one that any of them takes
-            var level = Mathf.Clamp(wide ? Mathf.Log(Mathf.Max(1e-9f, value * Mathf.Sqrt(w * w + h * h)), 2) : u.At, 0, u.Tex.mipmapCount - 1);
+            var level = u.Read = Mathf.Clamp(wide ? Mathf.Log(Mathf.Max(1e-9f, value * Mathf.Sqrt(w * w + h * h)), 2) : u.At, 0, u.Tex.mipmapCount - 1);
             u.Level = Mathf.FloorToInt(level + (wide ? 0 : .004f));
             var rest = level - u.Level > .004f ? level - u.Level : 0;
             u.Drawn = draw && (wide || rest > 0);
             // the mixture of two levels has more corners than either of them
             if (u.Drawn) u.Level = Mathf.Max(0, u.Level - 2);
-            u.Value = u.Drawn ? u.Blur.None : kind != PokoShader.BlurKind.Share ? wide ? value : rest : rest == 0 ? 1 : 1 - rest / (last - u.Level);
+            u.Value = u.Drawn ? u.Blur.None : Left(u);
             return u;
         }
 
