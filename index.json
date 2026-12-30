@@ -6,10 +6,10 @@
   "packages": {
     "com.poko.optimized-tool": {
       "versions": {
-        "1.6.13": {
+        "1.1.0": {
           "name": "com.poko.optimized-tool",
           "displayName": "Poko Optimized Tool",
-          "version": "1.6.13",
+          "version": "1.1.0",
           "license": "MIT",
           "author": { "name": "pokomiko" },
           "unity": "2022.3",
@@ -19,13 +19,13 @@
           "documentationUrl": "https://github.com/pokomiko/Poko-Optimize-Tool#readme",
           "changelogUrl": "https://github.com/pokomiko/Poko-Optimize-Tool/blob/main/CHANGELOG.md",
           "licensesUrl": "https://github.com/pokomiko/Poko-Optimize-Tool/blob/main/LICENSE.txt",
-          "url": "https://github.com/pokomiko/Poko-Optimize-Tool/releases/download/v1.6.13-2026-12-30/com.poko.optimized-tool-1.6.13.zip",
-          "zipSHA256": "be521ead2d94af1723ba8b527d649a4b44e129325abcd048684e8791f73b7dca"
+          "url": "https://github.com/pokomiko/Poko-Optimize-Tool/releases/download/v1.1.0/com.poko.optimized-tool-1.1.0.zip",
+          "zipSHA256": "a5876e801106f22514adbe4c5c2a2552b3116a8e6f379360ac0ac59dd4037e99"
         },
-        "1.6.4": {
+        "1.0.0": {
           "name": "com.poko.optimized-tool",
           "displayName": "Poko Optimized Tool",
-          "version": "1.6.4",
+          "version": "1.0.0",
           "license": "MIT",
           "author": { "name": "pokomiko" },
           "unity": "2022.3",
@@ -35,8 +35,8 @@
           "documentationUrl": "https://github.com/pokomiko/Poko-Optimize-Tool#readme",
           "changelogUrl": "https://github.com/pokomiko/Poko-Optimize-Tool/blob/main/CHANGELOG.md",
           "licensesUrl": "https://github.com/pokomiko/Poko-Optimize-Tool/blob/main/LICENSE.txt",
-          "url": "https://github.com/pokomiko/Poko-Optimize-Tool/releases/download/v1.6.4-2026-12-29/com.poko.optimized-tool-1.6.4.zip",
-          "zipSHA256": "105e749cb89c5722cbdc63833c6fd8171698f93987f260db3bb186e8df2d4c0d"
+          "url": "https://github.com/pokomiko/Poko-Optimize-Tool/releases/download/v1.0.0/com.poko.optimized-tool-1.0.0.zip",
+          "zipSHA256": "30396e746dd6c6314824ec19bdd537590bc0cfaf633ba2c5db944a320476aa35"
         }
       }
     }
