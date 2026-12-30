@@ -34,7 +34,7 @@ namespace PokoOptimizedTool
             Add("log.formats", "{0} textures use a more compact format, {1} MB less", "{0} 枚のテクスチャをより小さい形式に変更、{1} MB 削減", "เปลี่ยน Texture {0} อันเป็น Format ที่เล็กกว่า ลดได้ {1} MB", "Texture {0}개를 더 작은 포맷으로 변경, {1} MB 감소", "{0} 个 Texture 改用更小的格式，减少 {1} MB");
             Add("log.fit", "{0} textures fitted to their detail, {1} MB less", "{0} 枚のテクスチャを細かさに合わせて縮小、{1} MB 削減", "ปรับขนาด Texture {0} อันให้พอดีกับรายละเอียด ลดได้ {1} MB", "Texture {0}개를 디테일에 맞게 줄임, {1} MB 감소", "{0} 个 Texture 按细节缩小，减少 {1} MB");
             Add("log.blur", "{0} blurred textures only keep the level that is shown, {1} MB less", "ぼかし設定のテクスチャ {0} 枚を、表示に使う部分だけに縮小、{1} MB 削減", "Texture ที่ตั้งค่าเบลอ {0} อันเก็บไว้เฉพาะส่วนที่ใช้แสดงผล ลดได้ {1} MB", "흐리게 설정된 Texture {0}개는 화면에 쓰이는 부분만 남김, {1} MB 감소", "{0} 个设为模糊的 Texture 只保留实际显示的部分，减少 {1} MB");
-            // only in reports of version 1.0.0
+            // only in reports from before the first public release
             Add("log.outline", "{0}: outline texture {1} → {2} px", "{0}：輪郭線テクスチャ {1} → {2} px", "{0}: Texture เส้นขอบ {1} → {2} px", "{0}: 외곽선 Texture {1} → {2} px", "{0}：轮廓线 Texture {1} → {2} px");
             Add("log.compressor", "Texture sizes follow the settings of Avatar Compressor on this avatar", "テクスチャサイズは、このアバターの Avatar Compressor の設定に従いました", "ขนาด Texture ใช้ตามที่ตั้งไว้ใน Avatar Compressor ของอวตารตัวนี้", "Texture 크기는 이 아바타의 Avatar Compressor 설정을 따랐습니다", "Texture 尺寸遵循此模型上 Avatar Compressor 的设置");
             Add("log.pbUnused", "Removed {0} PhysBones that moved nothing", "何も動かしていない PhysBone を {0} 個削除", "ลบ PhysBone ที่ไม่ได้ขยับอะไร {0} ตัว", "아무것도 움직이지 않는 PhysBone {0}개 제거", "移除了 {0} 个无效的 PhysBone");
