@@ -5,6 +5,15 @@
 <h1 align="center">Poko Optimized Tool</h1>
 
 <p align="center">
+  <a href="LICENSE.txt"><img src="https://img.shields.io/badge/License-MIT-A9D8F5?style=flat&amp;labelColor=5B6B8C" alt="License: MIT"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/v/release/pokomiko/Poko-Optimize-Tool?label=release&amp;color=CDB9F2&amp;style=flat&amp;labelColor=5B6B8C" alt="Latest release"></a>
+  <a href="../../releases/latest"><img src="https://img.shields.io/github/downloads/pokomiko/Poko-Optimize-Tool/latest/total?label=downloads%40latest&amp;color=F9C2DA&amp;style=flat&amp;labelColor=5B6B8C" alt="Downloads of the latest release"></a>
+  <a href="../../releases"><img src="https://img.shields.io/github/downloads/pokomiko/Poko-Optimize-Tool/total?label=downloads%40total&amp;color=A9D8F5&amp;style=flat&amp;labelColor=5B6B8C" alt="Downloads of all releases"></a>
+  <a href="#requirements"><img src="https://img.shields.io/badge/Unity-2022.3%2B-CDB9F2?style=flat&amp;labelColor=5B6B8C" alt="Unity 2022.3 or newer"></a>
+  <a href="https://pokomiko.github.io/Poko-Optimize-Tool/"><img src="https://img.shields.io/badge/VCC-Add-F9C2DA?style=flat&amp;labelColor=5B6B8C" alt="Add to VCC"></a>
+</p>
+
+<p align="center">
   <b>Same quality, better performance.</b><br>
   Makes VRChat avatars lighter inside Unity. Your original avatar and its files are never changed.
 </p>
