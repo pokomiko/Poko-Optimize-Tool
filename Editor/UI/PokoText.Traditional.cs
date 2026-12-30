@@ -12,6 +12,13 @@ namespace PokoOptimizedTool
             Traditional.Add("ui.tagline", "讓模型更輕，不改動原模型。");
             Traditional.Add("tip.language", "此工具的語言");
             Traditional.Add("tip.version", "此工具的版本。更新內容見 CHANGELOG.md。");
+            Traditional.Add("ui.update", "新版本 {0} 已發布，目前使用的是 {1}。");
+            Traditional.Add("ui.update.vcc", "請在 VCC 的 Manage Project > Poko Optimized Tool 中更新。");
+            Traditional.Add("ui.update.package", "請下載新的 .unitypackage，直接 Import 覆蓋即可。");
+            Traditional.Add("ui.update.open", "查看新版本");
+            Traditional.Add("ui.update.hide", "不再提示此版本");
+            Traditional.Add("tip.update.open", "開啟此版本的 GitHub 頁面，可查看更新內容並下載檔案。");
+            Traditional.Add("tip.update.hide", "隱藏此提示，直到有比它更新的版本。");
             Traditional.Add("ui.avatar", "模型");
             Traditional.Add("tip.avatar", "場景中想要減輕負擔的模型，需要帶有 VRC Avatar Descriptor。");
             Traditional.Add("ui.noAvatar", "請把場景中的模型拖到這裡，需要帶有 VRC Avatar Descriptor。");
@@ -72,11 +79,17 @@ namespace PokoOptimizedTool
             Traditional.Add("ui.excluded", "排除的物件和 Texture");
             Traditional.Add("tip.excluded", "清單中的物件及其內部的一切都保持原樣，不會改動其中的 Mesh、Material、Texture、Bone 和 PhysBone。\n\n如果某件服裝或機關在最佳化後出現問題，可以放到這裡。");
             Traditional.Add("ui.drop", "把模型上的物件拖到這裡");
+            Traditional.Add("ui.search", "依名字搜尋");
+            Traditional.Add("ui.search.nothing", "模型上沒有這個名字的項目");
+            Traditional.Add("ui.search.count", "找到 {0} 個");
+            Traditional.Add("tip.search", "依名字搜尋此模型上的項目。\n\n按某一列的 + 即可加入清單。");
+            Traditional.Add("tip.addSelected", "加入在 Hierarchy 或 Project 視窗中選取的項目，可以一次加入多個。\n\n如果沒有選取合適的項目，則會開啟搜尋。");
+            Traditional.Add("tip.search.add", "加入清單。");
             Traditional.Add("ui.keptTextures", "保持原樣的 Texture");
             Traditional.Add("tip.keptTextures", "清單中的 Texture 會保持原來的尺寸、格式和位置，即使周圍的服裝被最佳化也不變。\n\n適合畫質比容量更重要的圖片。同一 Material 的其他 Texture 共用相同的配置，因此也不會併入 Atlas。");
             Traditional.Add("ui.dropTexture", "把 Texture 拖到這裡");
             Traditional.Add("tip.removeKept", "把此 Texture 移出清單，重新允許縮小。");
-            Traditional.Add("ui.notOnAvatar", "不屬於此模型");
+            Traditional.Add("ui.notOnAvatar", "不在此模型上");
             Traditional.Add("tip.removeExcluded", "把此物件移出清單，重新參與最佳化。");
             Traditional.Add("ui.safety", "安全與相容");
             Traditional.Add("tip.safety", "用於保護模型外觀和相容性的設定。");
@@ -111,11 +124,11 @@ namespace PokoOptimizedTool
             Traditional.Add("tip.issue.shapes", "請從此模型移除 VRCFury 的 Blendshape Optimizer。VRCFury {0} 比 1.1499 新，它可能會刪除臉部追蹤需要的形態鍵，例如 vrc.v_sil，導致 FermataFT 等工具停止上傳。\n\n本工具也會移除未使用的形態鍵，因此不需要同時使用兩者。");
             Traditional.Add("ui.others", "此模型上還有其他最佳化工具，因此這裡顯示的數值不是最終數值。\n留給它們的部分會一直由它們處理，直到你將其移除。");
             Traditional.Add("ui.others.result", "不包含 {0} 的效果。上傳後的數值可能不同。");
-            Traditional.Add("other.d4rk", "交給它處理：FX Layer、隱藏的 PhysBone、最後的網格步驟");
-            Traditional.Add("other.aao", "交給它處理：FX Layer、最後的網格步驟");
+            Traditional.Add("other.d4rk", "交給它處理：FX Layer、隱藏的 PhysBone、最後的網格處理");
+            Traditional.Add("other.aao", "交給它處理：FX Layer、最後的網格處理");
             Traditional.Add("other.lac", "交給它處理：尚未最佳化的 Texture");
-            Traditional.Add("tip.other.d4rk", "只要此元件在模型上，上傳時的這些步驟就會留給它：\n• 合併和移除 FX Layer\n• 停止隱藏的 PhysBone\n• 所有服裝就位後再次合併網格和形態鍵\n\nd4rkAvatarOptimizer 只在真正上傳時運作，因此這裡和 Benchmark 中都沒有它的效果。移除該元件後，這些步驟會重新在這裡執行。");
-            Traditional.Add("tip.other.aao", "只要此元件在模型上，上傳時的這些步驟就會留給它：\n• 合併和移除 FX Layer\n• 所有服裝就位後再次合併網格和形態鍵\n\n這裡的數值不包含它的效果，Benchmark 則包含。移除該元件後，這些步驟會重新在這裡執行。");
+            Traditional.Add("tip.other.d4rk", "只要此元件在模型上，上傳時的這些處理就會留給它：\n• 合併和移除 FX Layer\n• 停止隱藏的 PhysBone\n• 所有服裝就位後再次合併網格和形態鍵\n\nd4rkAvatarOptimizer 只在真正上傳時運作，因此這裡和 Benchmark 中都沒有它的效果。移除該元件後，這些處理會重新在這裡執行。");
+            Traditional.Add("tip.other.aao", "只要此元件在模型上，上傳時的這些處理就會留給它：\n• 合併和移除 FX Layer\n• 所有服裝就位後再次合併網格和形態鍵\n\n這裡的數值不包含它的效果，Benchmark 則包含。移除該元件後，這些處理會重新在這裡執行。");
             Traditional.Add("tip.other.lac", "在這裡已經最佳化過的 Texture 不會再次縮小。其餘 Texture 由 Avatar Compressor 在上傳時處理。\n\n這裡的 Texture 大小不包含它的效果，Benchmark 則包含。");
             Traditional.Add("ui.stopped", "模型「{0}」未能完成");
             Traditional.Add("ui.stopped:hint", "為避免上傳未完成的模型，已停止上傳。如仍要上傳，請關閉 Apply on Upload 或選擇更低的預設集。詳細資訊請看 Debug 中的報告。");
@@ -134,7 +147,7 @@ namespace PokoOptimizedTool
             Traditional.Add("ui.moreNumbers", "更多數值");
             Traditional.Add("ui.done", "已完成的內容 ({0})");
             Traditional.Add("ui.kept", "保持原樣的內容 ({0})");
-            Traditional.Add("tip.kept", "沒有合併的部分及原因。多數是因為有單獨的開關或 Animation，屬於正常情況。");
+            Traditional.Add("tip.kept", "沒有合併的部分及原因。多數是因為有單獨的開關或 Animation，是正常情況。");
             Traditional.Add("ui.merged", "已合併的 Material ({0})");
             Traditional.Add("tip.merged", "左側的 Material 合併成了右側的一個。點選圖片可在專案中找到。");
             Traditional.Add("ui.textures", "變小的 Texture ({0})");
@@ -148,7 +161,7 @@ namespace PokoOptimizedTool
             Traditional.Add("ui.hideOriginal", "隱藏原模型");
             Traditional.Add("ui.showOriginal", "顯示原模型");
             Traditional.Add("tip.hideOriginal", "只在 Scene 檢視中隱藏或顯示原模型，方便與複製體比較。模型本身不會改變。");
-            Traditional.Add("ui.uploadNew", "複製體沒有 Avatar ID，上傳後會成為新的模型，舊模型會保留。");
+            Traditional.Add("ui.uploadNew", "複製體沒有 Avatar ID，上傳後會成為新的模型，原有的模型會保留。");
             Traditional.Add("ui.uploadSame", "複製體保留了 Avatar ID，上傳後會替換之前上傳的模型。");
             Traditional.Add("ui.uploadAuto", "不需要上傳這個複製體。上傳原模型時會自動進行同樣的最佳化。");
             Traditional.Add("ui.tryFirst", "正式使用前，請先把所有服裝和選單試一遍。");
@@ -166,9 +179,9 @@ namespace PokoOptimizedTool
             Traditional.Add("stat.layers", "FX Layer");
             Traditional.Add("tip.stat.layers", "FX Animator 的 Layer 數量。上傳時，在 Modular Avatar 加入完所有選單之後合併。");
             Traditional.Add("stat.triangles", "三角面");
-            Traditional.Add("tip.stat.triangles", "本工具不減少三角面，因此形狀完全不變。");
+            Traditional.Add("tip.stat.triangles", "本工具不減少三角面，因此外形完全不變。");
             Traditional.Add("stat.shapes", "Blendshape");
-            Traditional.Add("tip.stat.shapes", "用於表情和讓服裝貼合身體的形狀，會佔用記憶體。");
+            Traditional.Add("tip.stat.shapes", "用於表情和讓服裝貼合身體的外形變化，會佔用記憶體。");
             Traditional.Add("stat.materials", "Material");
             Traditional.Add("tip.stat.materials", "模型上不同 Material 的數量。");
             Traditional.Add("stat.texturecount", "Texture 數量");
@@ -176,20 +189,20 @@ namespace PokoOptimizedTool
             Traditional.Add("stat.pbtransforms", "PhysBone Transform");
             Traditional.Add("tip.stat.pbtransforms", "由 PhysBone 驅動的 Bone 數量，會計入 Performance Rank。");
             Traditional.Add("stat.colliders", "PhysBone Collider");
-            Traditional.Add("tip.stat.colliders", "防止頭髮和服裝穿過身體的形狀。");
+            Traditional.Add("tip.stat.colliders", "防止頭髮和服裝穿過身體的碰撞體。");
             // Options
             Traditional.Add("opt.MergeMeshes", "合併 Mesh");
             Traditional.Add("tip.MergeMeshes", "把同一套服裝中始終一起顯示的 Mesh 合併為一個。\n\n作用：減少 Draw Call，每一幀的 CPU 和 GPU 負擔都會變小。\n\n說明：有單獨開關或 Animation 的 Mesh 會保持分開，所有選單照常可用。");
             Traditional.Add("opt.MergeStaticMeshes", "同時合併沒有 Bone 的飾品");
-            Traditional.Add("tip.MergeStaticMeshes", "把使用 Mesh Renderer 的飾品（如胸針、鈕扣）也與周圍的服裝合併。\n\n作用：每個飾品都能再減少一次 Draw Call。\n\n說明：飾品仍然跟隨原來的 Bone 移動。有單獨開關的飾品不會合併。");
+            Traditional.Add("tip.MergeStaticMeshes", "把使用 Mesh Renderer 的飾品（如胸針、鈕扣）也與周圍的服裝合併。\n\n作用：每個飾品都能再減少一次 Draw Call。\n\n說明：飾品仍然跟著原來的 Bone 移動。有單獨開關的飾品不會合併。");
             Traditional.Add("opt.RemoveBlendShapes", "移除未使用的 Blendshape");
-            Traditional.Add("tip.RemoveBlendShapes", "移除服裝上沒有被任何選單、Animation 或元件使用的 Blendshape，並保留目前的形狀。\n\n作用：模型檔案更小，佔用記憶體更少，Mesh 變形時的負擔也更小。\n\n說明：用於表情、口型、眨眼、Face Tracking 和 MMD 舞蹈的 Blendshape 會保留。臉部在上傳時處理。在最佳化後的模型上，已移除的滑桿不能再手動調整。");
+            Traditional.Add("tip.RemoveBlendShapes", "移除服裝上沒有被任何選單、Animation 或元件使用的 Blendshape，並保留目前的外形。\n\n作用：模型檔案更小，佔用記憶體更少，Mesh 變形時的負擔也更小。\n\n說明：用於表情、口型、眨眼、Face Tracking 和 MMD 舞蹈的 Blendshape 會保留。臉部在上傳時處理。在最佳化後的模型上，已移除的滑桿不能再手動調整。");
             Traditional.Add("opt.MergeSameShapes", "合併同步變化的 Blendshape");
             Traditional.Add("tip.MergeSameShapes", "如果所有 Animation 總是以相同的比例同時驅動某些 Blendshape，就把它們合併為一個。\n\n作用：GPU 需要計算的 Blendshape 更少。\n\n說明：動作完全不變。");
             Traditional.Add("opt.MergeSlots", "合併相同的 Material Slot");
             Traditional.Add("tip.MergeSlots", "同一個 Mesh 上使用相同 Material 的 Slot 會合併為一個。\n\n作用：每個 Slot 都要單獨繪製，Slot 越少，Draw Call 就越少。\n\n說明：選單會切換的 Slot 保持不變。");
             Traditional.Add("opt.MergeMaterials", "合併設定相同的 Material");
-            Traditional.Add("tip.MergeMaterials", "名稱不同但外觀相同的 Material 會合併為一個，對畫面沒有影響的設定會被忽略。\n\n作用：之後可以合併更多 Slot，記憶體佔用也更少。\n\n說明：Animation 會切換的 Material 保持不變。");
+            Traditional.Add("tip.MergeMaterials", "名字不同但外觀相同的 Material 會合併為一個，對畫面沒有影響的設定會被忽略。\n\n作用：之後可以合併更多 Slot，記憶體佔用也更少。\n\n說明：Animation 會切換的 Material 保持不變。");
             Traditional.Add("opt.PackTextures", "把 Texture 合併為 Atlas");
             Traditional.Add("tip.PackTextures", "把多個 Material 的 Texture 放到同一張圖（Atlas）上，讓這些 Material 合併為一個。\n\n作用：減少 Slot 和 Draw Call，原 Texture 的空白區域也不再佔用 VRAM。\n\n說明：支援 lilToon、Poiyomi、NonToon、UTS2、Standard、VRChat Mobile 和 Unlit。清晰度不變，而且只在划算時才會製作。");
             Traditional.Add("opt.FitTextures", "縮小 Texture：High Quality");
@@ -209,7 +222,7 @@ namespace PokoOptimizedTool
             Traditional.Add("opt.MergePhysBones", "合併設定相同的 PhysBone");
             Traditional.Add("tip.MergePhysBones", "位於同一個父 Bone 下、設定相同的 PhysBone 會合併為一個元件。\n\n作用：減少會計入 Performance Rank 的 PhysBone Component。\n\n說明：擺動與之前相同。可以抓取的 PhysBone 由下一個選項處理。");
             Traditional.Add("opt.MergeGrabbable", "同時合併可以抓取的 PhysBone");
-            Traditional.Add("tip.MergeGrabbable", "把可以抓取的 PhysBone 也與身體同一側的相鄰部分合併。\n\n作用：能再減少許多 PhysBone Component，裙子和緞帶尤其明顯。\n\n說明：同一組中一次只能抓住一條。末端長度幾乎相同的會共用一個長度，擺動可能有極細微的差別。");
+            Traditional.Add("tip.MergeGrabbable", "把可以抓取的 PhysBone 也與身體同一側的旁邊的部分合併。\n\n作用：能再減少許多 PhysBone Component，裙子和緞帶尤其明顯。\n\n說明：同一組中一次只能抓住一條。末端長度幾乎相同的會共用一個長度，擺動可能有極細微的差別。");
             Traditional.Add("opt.StopHiddenPhysBones", "停用隱藏服裝的 PhysBone");
             Traditional.Add("tip.StopHiddenPhysBones", "隱藏服裝時，同時關閉驅動它的 PhysBone。\n\n作用：只計算看得見的部分，服裝越多效果越明顯。\n\n說明：在上傳時處理。重新顯示服裝後會立即恢復。");
             Traditional.Add("opt.MergeToggleLayers", "合併開關 Layer");
@@ -276,21 +289,21 @@ namespace PokoOptimizedTool
             Traditional.Add("log.issue.shapes", "{0}：VRCFury {1} 的 Blendshape Optimizer 可能刪除臉部追蹤需要的形態鍵，導致上傳停止。請將其移除");
             Traditional.Add("why.kept", "在「保持原樣的 Texture」清單中");
             Traditional.Add("why.excluded", "在排除清單中");
-            Traditional.Add("why.tool", "屬於其他工具，該工具需要這些物件保持原樣");
-            Traditional.Add("why.particle", "屬於粒子、Trail 或 Line，不是 Mesh");
-            Traditional.Add("why.unreadable", "請在此 Mesh 的匯入設定中開啟 Read/Write");
+            Traditional.Add("why.tool", "由其他工具管理，該工具需要這些物件保持原樣");
+            Traditional.Add("why.particle", "是粒子、Trail 或 Line，不是 Mesh");
+            Traditional.Add("why.unreadable", "請在此 Mesh 的 Import Settings 中開啟 Read/Write");
             Traditional.Add("why.format", "Mesh 或 Material 的結構特殊");
-            Traditional.Add("why.children", "其他物件依賴它");
+            Traditional.Add("why.children", "其他物件需要它");
             Traditional.Add("why.component", "上面有其他元件");
-            Traditional.Add("why.toggle", "在場景中處於關閉狀態");
+            Traditional.Add("why.toggle", "在場景中是關閉的");
             Traditional.Add("why.animated", "由選單或 Animation 控制");
             Traditional.Add("why.referenced", "被其他元件使用");
             Traditional.Add("why.shader", "其 Shader 不支援合併");
             Traditional.Add("why.transparent", "半透明，合併會改變繪製順序");
             Traditional.Add("why.shaderUnknown", "本工具對此 Shader 了解不足，無法移動其 Texture");
             Traditional.Add("why.shaderSpecial", "毛髮、玻璃等特殊效果");
-            Traditional.Add("why.uvEffect", "有效果依賴 Texture 的位置");
-            Traditional.Add("why.tooMuch", "此步驟耗時或佔用記憶體過多，已跳過");
+            Traditional.Add("why.uvEffect", "有效果需要用到 Texture 的位置");
+            Traditional.Add("why.tooMuch", "這項處理耗時或佔用記憶體過多，已跳過");
             Traditional.Add("why.locked", "已鎖定的 Poiyomi Material，解鎖後才能合併 Texture");
             Traditional.Add("why.slotsFixed", "選單或元件會更改它的 Material Slot");
             Traditional.Add("why.animatedMaterial", "Animation 或元件使用此 Material");
@@ -311,7 +324,7 @@ namespace PokoOptimizedTool
             Traditional.Add("tip.limit.physbones.mobile", "在手機和 Quest 上，PhysBone 超過 {0} 個時會全部失效。");
             Traditional.Add("step.bench", "正在測量");
             Traditional.Add("ui.bench.sub", "比較兩個模型的 CPU、GPU 和 Texture");
-            Traditional.Add("tip.bench", "建立最佳化前和最佳化後的兩個隱藏複本並輪流測量。測量的是模型的平常狀態，穿著初始服裝。\n\n綠色表示比之前少，紅色表示比之前多。沒有顏色表示差別太小，無法確定。\n\n時間是在這台電腦的 Unity Editor 中測得的。在 VRChat 中數值會不同，但可以看出是變輕還是變重。PhysBone 只在遊戲中擺動，因此不包含在內。只在上傳時執行的工具（如 VRCFury 和 d4rkAvatarOptimizer）也不包含在內。\n\n需要幾秒到幾分鐘，不會改變場景。");
+            Traditional.Add("tip.bench", "建立最佳化前和最佳化後的兩個隱藏複本並輪流測量。測量的是模型平常的樣子，穿著初始服裝。\n\n綠色表示比之前少，紅色表示比之前多。沒有顏色表示差別太小，無法確定。\n\n時間是在這台電腦的 Unity Editor 中測得的。在 VRChat 中數值會不同，但可以看出是變輕還是變重。PhysBone 只在 VRChat 中擺動，因此不包含在內。只在上傳時執行的工具（如 VRCFury 和 d4rkAvatarOptimizer）也不包含在內。\n\n需要幾秒到幾分鐘，不會改變場景。");
             Traditional.Add("ui.bench.none", "尚未測量。");
             Traditional.Add("ui.bench.start", "開始 Benchmark");
             Traditional.Add("ui.bench.again", "重新測量");
@@ -343,14 +356,14 @@ namespace PokoOptimizedTool
             Traditional.Add("bench.texture", "Texture 顯示記憶體");
             Traditional.Add("tip.bench.texture", "完成後的模型全部 Texture 佔用的顯示記憶體，包括隱藏的服裝。");
             // Rank
-            Traditional.Add("tip.rank", "VRChat 為這個模型顯示的等級，由已安裝的 VRChat SDK 統計。最差的一項決定整體等級。\n\n這是場景中目前狀態的數值。下載大小只有建置後才知道，因此不包含在內。");
+            Traditional.Add("tip.rank", "VRChat 為這個模型顯示的等級，由已安裝的 VRChat SDK 統計。最差的一項決定整體等級。\n\n這是場景中目前的數值。下載大小只有建置後才知道，因此不包含在內。");
             Traditional.Add("ui.rank.all", "所有項目 ({0})");
             Traditional.Add("ui.rank.steps", "各等級的建議值");
             Traditional.Add("ui.rank.nothing", "沒有項目處於這個等級。");
             Traditional.Add("ui.rank.note", "模型的數值 / Poor 的建議值。SDK 還會統計粒子等部分，因此有些數字比上面的大。");
             // Outfit
             Traditional.Add("ui.outfit", "服裝");
-            Traditional.Add("tip.outfit", "單獨最佳化一套服裝或一個配件。\n\n在原服裝旁邊建立名為「名稱 (Optimized)」的複本。原服裝和模型都不會改變。\n\n服裝在這張卡片裡有自己的 Preset。上方的 Preset 和下方的開關用於整個模型。已排除的物件和 Texture 在這裡同樣保持不變。");
+            Traditional.Add("tip.outfit", "單獨最佳化一套服裝或一個配件。\n\n在原服裝旁邊建立名為「名字 (Optimized)」的複本。原服裝和模型都不會改變。\n\n服裝在這張卡片裡有自己的 Preset。上方的 Preset 和下方的開關用於整個模型。已排除的物件和 Texture 在這裡同樣保持不變。");
             Traditional.Add("ui.outfit.preset", "服裝預設集");
             Traditional.Add("ui.preset.avatar", "用於整個模型");
             Traditional.Add("log.outfit.pbGrab", "還有 {0} 個設定相同的 PhysBone，因為可以抓取所以沒有合併（High 預設集會合併它們）");
@@ -384,7 +397,7 @@ namespace PokoOptimizedTool
             Traditional.Add("step.outfit", "正在複製服裝");
             Traditional.Add("log.outfit.careful", "服裝還沒有在模型上設定好，因此保留了隱藏的部件和 Blendshape");
             Traditional.Add("log.outfit.outside", "服裝外的這些物件仍連接著原服裝：{0}");
-            Traditional.Add("log.outfit.clips", "Animation 仍按名稱控制原服裝的 {0} 個部件");
+            Traditional.Add("log.outfit.clips", "Animation 仍按名字控制原服裝的 {0} 個部件");
         }
     }
 }

@@ -7,6 +7,13 @@ namespace PokoOptimizedTool
             Add("ui.tagline", "Makes avatars lighter. The original is never changed.", "アバターを軽くします。元のアバターは変更しません。", "ทำให้อวตารเบาลง โดยไม่แตะตัวต้นฉบับ", "아바타를 가볍게 만듭니다. 원본은 바꾸지 않습니다.", "让模型更轻，不改动原模型。");
             Add("tip.language", "Language of this tool", "このツールの表示言語", "ภาษาของเครื่องมือนี้", "이 도구의 언어", "此工具的语言");
             Add("tip.version", "Version of this tool. All changes are listed in CHANGELOG.md.", "このツールのバージョンです。変更点は CHANGELOG.md にあります。", "เวอร์ชันของเครื่องมือนี้ ดูรายการที่เปลี่ยนได้ใน CHANGELOG.md", "이 도구의 버전입니다. 변경 내용은 CHANGELOG.md에 있습니다.", "此工具的版本。更新内容见 CHANGELOG.md。");
+            Add("ui.update", "Version {0} is available. You have {1}.", "バージョン {0} が公開されています。今お使いのものは {1} です。", "มีเวอร์ชันใหม่ {0} แล้ว ตอนนี้ใช้ {1} อยู่", "새 버전 {0}이(가) 나왔습니다. 지금 버전은 {1}입니다.", "新版本 {0} 已发布，当前使用的是 {1}。");
+            Add("ui.update.vcc", "Update it in VCC: Manage Project > Poko Optimized Tool.", "VCC の Manage Project > Poko Optimized Tool で更新できます。", "อัปเดตใน VCC ที่ Manage Project > Poko Optimized Tool", "VCC의 Manage Project > Poko Optimized Tool에서 업데이트하세요.", "请在 VCC 的 Manage Project > Poko Optimized Tool 中更新。");
+            Add("ui.update.package", "Download the new .unitypackage and import it over this version.", "新しい .unitypackage をダウンロードし、このまま上書きでインポートしてください。", "ดาวน์โหลด .unitypackage ตัวใหม่ แล้ว Import ทับได้เลย", "새 .unitypackage를 받아 그대로 덮어서 임포트하세요.", "请下载新的 .unitypackage，直接覆盖导入即可。");
+            Add("ui.update.open", "See the new version", "新しいバージョンを見る", "ดูเวอร์ชันใหม่", "새 버전 보기", "查看新版本");
+            Add("ui.update.hide", "Hide this one", "今回は表示しない", "ไม่ต้องเตือนรุ่นนี้", "이 버전은 숨기기", "不再提示此版本");
+            Add("tip.update.open", "Opens the page of this version on GitHub, with everything that is new and the files to download.", "このバージョンの GitHub のページを開きます。変更点とダウンロードファイルがあります。", "เปิดหน้าของเวอร์ชันนี้บน GitHub มีรายการสิ่งที่เปลี่ยนและไฟล์ให้ดาวน์โหลด", "GitHub에서 이 버전의 페이지를 엽니다. 바뀐 점과 받을 파일이 있습니다.", "打开此版本的 GitHub 页面，可查看更新内容并下载文件。");
+            Add("tip.update.hide", "Hides this message until there is a version newer than this one.", "これより新しいバージョンが出るまで、このメッセージを表示しません。", "ซ่อนข้อความนี้ไว้ จนกว่าจะมีรุ่นที่ใหม่กว่านี้อีก", "이보다 더 새로운 버전이 나올 때까지 이 메시지를 숨깁니다.", "隐藏此提示，直到有比它更新的版本。");
 
             // ---------------------------------------------------------------- avatar
 
@@ -136,6 +143,12 @@ namespace PokoOptimizedTool
                 "이 목록의 오브젝트는 안에 있는 모든 것과 함께 그대로 유지됩니다. Mesh, Material, Texture, Bone, PhysBone을 건드리지 않습니다.\n\n최적화한 뒤 의상이나 기믹이 제대로 작동하지 않을 때 쓰세요.",
                 "列表中的物体及其内部的一切都保持原样，不会改动其中的 Mesh、Material、Texture、Bone 和 PhysBone。\n\n如果某件服装或机关在优化后出现问题，可以放到这里。");
             Add("ui.drop", "Drag objects of the avatar here", "アバターのオブジェクトをここにドラッグ", "ลาก Object ของอวตารมาวางที่นี่", "아바타의 오브젝트를 여기에 끌어다 놓기", "把模型上的物体拖到这里");
+            Add("ui.search", "Search by name", "名前で検索", "ค้นหาจากชื่อ", "이름으로 찾기", "按名称搜索");
+            Add("ui.search.nothing", "Nothing with this name on the avatar", "この名前のものはアバターにありません", "ไม่พบชื่อนี้ในอวตาร", "아바타에 이 이름이 없습니다", "模型上没有这个名称的内容");
+            Add("ui.search.count", "Found: {0}", "{0} 件", "พบ {0} รายการ", "{0}개 찾음", "找到 {0} 个");
+            Add("tip.search", "Searches by name for what is on this avatar.\n\nPress + in a row to add it to the list.", "このアバターにあるものを名前で検索します。\n\n行の + を押すとリストに追加します。", "ค้นหาจากชื่อ เฉพาะของที่อยู่บนอวตารตัวนี้\n\nกด + ในแถวที่ต้องการเพื่อเพิ่มเข้ารายการ", "이 아바타에 있는 것을 이름으로 찾습니다.\n\n줄의 +를 누르면 목록에 추가됩니다.", "按名称搜索此模型上的内容。\n\n按某一行的 + 即可加入列表。");
+            Add("tip.addSelected", "Adds what is selected in the Hierarchy or Project window, also several at once.\n\nWhen nothing suitable is selected, the search opens instead.", "Hierarchy または Project ウィンドウで選択しているものを追加します。複数でもまとめて追加できます。\n\n追加できるものが選択されていないときは、検索を開きます。", "เพิ่มสิ่งที่เลือกอยู่ใน Hierarchy หรือ Project เลือกไว้หลายชิ้นก็เพิ่มพร้อมกันได้\n\nถ้ายังไม่ได้เลือกของที่เพิ่มได้ จะเปิดช่องค้นหาให้แทน", "Hierarchy나 Project 창에서 선택한 것을 추가합니다. 여러 개도 한 번에 추가됩니다.\n\n추가할 수 있는 것이 선택되어 있지 않으면 검색을 엽니다.", "添加在 Hierarchy 或 Project 窗口中选中的内容，可以一次添加多个。\n\n如果没有选中合适的内容，则打开搜索。");
+            Add("tip.search.add", "Adds this to the list.", "リストに追加します。", "เพิ่มเข้ารายการ", "목록에 추가합니다.", "加入列表。");
             Add("ui.keptTextures", "Textures to leave as they are", "そのまま残すテクスチャ", "Texture ที่ให้คงเดิม", "그대로 둘 Texture", "保持原样的 Texture");
             Add("tip.keptTextures",
                 "These textures keep their size, their format and their place, also when the clothes around them are optimized.\n\nUseful when a picture matters more to you than its memory. The other textures of the same material stay on their own too, because they share one layout.",

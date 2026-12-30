@@ -85,7 +85,9 @@ The MIT License of these projects:
   ZCOOL KuaiLe, https://github.com/googlefonts/zcool-kuaile
   Copyright 2018 The ZCOOL KuaiLe Project Authors
   Changed for this tool: the English letters, digits and signs come from Mitr
-  (see above), and the font has a name of its own.
+  (see above), the letters of Traditional Chinese that ZCOOL KuaiLe does not
+  have come from M PLUS Rounded 1c (see above) or are put together from parts
+  of its letters, and the font has a name of its own.
   License: Editor/UI/Fonts/OFL-ZCOOLKuaiLe.txt
 
 All of them are licensed under the SIL Open Font License, Version 1.1, also the

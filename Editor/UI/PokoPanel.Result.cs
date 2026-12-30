@@ -23,6 +23,15 @@ namespace PokoOptimizedTool
                 if (_textures == null) _textures = new HashSet<Texture2D>(EditorUtility.CollectDependencies(new UnityEngine.Object[] { Avatar }).OfType<Texture2D>());
                 return _textures.Contains(t);
             }
+
+            Texture2D[] _pictures;
+            /// <summary>The textures of all materials of the avatar. Icons of menus and scripts are not among them, they are never changed.</summary>
+            public Texture2D[] Pictures()
+            {
+                return _pictures ?? (_pictures = EditorUtility.CollectDependencies(new UnityEngine.Object[] { Avatar }).OfType<Material>()
+                    .SelectMany(m => m.GetTexturePropertyNames().Select(m.GetTexture)).OfType<Texture2D>().Where(t => AssetDatabase.GetAssetPath(t).Contains("/"))
+                    .Distinct().OrderBy(t => t.name, StringComparer.OrdinalIgnoreCase).ToArray());
+            }
         }
 
         /// <summary>Materials with the same kind of shader.</summary>

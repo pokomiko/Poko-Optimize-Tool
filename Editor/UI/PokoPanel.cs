@@ -60,7 +60,7 @@ namespace PokoOptimizedTool
         {
             if (Event.current.type == EventType.Repaint) Loading = false;
             // the width only changes before a layout, otherwise layout and drawing could disagree about the number of columns
-            if (Event.current.type == EventType.Layout) { _width = _measured; Refresh(); }
+            if (Event.current.type == EventType.Layout) { _width = _measured; Refresh(); PokoUpdate.Check(); }
             Content();
             PokoTip.Draw(_width);
         }
@@ -72,6 +72,7 @@ namespace PokoOptimizedTool
 
             Hero();
             GUILayout.Space(8);
+            NewVersion();
             if (_window) AvatarCard();
             var component = Component;
             if (component && component.IsClone) { if (_window) OutfitCard(); CloneView(component); return; }
@@ -258,6 +259,24 @@ namespace PokoOptimizedTool
             }
             // one color for every zone
             for (var i = 0; i < Zones.Length; i++) S.Box(new Rect(row.x + row.width * i / Zones.Length, row.yMax - 3, row.width / Zones.Length + 1, 3), S.ColorOf(Zones[i].zone));
+        }
+
+        /// <summary>Tells about a newer version, until it is installed or the user hides it.</summary>
+        void NewVersion()
+        {
+            var newer = PokoUpdate.Newer;
+            if (newer == null) return;
+            Padded(() => S.Message(PokoText.Format("ui.update", newer, PokoInfo.Version) + "\n" + T(PokoUpdate.FromVcc ? "ui.update.vcc" : "ui.update.package"), S.Blue, "console.infoicon.sml", () =>
+            {
+                GUILayout.Space(6);
+                var r = GUILayoutUtility.GetRect(0, 22, GUILayout.ExpandWidth(true));
+                string open = T("ui.update.open"), hide = T("ui.update.hide");
+                var half = (r.width - 6) / 2;
+                float a = Mathf.Min(half, S.PillWidth(open) + 26), b = Mathf.Min(half, S.PillWidth(hide) + 26);
+                if (S.Button(new Rect(r.x, r.y, a, r.height), open, S.Look.Primary, T("tip.update.open"))) Later(PokoUpdate.Open);
+                if (S.Button(new Rect(r.x + a + 6, r.y, b, r.height), hide, S.Look.Quiet, T("tip.update.hide"))) { PokoUpdate.Hide(); GUIUtility.ExitGUI(); }
+            }));
+            GUILayout.Space(6);
         }
 
         /// <summary>A child of an avatar is fine too.</summary>
@@ -465,19 +484,20 @@ namespace PokoOptimizedTool
             var count = Settings.Excluded.Count + Settings.KeptTextures.Count;
             Card("excluded", T("ui.excluded"), null, S.Find("SceneViewVisibility") ?? S.Of(typeof(GameObject)), S.Red, T("tip.excluded"), true, r => count > 0 ? S.Pill(r, count.ToString(), S.Red) : 0, () =>
             {
-                Collect(s => s.Excluded, o => o is GameObject g ? g : o is Component c ? c.gameObject : null, CanExclude, g => Avatar && g.transform.IsChildOf(Avatar.transform), Way, "ui.drop", "tip.excluded", "tip.removeExcluded");
+                Collect(s => s.Excluded, o => o is GameObject g ? g : o is Component c ? c.gameObject : null, CanExclude, g => Avatar && g.transform.IsChildOf(Avatar.transform), () => Avatar.GetComponentsInChildren<Transform>(true).Select(t => t.gameObject), Way, "ui.drop", "tip.excluded", "tip.removeExcluded");
                 GUILayout.Space(10);
                 var head = GUILayoutUtility.GetRect(0, 20, GUILayout.ExpandWidth(true));
                 S.Icon(new Rect(head.x + 2, head.y + 2, 15, 15), S.Of(PokoZone.Texture));
                 S.Text(new Rect(head.x + 22, head.y, head.width - 22, head.height), T("ui.keptTextures"), S.NameBold);
                 S.Tip(head, T("tip.keptTextures"));
                 GUILayout.Space(3);
-                Collect(s => s.KeptTextures, o => o as Texture2D, t => t && !Settings.KeptTextures.Contains(t), t => Problem() != null || Look().Uses(t), t => t.name + "\n" + t.width + " × " + t.height + " " + t.format, "ui.dropTexture", "tip.keptTextures", "tip.removeKept");
+                Collect(s => s.KeptTextures, o => o as Texture2D, t => t && !Settings.KeptTextures.Contains(t), t => Problem() != null || Look().Uses(t), () => Look().Pictures(), t => t.name + "\n" + t.width + " × " + t.height + " " + t.format + "\n" + AssetDatabase.GetAssetPath(t), "ui.dropTexture", "tip.keptTextures", "tip.removeKept");
             });
         }
 
-        /// <summary>A list that takes things by drag and drop or from a picker.</summary>
-        void Collect<TItem>(Func<PokoSettings, List<TItem>> of, Func<UnityEngine.Object, TItem> read, Func<TItem, bool> allowed, Func<TItem, bool> onAvatar, Func<TItem, string> way, string drop, string tip, string tipRemove) where TItem : UnityEngine.Object
+        /// <summary>A list that takes things by drag and drop, from a picker, from the selection of the editor or from a search by name.</summary>
+        /// <param name="all">Everything on the avatar that the search can find.</param>
+        void Collect<TItem>(Func<PokoSettings, List<TItem>> of, Func<UnityEngine.Object, TItem> read, Func<TItem, bool> allowed, Func<TItem, bool> onAvatar, Func<IEnumerable<TItem>> all, Func<TItem, string> way, string drop, string tip, string tipRemove) where TItem : UnityEngine.Object
         {
             var list = of(Settings);
             for (var i = 0; i < list.Count; i++)
@@ -500,8 +520,24 @@ namespace PokoOptimizedTool
             S.Frame(area, over && dragged.Length > 0 ? S.Red : S.CardEdge, 5);
             S.Text(new Rect(area.x + 8, area.y, area.width * .5f - 10, area.height), T(drop), S.SmallWrapMiddle);
             S.Tip(new Rect(area.x, area.y, area.width * .5f, area.height), T(tip));
-            var picked = (TItem)EditorGUI.ObjectField(new Rect(area.x + area.width * .5f, area.y + 8, area.width * .5f - 8, 18), null, typeof(TItem), typeof(TItem) == typeof(GameObject));
+            const float button = 24;
+            var ready = Problem() == null;
+            var searching = ready && _searchIn == drop;
+            var find = new Rect(area.xMax - button * 2 - 12, area.y + 7, button, 20);
+            var plus = new Rect(area.xMax - button - 8, area.y + 7, button, 20);
+            using (new EditorGUI.DisabledScope(!ready))
+            {
+                if (S.Button(find, "", searching ? S.Look.Primary : S.Look.Quiet, T("tip.search"), S.Find("Search Icon"))) { Search(searching ? null : drop); GUIUtility.ExitGUI(); }
+                if (S.Button(plus, "", S.Look.Quiet, T("tip.addSelected"), S.Find("Toolbar Plus")))
+                {
+                    var selected = Selection.objects.Select(read).Where(allowed).Distinct().ToArray();
+                    if (selected.Length > 0) Change(s => of(s).AddRange(selected)); else Search(drop);
+                    GUIUtility.ExitGUI();
+                }
+            }
+            var picked = (TItem)EditorGUI.ObjectField(new Rect(area.x + area.width * .5f, area.y + 8, find.x - area.x - area.width * .5f - 6, 18), null, typeof(TItem), typeof(TItem) == typeof(GameObject));
             if (allowed(picked)) { Change(s => of(s).Add(picked)); GUIUtility.ExitGUI(); }
+            if (searching) Found(all, allowed, way, item => Change(s => of(s).Add(item)));
             if (!over || dragged.Length == 0) return;
             if (Event.current.type == EventType.DragUpdated) { DragAndDrop.visualMode = DragAndDropVisualMode.Link; Event.current.Use(); }
             else if (Event.current.type == EventType.DragPerform)

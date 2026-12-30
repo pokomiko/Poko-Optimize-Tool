@@ -62,7 +62,9 @@ namespace PokoOptimizedTool
             [PokoLanguage.Japanese] = ("MPLUSRounded1c-Medium.ttf", "MPLUSRounded1c-Bold.ttf"),
             [PokoLanguage.Korean] = ("Jua-Regular.ttf", "Jua-Regular.ttf"),
             // ZCOOL KuaiLe with the English letters of Mitr, in one file: a font that borrows letters makes Unity 6 write errors to the console
-            [PokoLanguage.Chinese] = ("PokoChinese-Regular.ttf", "PokoChinese-SemiBold.ttf")
+            [PokoLanguage.Chinese] = ("PokoChinese-Regular.ttf", "PokoChinese-SemiBold.ttf"),
+            // the same files: the letters of Traditional Chinese that ZCOOL KuaiLe does not have come from M PLUS Rounded 1c
+            [PokoLanguage.ChineseTraditional] = ("PokoChinese-Regular.ttf", "PokoChinese-SemiBold.ttf")
         };
         static readonly Dictionary<string, Font> Loaded = new Dictionary<string, Font>();
 
@@ -81,21 +83,20 @@ namespace PokoOptimizedTool
         /// <summary>
         /// The font of the system for languages with very many letters. Unity 6 would fall back to the same one, but then it writes an error
         /// to the console each time the texture of the font is full. Null means that the normal font of the editor is used.
-        /// Traditional Chinese always uses it: the round fonts of the tool do not have all of its letters, and the editor could mix in Japanese ones.
         /// </summary>
         static Font SystemFont(PokoLanguage language)
         {
-            string name = null;
-            if (language == PokoLanguage.ChineseTraditional) name = Application.platform == RuntimePlatform.OSXEditor ? "PingFang TC" : "Microsoft JhengHei UI";
 #if UNITY_6000_0_OR_NEWER && UNITY_EDITOR_WIN
-            else name = language == PokoLanguage.Japanese ? "Yu Gothic UI" : language == PokoLanguage.Korean ? "Malgun Gothic" : language == PokoLanguage.Chinese ? "Microsoft YaHei UI" : null;
-#endif
+            var name = language == PokoLanguage.Japanese ? "Yu Gothic UI" : language == PokoLanguage.Korean ? "Malgun Gothic" : language == PokoLanguage.Chinese ? "Microsoft YaHei UI" : language == PokoLanguage.ChineseTraditional ? "Microsoft JhengHei UI" : null;
             if (name == null) return null;
             if (Fonts.TryGetValue(language, out var font)) return font;
             if (Fonts.Count == 0) AssemblyReloadEvents.beforeAssemblyReload += () => { foreach (var f in Fonts.Values) if (f) UnityEngine.Object.DestroyImmediate(f); };
             font = Font.GetOSInstalledFontNames().Contains(name) ? Font.CreateDynamicFontFromOSFont(name, 12) : null;
             if (font) font.hideFlags = HideFlags.HideAndDontSave;
             return Fonts[language] = font;
+#else
+            return null;
+#endif
         }
 
         static GUIStyle Label(string name, int size, FontStyle font, Color color, TextAnchor anchor = TextAnchor.MiddleLeft, bool wrap = false, bool clip = true) => Style(name, () =>
@@ -262,9 +263,10 @@ namespace PokoOptimizedTool
             if (over) back = Color.Lerp(back, down ? Color.black : Color.white, down ? .12f : .10f);
             Box(r, A(back, dim), 5);
             Frame(r, A(edge, dim * (over ? 1 : .75f)), 5);
+            if (text.Length == 0 && icon) Icon(new Rect(r.center.x - 7, r.center.y - 7, 14, 14), icon, inkDim, look == Look.Remove ? Color.white : ink);
             var style = big ? Label("bigButton", 14, FontStyle.Bold, Color.white, TextAnchor.MiddleCenter) : Center;
             var w = Mathf.Min(style.CalcSize(new GUIContent(text)).x, r.width - 8);
-            var i = icon ? (big ? 20 : 14) : 0;
+            var i = icon && text.Length > 0 ? (big ? 20 : 14) : 0;
             var x = r.x + (r.width - w - (i > 0 ? i + 5 : 0)) / 2;
             if (i > 0 && x > r.x + 3) Icon(new Rect(x, r.y + (r.height - i) / 2, i, i), icon, inkDim, look == Look.Remove ? Color.white : ink);
             // dark letters cannot be seen above the edge of a low button
