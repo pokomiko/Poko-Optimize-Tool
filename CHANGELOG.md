@@ -2,6 +2,13 @@
 
 Small changes and fixes raise the last number (1.0.0 to 1.0.1), many new functions raise the middle one (1.0.0 to 1.1.0). The number is shown at the top right of the window.
 
+## 1.1.2 - 2026-12-31
+
+**What's Changed**
+
+- Fixed: a matcap that several materials blur by different amounts became one texture for each amount, so the avatar could have more textures after optimizing than before. These materials now share one texture and look the same.
+- Fixed: the dots in version numbers and other numbers, such as 1.1.2 or 2.83, were hard to see. They are larger now.
+
 ## 1.1.1 - 2026-12-30
 
 **What's Changed**
