@@ -4,6 +4,126 @@ Small changes and fixes raise the last number (1.5.0 to 1.5.1), many new functio
 
 แก้เล็กน้อยหรือแก้บัคจะเพิ่มเลขท้าย (1.5.0 เป็น 1.5.1) เพิ่มฟังก์ชันหลายอย่างจะเพิ่มเลขกลาง (1.5.0 เป็น 1.6.0) ดูเลขเวอร์ชันได้ที่มุมขวาบนของหน้าต่าง
 
+## 1.6.13 - 2026-12-30
+
+**What's Changed**
+
+- Changed: clearer words in the note about other optimizers. It now lists what is left to each of them.
+
+**มีอะไรเปลี่ยนแปลง**
+
+- ปรับ: ข้อความเตือนเรื่องเครื่องมือ Optimize ตัวอื่นอ่านง่ายขึ้น โดยบอกว่าปล่อยส่วนไหนให้ตัวไหนทำ
+
+## 1.6.12 - 2026-12-30
+
+**What's Changed**
+
+- New: a yellow note when **d4rkAvatarOptimizer**, **LAC: Avatar Compressor** or **AAO: Avatar Optimizer** is on the avatar. It says which steps this tool leaves to each of them, and that the numbers shown are not the final ones.
+
+**มีอะไรเปลี่ยนแปลง**
+
+- ใหม่: เตือนสีเหลืองเมื่ออวตารมี **d4rkAvatarOptimizer**, **LAC: Avatar Compressor** หรือ **AAO: Avatar Optimizer** บอกว่า Tool นี้เว้นส่วนไหนไว้ให้ตัวไหน และตัวเลขที่แสดงยังไม่ใช่ค่าที่ถูกต้องทั้งหมด
+
+## 1.6.11 - 2026-12-30
+
+**What's Changed**
+
+- Fixed: with the tool in Thai, some tone marks and vowels were missing, for example in "ที่", "นั้น" and "ปั๊ม".
+- Fixed: two Thai words that only differ in these marks could stop the window from drawing.
+
+**มีอะไรเปลี่ยนแปลง**
+
+- แก้: เมื่อใช้ Tool เป็นภาษาไทย วรรณยุกต์และสระบางตัวหายไป เช่นในคำว่า "ที่" "นั้น" และ "ปั๊ม"
+- แก้: คำไทยสองคำที่ต่างกันแค่เครื่องหมายเหล่านี้ อาจทำให้หน้าต่างแสดงไม่ครบ
+
+## 1.6.10 - 2026-12-30
+
+**What's Changed**
+
+- Changed: the warnings about VRCFury are now one short box that lists the objects by name. Click a name to select the object, hover over it to see what to do. It only shows when an object has a problem.
+
+**มีอะไรเปลี่ยนแปลง**
+
+- ปรับ: รวมคำเตือนเรื่อง VRCFury เป็นกล่องสั้น ๆ กล่องเดียวที่บอกชื่อ object กดชื่อเพื่อไปที่ object นั้น หรือชี้ค้างไว้เพื่อดูวิธีแก้ และขึ้นเฉพาะเมื่อมี object ที่มีปัญหา
+
+## 1.6.9 - 2026-12-30
+
+**What's Changed**
+
+- New: a red warning when the avatar has the **VRCFury Blendshape Optimizer** and VRCFury is newer than 1.1499. It can then delete shapes that face tracking needs, such as `vrc.v_sil`, and tools like **FermataFT** stop the upload. Remove it, this tool removes unused shapes as well.
+
+**มีอะไรเปลี่ยนแปลง**
+
+- ใหม่: เตือนสีแดงเมื่ออวตารมี **VRCFury Blendshape Optimizer** และใช้ VRCFury ใหม่กว่า 1.1499 เพราะอาจลบ shape ที่ Face Tracking ต้องใช้ เช่น `vrc.v_sil` ทำให้เครื่องมืออย่าง **FermataFT** หยุดการอัปโหลด ให้เอาออก เพราะ Tool นี้ลบ shape ที่ไม่ใช้ให้อยู่แล้ว
+
+## 1.6.8 - 2026-12-30
+
+**What's Changed**
+
+- New: a warning when a **VRCFury Full Controller** has an empty field or a missing file, because VRCFury stops the upload then ("You're missing some files needed for this VRCFury asset"). The window lists the objects and selects them for you, asks before it creates a clone, and the report names them too.
+
+**มีอะไรเปลี่ยนแปลง**
+
+- ใหม่: เตือนเมื่อ **VRCFury Full Controller** มีช่องว่างหรือไฟล์หาย เพราะ VRCFury จะหยุดการอัปโหลด ("You're missing some files needed for this VRCFury asset") หน้าต่างจะบอกว่าเป็น object ไหนและพาไปที่ object นั้น ถามก่อนสร้างโคลน และมีชื่ออยู่ในรายงานด้วย
+
+## 1.6.7 - 2026-12-30
+
+**What's Changed**
+
+- Fixed: the upload stopped with "stopped after ... s" on avatars with a very large FX animator. Copying such an animator took longer and longer the more layers it had. A test animator with 120 layers now needs 0.2 instead of 6.7 seconds.
+- Fixed: when the work on the animator takes too much time or memory, that part is now always left out and the upload goes on. Before, the upload could stop because of it.
+- Fixed: the upload stopped on avatars with **Avatar Pose System** ("targetTransform") or **VirtualLens2** ("VirtualLensOrigin is not found"), because objects that these tools look for by name were removed or merged. Objects of other setup tools now stay as they are, and the report lists them.
+
+**มีอะไรเปลี่ยนแปลง**
+
+- แก้: อัปโหลดหยุดพร้อมข้อความ "stopped after ... s" กับอวตารที่มี FX Animator ใหญ่มาก เพราะการคัดลอก Animator ยิ่งช้าลงเมื่อมี layer มากขึ้น Animator ทดสอบที่มี 120 layer ลดจาก 6.7 เหลือ 0.2 วินาที
+- แก้: ถ้างานส่วน Animator ใช้เวลาหรือแรมมากเกินไป Tool จะข้ามเฉพาะส่วนนั้นเสมอและอัปโหลดต่อได้ จากเดิมที่อาจทำให้อัปโหลดหยุด
+- แก้: อัปโหลดหยุดกับอวตารที่ใช้ **Avatar Pose System** ("targetTransform") หรือ **VirtualLens2** ("VirtualLensOrigin is not found") เพราะ object ที่เครื่องมือเหล่านี้ค้นหาด้วยชื่อถูกลบหรือถูกรวมไป ตอนนี้ object ของเครื่องมือติดตั้งอื่นจะคงไว้ตามเดิม และมีรายชื่ออยู่ในรายงาน
+
+## 1.6.6 - 2026-12-30
+
+**What's Changed**
+
+- Faster: finished textures are kept in the `Library` folder of the project (at most 512 MB) and used again while nothing about them has changed. On a test avatar with 12 outfits and the preset High, repeated work went from about 24 to 10 seconds. The first run still has to do everything once.
+- Less memory: the same repeated work needs about 300 MB at its peak instead of 700 to 1000 MB.
+- Fixed: things that hang on a bone by a short path (Modular Avatar **Bone Proxy**, VRCFury **Armature Link**) could end up in the wrong place, because the bone was thought to be unused.
+- Fixed: when two objects side by side had the same name, the PhysBones of the second one stopped when the first one was hidden.
+- Fixed: an object that takes the place of another one with **MA Replace Object** did not always follow the switches of the old object any more.
+- Fixed: a mesh without bones that has a **Bone Proxy** or **World Fixed Object** on it could disappear together with the outfit it was in.
+- Fixed: in an animator that mixes layers with and without **Write Defaults**, merging layers could change what a value goes back to.
+
+**มีอะไรเปลี่ยนแปลง**
+
+- เร็วขึ้น: Texture ที่ทำเสร็จแล้วจะถูกเก็บไว้ในโฟลเดอร์ `Library` ของโปรเจกต์ (ไม่เกิน 512 MB) และนำมาใช้ซ้ำตราบที่ยังไม่มีอะไรเปลี่ยน อวตารทดสอบที่มี 12 ชุด Preset High งานรอบที่ทำซ้ำลดจากราว 24 เหลือ 10 วินาที ส่วนครั้งแรกยังต้องทำทั้งหมดหนึ่งรอบ
+- ใช้แรมน้อยลง: งานรอบที่ทำซ้ำแบบเดียวกันใช้แรมเพิ่มสูงสุดราว 300 MB จากเดิม 700 ถึง 1000 MB
+- แก้: ของที่ยึดกับ bone ด้วย path แบบสั้น (Modular Avatar **Bone Proxy** และ VRCFury **Armature Link**) อาจไปอยู่ผิดตำแหน่ง เพราะ Tool เข้าใจว่า bone นั้นไม่มีใครใช้
+- แก้: ถ้ามี object ชื่อเดียวกันสองชิ้นอยู่ข้างกัน PhysBone ของชิ้นที่สองจะหยุดเมื่อซ่อนชิ้นแรก
+- แก้: object ที่มาแทนชิ้นอื่นด้วย **MA Replace Object** บางครั้งไม่เปิดปิดตามเมนูของชิ้นเดิม
+- แก้: mesh ที่ไม่มี bone และมี **Bone Proxy** หรือ **World Fixed Object** อยู่บนตัวเอง อาจหายไปพร้อมชุดที่มันอยู่
+- แก้: ใน animator ที่มีทั้ง layer ที่เปิดและปิด **Write Defaults** การรวม layer อาจทำให้ค่ากลับไปไม่ตรงกับของเดิม
+
+## 1.6.5 - 2026-12-30
+
+**What's Changed**
+
+- Faster: **Create Clone**, **Optimize outfit**, the benchmark and the upload take much less time. On a test avatar with 12 outfits and the preset High, the first run went from 122 to 71 seconds, and a repeated one from about 45 to 24 seconds. The result is exactly the same.
+- Less memory: large pictures are held one at a time, and what is not needed any more is given back earlier.
+- Improved: what the tool has already found out about your textures is kept when the tool is updated, and textures made during the optimization are recognized the next time.
+- Fixed: **Revert** left files in `Generated`, because the hidden preview of NDMF still counted as a user of them.
+- Fixed: the benchmark always showed 0 for the GPU in Unity 2022.3. In every version it now reads both avatars in every frame.
+- Fixed: red errors about "Crunch compressed textures" in the Console of Unity 2022.3. They had no effect on the result.
+- Fixed: creating a clone also saved other files of the project that you had changed but not saved yet. Now only the files of the clone are written.
+
+**มีอะไรเปลี่ยนแปลง**
+
+- เร็วขึ้น: **สร้าง Clone**, **Optimize ชุด**, Benchmark และตอนอัปโหลดใช้เวลาน้อยลงมาก อวตารทดสอบที่มี 12 ชุด Preset High ครั้งแรกลดจาก 122 เหลือ 71 วินาที ครั้งต่อไปลดจากราว 45 เหลือ 24 วินาที และผลลัพธ์เหมือนเดิมทุกอย่าง
+- ใช้แรมน้อยลง: ภาพขนาดใหญ่จะถูกเปิดค้างไว้ทีละภาพ และคืนแรมส่วนที่ไม่ใช้แล้วเร็วขึ้น
+- ปรับปรุง: สิ่งที่ Tool เคยวัดไว้เกี่ยวกับ Texture ของคุณจะไม่หายเมื่ออัปเดต Tool และ Texture ที่สร้างระหว่าง Optimize จะถูกจำได้ในครั้งต่อไป
+- แก้: กด **Revert** แล้วไฟล์ยังค้างใน `Generated` เพราะภาพ Preview ที่ซ่อนอยู่ของ NDMF ยังถูกนับว่าใช้ไฟล์อยู่
+- แก้: Benchmark แสดง GPU เป็น 0 เสมอใน Unity 2022.3 และตอนนี้ทุกเวอร์ชันจะอ่านค่าของทั้งสองอวตารทุกเฟรม
+- แก้: error สีแดงเรื่อง "Crunch compressed textures" ใน Console ของ Unity 2022.3 ซึ่งไม่มีผลกับผลลัพธ์
+- แก้: การสร้าง Clone บันทึกไฟล์อื่นในโปรเจกต์ที่คุณแก้ไว้แต่ยังไม่ได้บันทึกไปด้วย ตอนนี้จะเขียนเฉพาะไฟล์ของ Clone
+
 ## 1.6.4 - 2026-12-29
 
 **What's Changed**

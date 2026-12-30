@@ -237,7 +237,7 @@ When **After** is empty, a hidden copy is optimized just for the benchmark. The 
 - **Unlock Poiyomi materials** before optimizing, so their textures can be packed.
 - **Use Apply on Upload for avatars you change often.** The VRChat SDK then counts the PhysBones that are left after optimizing.
 - **Keep the `Generated` folder** as long as you use a clone. Folders that are not used any more are shown with a **Clean up** button.
-- **Other optimizers can stay on the avatar.** Avatar Compressor leaves the textures alone that this tool has taken care of. If d4rkAvatarOptimizer or AAO: Avatar Optimizer is on the avatar, FX layers are left to it.
+- **Other optimizers can stay on the avatar.** Avatar Compressor leaves the textures alone that this tool has taken care of. If d4rkAvatarOptimizer or AAO: Avatar Optimizer is on the avatar, FX layers and the last mesh step are left to it. The window lists them, because the numbers it shows do not include their work.
 
 ## License
 
