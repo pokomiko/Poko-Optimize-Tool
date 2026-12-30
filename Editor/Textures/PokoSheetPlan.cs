@@ -334,7 +334,11 @@ namespace PokoOptimizedTool
             }
             Measure(plan, items);
             if (alone && plan.Before < 1 << 19) return null;
-            using (_o.Report.Time("areas")) foreach (var u in plan.Units) { Rasterize(u); FindFlat(u); }
+            using (_o.Report.Time("areas"))
+            {
+                Parallel.ForEach(plan.Units, Rasterize);
+                foreach (var u in plan.Units) FindFlat(u);
+            }
             Sheets(plan);
             if (!Try(plan, alone) && !alone && Trim(plan)) Try(plan, false);
             return plan;
@@ -423,24 +427,36 @@ namespace PokoOptimizedTool
                 {
                     var from = islands.Count;
                     foreach (var i in use.Islands) { i.Up = islands.Count; islands.Add(i); }
-                    for (var t = 0; t < use.Triangles.Length; t += 3)
+                    // which cells a triangle touches is found on all cores, and then they are joined in the order of the triangles
+                    const int pack = 3 * 2048;
+                    var found = new List<(int g, int id, bool needed)>[(use.Triangles.Length + pack - 1) / pack];
+                    Parallel.For(0, found.Length, n =>
                     {
-                        var id = from + use.Island[use.Triangles[t]];
-                        Vector2 Point(int v) => Vector2.Scale(new Vector2(use.Uv[v].x * item.St.x + item.St.z, use.Uv[v].y * item.St.y + item.St.w) - islands[id].Shift, size);
-                        Vector2 a = Point(use.Triangles[t]), b = Point(use.Triangles[t + 1]), c = Point(use.Triangles[t + 2]);
-                        var min = Vector2.Min(a, Vector2.Min(b, c)) - Vector2.one * pad; var max = Vector2.Max(a, Vector2.Max(b, c)) + Vector2.one * pad;
-                        int x0 = Mathf.Max(-1, Mathf.FloorToInt(min.x / Fine)), x1 = Mathf.Min(gw - 2, Mathf.FloorToInt(max.x / Fine)), y0 = Mathf.Max(-1, Mathf.FloorToInt(min.y / Fine)), y1 = Mathf.Min(gh - 2, Mathf.FloorToInt(max.y / Fine));
-                        for (var y = y0; y <= y1; y++)
-                            for (var x = x0; x <= x1; x++)
-                            {
-                                var center = new Vector2((x + .5f) * Fine, (y + .5f) * Fine);
-                                if ((x0 != x1 || y0 != y1) && !PokoSurface.Touches(a, b, c, center, Fine * .5f + pad)) continue;
-                                var g = (y + 1) * gw + x + 1;
-                                if (!needed[g] && (x < 0 || y < 0 || x >= nx || y >= ny) && PokoSurface.Touches(a, b, c, center, Fine * .5f - .5f)) needed[g] = true;
-                                if (owner[g] < 0) owner[g] = id;
-                                else { int p = Find(owner[g]), q = Find(id); if (p != q) islands[q].Up = p; }
-                            }
-                    }
+                        var cells = found[n] = new List<(int, int, bool)>(4096);
+                        for (int t = n * pack, end = Math.Min(use.Triangles.Length, t + pack); t < end; t += 3)
+                        {
+                            var id = from + use.Island[use.Triangles[t]];
+                            var shift = islands[id].Shift;
+                            Vector2 Point(int v) => Vector2.Scale(new Vector2(use.Uv[v].x * item.St.x + item.St.z, use.Uv[v].y * item.St.y + item.St.w) - shift, size);
+                            Vector2 a = Point(use.Triangles[t]), b = Point(use.Triangles[t + 1]), c = Point(use.Triangles[t + 2]);
+                            var min = Vector2.Min(a, Vector2.Min(b, c)) - Vector2.one * pad; var max = Vector2.Max(a, Vector2.Max(b, c)) + Vector2.one * pad;
+                            int x0 = Mathf.Max(-1, Mathf.FloorToInt(min.x / Fine)), x1 = Mathf.Min(gw - 2, Mathf.FloorToInt(max.x / Fine)), y0 = Mathf.Max(-1, Mathf.FloorToInt(min.y / Fine)), y1 = Mathf.Min(gh - 2, Mathf.FloorToInt(max.y / Fine));
+                            for (var y = y0; y <= y1; y++)
+                                for (var x = x0; x <= x1; x++)
+                                {
+                                    var center = new Vector2((x + .5f) * Fine, (y + .5f) * Fine);
+                                    if ((x0 != x1 || y0 != y1) && !PokoSurface.Touches(a, b, c, center, Fine * .5f + pad)) continue;
+                                    cells.Add(((y + 1) * gw + x + 1, id, (x < 0 || y < 0 || x >= nx || y >= ny) && PokoSurface.Touches(a, b, c, center, Fine * .5f - .5f)));
+                                }
+                        }
+                    });
+                    foreach (var cells in found)
+                        foreach (var (g, id, beside) in cells)
+                        {
+                            if (beside) needed[g] = true;
+                            if (owner[g] < 0) owner[g] = id;
+                            else if (owner[g] != id) { int p = Find(owner[g]), q = Find(id); if (p != q) islands[q].Up = p; }
+                        }
                 }
             u.Clusters = new List<Cluster>();
             var byRoot = new Dictionary<int, Cluster>();
@@ -615,12 +631,13 @@ namespace PokoOptimizedTool
 
 
         /// <summary>Squares of 16 pixels of a texture that belong to a part.</summary>
-        static int[] TilesOf(Cluster c, Texture2D t)
+        /// <param name="w">Size of the texture, which can not be asked for on another thread.</param>
+        static int[] TilesOf(Cluster c, Texture2D t, int w, int h)
         {
             if (c.Tiles.TryGetValue(t, out var known)) return known;
             const int tile = PokoGraphics.Tile;
-            int columns = (t.width + tile - 1) / tile, rows = (t.height + tile - 1) / tile;
-            float sx = (float)t.width / c.Unit.W * Fine / tile, sy = (float)t.height / c.Unit.H * Fine / tile;
+            int columns = (w + tile - 1) / tile, rows = (h + tile - 1) / tile;
+            float sx = (float)w / c.Unit.W * Fine / tile, sy = (float)h / c.Unit.H * Fine / tile;
             var set = new HashSet<int>();
             foreach (var p in c.Cells)
             {
@@ -642,7 +659,9 @@ namespace PokoOptimizedTool
             const int n = PokoStep.Count;
             var unit = c.Unit;
             var parts = unit.Clusters.Where(p => p.SameAs == null && !p.Flat).ToArray();
-            var tiles = parts.Select(p => TilesOf(p, t)).ToArray();
+            int columns = t.width, rows = t.height;
+            var tiles = new int[parts.Length][];
+            Parallel.For(0, parts.Length, p => tiles[p] = TilesOf(parts[p], t, columns, rows));
             var smaller = _o.Detail.Sizes(t, tiles, format, again);
             // a texture can be smaller than the page, then the first steps make it larger
             var larger = new Dictionary<(int, int), bool[]>();
@@ -714,6 +733,8 @@ namespace PokoOptimizedTool
             // the page has to have a whole number of pixels in every size
             var whole = parts.SelectMany(c => new[] { c.Unit.W, c.Unit.H }).Distinct().ToDictionary(w => w, w => Enumerable.Range(0, n * n).Select(i => PokoStep.Size(PokoStep.Size(w, i / n), i % n) > 0).ToArray());
             bool[][] wholeU = parts.Select(c => c.Flat ? Every : whole[c.Unit.W]).ToArray(), wholeV = parts.Select(c => c.Flat ? Every : whole[c.Unit.H]).ToArray();
+            // the shapes only depend on the part, so they can be made on all cores
+            Parallel.ForEach(parts, c => { if (!c.Flat) foreach (var k in scales) ShapeOf(c, k, grid); });
             // the smallest shape comes first, and of equal ones the finest
             var order = parts.Select(c => c.Flat ? new[] { (step: Vector2Int.zero, cells: 1) } : scales.Select(k => (step: k, cells: ShapeOf(c, k, grid).Count)).OrderBy(k => k.cells).ThenBy(k => k.step.x + k.step.y).ThenBy(k => Math.Abs(k.step.x - k.step.y)).ToArray()).ToArray();
             // the smallest size in which every sheet looks right, or the one with the fewest that do not

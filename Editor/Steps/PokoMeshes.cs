@@ -394,7 +394,7 @@ namespace PokoOptimizedTool
         /// <summary>Null when the material slots may change, otherwise the reason.</summary>
         public static string WhySlotsFixed(PokoOptimizer o, Renderer r)
         {
-            if (o.IsExcluded(r.transform)) return "why.excluded";
+            if (o.IsExcluded(r.transform)) return o.IsForeign(r.transform) ? "why.tool" : "why.excluded";
             if (!(r is SkinnedMeshRenderer || r is MeshRenderer)) return "why.particle";
             if (PokoStats.EditorOnly(r.transform, o.Root.transform) || !PlainMesh(r)) return "why.format";
             if (!PokoMeshBuilder.Part.Of(r).Mesh.isReadable) return "why.unreadable";

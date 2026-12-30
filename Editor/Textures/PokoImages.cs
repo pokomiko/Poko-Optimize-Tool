@@ -14,7 +14,13 @@ namespace PokoOptimizedTool
     /// </summary>
     internal sealed class PokoImages : IDisposable
     {
+        /// <summary>Reading a file takes longer than anything else that is done with it, so the last pictures stay on the graphics card for the next step: three, or more small ones.</summary>
         const int Held = 3;
+        const long HeldBytes = 56L << 20;
+        /// <summary>From this size on the images that are kept for the next measuring have to go first.</summary>
+        const long Large = 16L << 20;
+        /// <summary>Pictures of 4096 pixels and more are only held one at a time.</summary>
+        const long Huge = 64L << 20;
         const long MostPixels = 1L << 25;
         readonly PokoGraphics _graphics;
         readonly PokoReport _report;
@@ -59,19 +65,28 @@ namespace PokoOptimizedTool
         }
 
         /// <summary>The picture of the file in the size of the texture and without compression, or null when it does not show the same. Belongs to this object.</summary>
-        public Texture2D Of(Texture2D t, PokoReading reading)
+        /// <param name="failed">The file could not be read this time. That says nothing about the next time.</param>
+        public Texture2D Of(Texture2D t, PokoReading reading, out bool failed)
         {
+            failed = false;
             if (!Has(t)) return null;
             var at = _held.FindIndex(h => h.of == t);
-            if (at >= 0) return _held[at].image;
+            if (at >= 0) { var h = _held[at]; _held.RemoveAt(at); _held.Add(h); return h.image; }
+            // room for the next one, a large picture needs several times its size while it is read
+            MakeRoom((long)t.width * t.height * 4);
             Texture2D image = null;
             try { image = Load(t, reading); }
-            catch (Exception e) when (!(e is OperationCanceledException)) { _report.Debug($"[files] {t.name}: {e.Message}"); }
+            catch (Exception e) when (!(e is OperationCanceledException)) { failed = true; _report.Debug($"[files] {t.name}: {e.Message}"); }
             if (!image) { _known[t] = false; _refused++; return null; }
             _used++;
             _held.Add((t, image));
-            if (_held.Count > Held) { PokoPixels.Drop(_held[0].image); _held.RemoveAt(0); }
             return image;
+        }
+
+        void MakeRoom(long bytes)
+        {
+            while (_held.Count > 0 && bytes >= Huge || _held.Count >= Held && _held.Sum(h => (long)h.image.width * h.image.height * 4) + bytes > HeldBytes) { PokoPixels.Drop(_held[0].image); _held.RemoveAt(0); }
+            if (bytes >= Large) _graphics.Trim();
         }
 
         /// <summary>The average color of every 8 x 8 pixels.</summary>

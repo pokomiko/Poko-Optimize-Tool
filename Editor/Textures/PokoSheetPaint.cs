@@ -249,7 +249,56 @@ namespace PokoOptimizedTool
         /// <summary>A part whose compressed blocks can be taken over, starting at a mip level of the original.</summary>
         sealed class Exact { public Cluster Part; public Texture2D Tex; public int Level; }
 
+        /// <summary>Stands for everything that has an influence on <see cref="Draw"/>. Not valid when one of the textures could not be recognized again.</summary>
+        Hash128 KeyOf(Plan plan, Sheet s)
+        {
+            var id = new Hash128();
+            void Number(params float[] v) => id.Append(v);
+            void Flags(params bool[] v) => id.Append(v.Select(x => x ? 1 : 0).ToArray());
+            id.Append("sheet"); id.Append(Application.unityVersion);
+            var neutral = s.Neutral.Final(s.Neutral.Const);
+            Number(plan.W, plan.H, plan.Cell, plan.On(s).x, plan.On(s).y, s.Rows, s.Step.x, s.Step.y, (int)s.Format, neutral.x, neutral.y, neutral.z, neutral.w);
+            Flags(s.Colors, s.Kind.Plain, s.Normal, s.Alpha);
+            foreach (var kv in s.Content)
+            {
+                var r = kv.Value;
+                if (r.Tex)
+                {
+                    var tex = _o.Detail.Id(r.Tex);
+                    if (!tex.isValid) return default;
+                    id.Append(tex.ToString());
+                }
+                foreach (var v in new[] { r.Const, r.Hsvg, r.Mul }) Number(v.x, v.y, v.z, v.w);
+                Number(r.Scale, r.Add);
+                Flags(r.Tex, r.Normal);
+                foreach (var c in kv.Key.Clusters)
+                {
+                    if (c.SameAs != null) continue;
+                    var size = SourceSize(s, c);
+                    Number(c.Shape.Min.x, c.Shape.Min.y, c.Shape.Size.x, c.Shape.Size.y, c.Place.x, c.Place.y, size.x, size.y);
+                    Flags(c.Flat, c.CrossU, c.CrossV);
+                    if (c.Flat && r.Tex) { var f = c.Colors[r.Tex]; Number(f.r, f.g, f.b, f.a); }
+                    id.Append(c.Shape.Bits);
+                }
+            }
+            return id;
+        }
+
         Texture2D Paint(Plan plan, Sheet s)
+        {
+            var on = plan.On(s);
+            var t = _o.Detail.Vault.Of(KeyOf(plan, s), plan.W * on.x, s.Rows * on.y, s.Format, true, !s.Srgb, () => Draw(plan, s));
+            t.Apply(false, false);
+            var used = s.Content.Values.Where(r => r.Tex).Select(r => r.Tex).ToArray();
+            t.wrapMode = plan.Repeats && s.Props.Contains(plan.Blends[0].Members[0].S.MainTexture) ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
+            t.filterMode = used.Length == 0 ? FilterMode.Bilinear : used.Max(x => x.filterMode);
+            t.anisoLevel = used.Length == 0 ? 1 : used.Max(x => x.anisoLevel);
+            t.mipMapBias = used.Length == 0 ? 0 : used.Min(x => x.mipMapBias);
+            PokoPixels.SetFlag(t, true, false);
+            return _o.Store.Add(t, plan.Name + s.Props[0]);
+        }
+
+        Texture2D Draw(Plan plan, Sheet s)
         {
             int cw = plan.On(s).x, ch = plan.On(s).y, w = plan.W * cw, h = s.Rows * ch;
             var px = new Color32[w * h];
@@ -341,14 +390,7 @@ namespace PokoOptimizedTool
                 return s.Normal && s.Format == TextureFormat.DXT5 ? px.Select(p => new Color32(255, p.g, 255, p.r)).ToArray() : px;
             });
             if (exact.Count > 0) CopyBlocks(s, t, exact, cw, ch);
-            t.Apply(false, false);
-            var used = s.Content.Values.Where(r => r.Tex).Select(r => r.Tex).ToArray();
-            t.wrapMode = plan.Repeats && s.Props.Contains(plan.Blends[0].Members[0].S.MainTexture) ? TextureWrapMode.Repeat : TextureWrapMode.Clamp;
-            t.filterMode = used.Length == 0 ? FilterMode.Bilinear : used.Max(x => x.filterMode);
-            t.anisoLevel = used.Length == 0 ? 1 : used.Max(x => x.anisoLevel);
-            t.mipMapBias = used.Length == 0 ? 0 : used.Min(x => x.mipMapBias);
-            PokoPixels.SetFlag(t, true, false);
-            return _o.Store.Add(t, plan.Name + s.Props[0]);
+            return t;
         }
 
         /// <summary>True when the compressed blocks of a texture can be taken over: nothing gets painted into it, and it is stored in the same way.</summary>

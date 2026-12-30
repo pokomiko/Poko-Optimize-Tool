@@ -99,6 +99,8 @@ namespace PokoOptimizedTool
             GUILayout.Space(6);
             Padded(() =>
             {
+                Issues();
+                Others();
                 var r = Columns(3, 30);
                 using (new EditorGUI.DisabledScope(!clone.Source))
                     if (S.Button(r[0], T("ui.toOriginal"), S.Look.Primary, T("tip.toOriginal"))) { var s = clone.Source; Later(() => Select(s)); }
@@ -525,6 +527,8 @@ namespace PokoOptimizedTool
             {
                 var root = PokoFiles.IsPrefabRoot(Avatar);
                 if (root) { S.Message(T("ui.prefabMode"), S.Yellow, "console.warnicon.sml"); GUILayout.Space(6); }
+                Issues();
+                Others();
                 using (new EditorGUI.DisabledScope(problem != null || root))
                 {
                     var name = (Avatar ? Avatar.name : "Avatar") + PokoInfo.CloneSuffix;
@@ -540,6 +544,49 @@ namespace PokoOptimizedTool
             });
         }
 
+        /// <summary>One box for everything that can stop the upload, with and without this tool. Every object has its own line.</summary>
+        void Issues()
+        {
+            if (_issues.Count > 0) Listed(PokoText.Format("ui.issues", _issues.Count), S.Red, "console.erroricon.sml", _issues, i => (i.Object, i.Name, i.Text, i.Tip));
+        }
+
+        /// <summary>Other optimizers get some steps for themselves, and what they do is missing in the numbers of this panel.</summary>
+        void Others()
+        {
+            // an object can be deleted a moment before the list is made again
+            if (_others.Count > 0) Listed(T("ui.others"), S.Yellow, "console.warnicon.sml", _others, o => (o.Object, o.Name, T("other." + o.Kind), o.Name + (o.Object ? "  ·  " + o.Object.name : "") + "\n\n" + T("tip.other." + o.Kind)));
+        }
+
+        /// <summary>A message with a line for every object, which selects it.</summary>
+        void Listed<TItem>(string text, Color color, string icon, List<TItem> items, Func<TItem, (GameObject target, string name, string line, string tip)> of)
+        {
+            const int most = 8;
+            S.Message(text, color, icon, () =>
+            {
+                GUILayout.Space(4);
+                foreach (var item in items.Take(most))
+                {
+                    var r = GUILayoutUtility.GetRect(0, 34, GUILayout.ExpandWidth(true));
+                    var (target, name, line, tip) = of(item);
+                    S.RowHover(r);
+                    S.Icon(new Rect(r.x + 2, r.y + 9, 16, 16), S.Of(typeof(GameObject)));
+                    S.Text(new Rect(r.x + 24, r.y + 1, r.width - 26, 17), name, S.NameBold);
+                    S.Text(new Rect(r.x + 24, r.y + 17, r.width - 26, 15), line, S.Small);
+                    if (S.Click(r, tip)) Later(() => ShowObjects(new[] { target }));
+                }
+                if (items.Count > most) S.Paragraph("+" + (items.Count - most), S.Small);
+            });
+            GUILayout.Space(6);
+        }
+
+        static void ShowObjects(IEnumerable<GameObject> found)
+        {
+            var objects = found.Where(g => g).Distinct().ToArray();
+            if (objects.Length == 0) return;
+            Selection.objects = objects;
+            EditorGUIUtility.PingObject(objects[0]);
+        }
+
         static bool ShowDebug { get => SessionState.GetBool("PokoOptimizedTool.Debug", false); set => SessionState.SetBool("PokoOptimizedTool.Debug", value); }
 
         void DebugButton(Rect r)
@@ -550,6 +597,13 @@ namespace PokoOptimizedTool
         void Create()
         {
             if (Problem() != null || PokoFiles.IsPrefabRoot(Avatar)) return;
+            var issues = PokoFury.Find(Avatar);
+            if (issues.Any(i => i.Certain))
+            {
+                var choice = EditorUtility.DisplayDialogComplex(PokoInfo.Title, PokoText.Format("ui.issues.ask", PokoFury.List(issues)), T("ui.issues.show"), T("ui.cancel"), T("ui.issues.anyway"));
+                if (choice == 0) ShowObjects(issues.Select(i => i.Object));
+                if (choice != 2) return;
+            }
             var old = PokoPreview.Clones(Avatar);
             if (old.Length > 0)
             {

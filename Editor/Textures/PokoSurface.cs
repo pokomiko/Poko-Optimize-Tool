@@ -46,33 +46,56 @@ namespace PokoOptimizedTool
             var s = new PokoSurface((w + tile - 1) / tile, (h + tile - 1) / tile);
             foreach (var (slot, st) in uses)
             {
-                for (var i = 0; i < slot.Triangles.Length; i += 3)
+                const int pack = 3 * 8192;
+                if (slot.Triangles.Length <= pack) { s.Add(slot, st, 0, slot.Triangles.Length, w, h, clampU, clampV); continue; }
+                // only the smallest value of every tile counts, so the order does not matter
+                Parallel.For(0, (slot.Triangles.Length + pack - 1) / pack, () => new PokoSurface(s.Columns, s.Rows), (p, _, own) =>
                 {
-                    float du = Mathf.Max(1e-3f, slot.PerMetreU[i / 3] * Mathf.Abs(st.x) * w), dv = Mathf.Max(1e-3f, slot.PerMetreV[i / 3] * Mathf.Abs(st.y) * h);
-                    Vector2 At(int v) => new Vector2((slot.Uv[v].x * st.x + st.z) * w / tile, (slot.Uv[v].y * st.y + st.w) * h / tile);
-                    Vector2 a = At(slot.Triangles[i]), b = At(slot.Triangles[i + 1]), c = At(slot.Triangles[i + 2]);
-                    // two pixels around the triangle are mixed in by the filter
-                    const float pad = 2f / tile;
-                    var min = Vector2.Min(a, Vector2.Min(b, c)) - Vector2.one * pad; var max = Vector2.Max(a, Vector2.Max(b, c)) + Vector2.one * pad;
-                    int x0 = Mathf.FloorToInt(min.x), x1 = Mathf.FloorToInt(max.x), y0 = Mathf.FloorToInt(min.y), y1 = Mathf.FloorToInt(max.y);
-                    // a triangle that repeats the whole texture shows every tile
-                    if (x1 - x0 >= s.Columns && !clampU) { x0 = 0; x1 = s.Columns - 1; }
-                    if (y1 - y0 >= s.Rows && !clampV) { y0 = 0; y1 = s.Rows - 1; }
-                    var single = x0 == x1 && y0 == y1;
-                    for (var y = y0; y <= y1; y++)
+                    own.Add(slot, st, p * pack, Math.Min(slot.Triangles.Length, (p + 1) * pack), w, h, clampU, clampV);
+                    return own;
+                }, own => { lock (s) s.Add(own); });
+            }
+            return s;
+        }
+
+        void Add(PokoSurface o)
+        {
+            for (var n = 0; n < U.Length; n++)
+            {
+                if (o.U[n] != 0 && (U[n] == 0 || o.U[n] < U[n])) U[n] = o.U[n];
+                if (o.V[n] != 0 && (V[n] == 0 || o.V[n] < V[n])) V[n] = o.V[n];
+            }
+        }
+
+        void Add(Slot slot, Vector4 st, int first, int end, int w, int h, bool clampU, bool clampV)
+        {
+            const int tile = PokoGraphics.Tile;
+            var s = this;
+            for (var i = first; i < end; i += 3)
+            {
+                float du = Mathf.Max(1e-3f, slot.PerMetreU[i / 3] * Mathf.Abs(st.x) * w), dv = Mathf.Max(1e-3f, slot.PerMetreV[i / 3] * Mathf.Abs(st.y) * h);
+                Vector2 At(int v) => new Vector2((slot.Uv[v].x * st.x + st.z) * w / tile, (slot.Uv[v].y * st.y + st.w) * h / tile);
+                Vector2 a = At(slot.Triangles[i]), b = At(slot.Triangles[i + 1]), c = At(slot.Triangles[i + 2]);
+                // two pixels around the triangle are mixed in by the filter
+                const float pad = 2f / tile;
+                var min = Vector2.Min(a, Vector2.Min(b, c)) - Vector2.one * pad; var max = Vector2.Max(a, Vector2.Max(b, c)) + Vector2.one * pad;
+                int x0 = Mathf.FloorToInt(min.x), x1 = Mathf.FloorToInt(max.x), y0 = Mathf.FloorToInt(min.y), y1 = Mathf.FloorToInt(max.y);
+                // a triangle that repeats the whole texture shows every tile
+                if (x1 - x0 >= s.Columns && !clampU) { x0 = 0; x1 = s.Columns - 1; }
+                if (y1 - y0 >= s.Rows && !clampV) { y0 = 0; y1 = s.Rows - 1; }
+                var single = x0 == x1 && y0 == y1;
+                for (var y = y0; y <= y1; y++)
+                {
+                    var ty = clampV ? Mathf.Clamp(y, 0, s.Rows - 1) : (y % s.Rows + s.Rows) % s.Rows;
+                    for (var x = x0; x <= x1; x++)
                     {
-                        var ty = clampV ? Mathf.Clamp(y, 0, s.Rows - 1) : (y % s.Rows + s.Rows) % s.Rows;
-                        for (var x = x0; x <= x1; x++)
-                        {
-                            if (!single && !Touches(a, b, c, new Vector2(x + .5f, y + .5f), .5f + pad)) continue;
-                            var n = ty * s.Columns + (clampU ? Mathf.Clamp(x, 0, s.Columns - 1) : (x % s.Columns + s.Columns) % s.Columns);
-                            if (s.U[n] == 0 || du < s.U[n]) s.U[n] = du;
-                            if (s.V[n] == 0 || dv < s.V[n]) s.V[n] = dv;
-                        }
+                        if (!single && !Touches(a, b, c, new Vector2(x + .5f, y + .5f), .5f + pad)) continue;
+                        var n = ty * s.Columns + (clampU ? Mathf.Clamp(x, 0, s.Columns - 1) : (x % s.Columns + s.Columns) % s.Columns);
+                        if (s.U[n] == 0 || du < s.U[n]) s.U[n] = du;
+                        if (s.V[n] == 0 || dv < s.V[n]) s.V[n] = dv;
                     }
                 }
             }
-            return s;
         }
 
         /// <summary>Separating axis test between a triangle and a square.</summary>

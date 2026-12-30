@@ -56,11 +56,14 @@ namespace PokoOptimizedTool
             Add("log.fxOther", "FX layers were left to {0}, which already optimizes them on this avatar", "FX レイヤーは、このアバターですでに最適化を行う {0} に任せました", "ปล่อย FX Layer ให้ {0} ทำ เพราะตัวนั้นจัดการให้อวตารนี้อยู่แล้ว", "FX Layer는 이 아바타에서 이미 최적화하는 {0}에 맡겼습니다", "FX Layer 交给 {0} 处理，它已经在优化此模型");
 
             Add("log.noGraphics", "The graphics card could not compare textures, so they were not packed or made smaller", "グラフィックカードでテクスチャを比較できなかったため、アトラス化と縮小は行いませんでした", "การ์ดจอเทียบภาพ Texture ไม่ได้ จึงไม่ได้รวมหรือย่อ Texture", "그래픽 카드로 Texture를 비교할 수 없어 묶거나 줄이지 않았습니다", "显卡无法对比 Texture，因此没有合并或缩小");
+            Add("log.issue.gap", "VRCFury will stop the upload: the Full Controller on {0} has no file for {1}", "VRCFury がアップロードを中止します：{0} の Full Controller に {1} のファイルがありません", "VRCFury จะหยุดการอัปโหลด: Full Controller บน {0} ไม่มีไฟล์ในช่อง {1}", "VRCFury가 업로드를 멈춥니다: {0}의 Full Controller에 {1} 파일이 없습니다", "VRCFury 会停止上传：{0} 上的 Full Controller 缺少 {1} 的文件");
+            Add("log.issue.shapes", "{0}: the Blendshape Optimizer of VRCFury {1} can delete shapes that face tracking needs, and the upload then stops. Remove it", "{0}：VRCFury {1} の Blendshape Optimizer はフェイストラッキングに必要なシェイプを削除し、アップロードが止まることがあります。外してください", "{0}: Blendshape Optimizer ของ VRCFury {1} อาจลบ shape ที่ Face Tracking ต้องใช้ แล้วทำให้อัปโหลดหยุด ให้เอาออก", "{0}: VRCFury {1}의 Blendshape Optimizer가 페이스 트래킹에 필요한 셰이프를 지워 업로드가 멈출 수 있습니다. 제거하세요", "{0}：VRCFury {1} 的 Blendshape Optimizer 可能删除面部追踪需要的形态键，导致上传停止。请将其移除");
 
             // ---------------------------------------------------------------- why something was left alone
 
             Add("why.kept", "on your list of textures to leave as they are", "「そのまま残すテクスチャ」に入っています", "อยู่ในรายการ Texture ที่ให้คงเดิม", "그대로 둘 Texture 목록에 있음", "在“保持原样的 Texture”列表中");
             Add("why.excluded", "on your exclude list", "除外リストに入っています", "อยู่ในรายการยกเว้น", "제외 목록에 있음", "在排除列表中");
+            Add("why.tool", "belongs to another tool, which needs its objects as they are", "他のツールのもので、そのツールがこのままの状態を必要とします", "เป็นของเครื่องมืออื่น ซึ่งต้องใช้ Object ของมันตามเดิม", "다른 도구의 오브젝트이며, 그 도구가 그대로 있어야 작동함", "属于其他工具，该工具需要这些物体保持原样");
             Add("why.particle", "belongs to particles, a trail or a line, not to a mesh", "メッシュではなく、パーティクルやトレイル、ラインのものです", "เป็นของ Particle, Trail หรือ Line ไม่ใช่ Mesh", "Mesh가 아니라 파티클, Trail 또는 Line에 쓰임", "属于粒子、Trail 或 Line，不是 Mesh");
             Add("why.unreadable", "turn on Read/Write in the import settings of this mesh", "このメッシュのインポート設定で Read/Write をオンにしてください", "ให้เปิด Read/Write ใน Import Settings ของ Mesh นี้", "이 Mesh의 Import Settings에서 Read/Write를 켜세요", "请在此 Mesh 的导入设置中开启 Read/Write");
             Add("why.format", "unusual mesh or material setup", "メッシュまたはマテリアルの構成が特殊です", "โครงสร้าง Mesh หรือ Material ไม่ปกติ", "Mesh 또는 Material 구성이 특이함", "Mesh 或 Material 的结构特殊");

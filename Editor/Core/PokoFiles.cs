@@ -97,7 +97,8 @@ namespace PokoOptimizedTool
             {
                 var s = SceneManager.GetSceneAt(i);
                 if (!s.isLoaded) continue;
-                roots.AddRange(s.GetRootGameObjects());
+                // helpers that are never saved do not count: NDMF keeps copies of the renderers it has shown, long after the avatar is gone
+                roots.AddRange(s.GetRootGameObjects().Where(g => (g.hideFlags & HideFlags.DontSaveInEditor) == 0));
                 if (!saved) open.Add(s.path);
             }
             var top = PrefabRoot();

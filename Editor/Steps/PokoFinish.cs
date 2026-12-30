@@ -41,6 +41,7 @@ namespace PokoOptimizedTool
             var all = _o.Root.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(IsFree).ToList();
             if (all.Count == 0) return;
             Read(all);
+            if (!_animator.CanRename(new HashSet<string>(all.Select(r => Usage.Path(r.transform))))) return;
             var merged = false;
             foreach (var set in Sets(all))
             {

@@ -306,7 +306,8 @@ namespace PokoOptimizedTool
             Box(r, Line);
         }
 
-        public static void Message(string text, Color accent, string icon)
+        /// <param name="below">Draws more below the text, inside of the box.</param>
+        public static void Message(string text, Color accent, string icon, Action below = null)
         {
             var r = EditorGUILayout.BeginHorizontal(Style("message", () => new GUIStyle { padding = new RectOffset(9, 9, 7, 7), margin = new RectOffset(0, 0, 3, 3) }));
             Box(r, A(accent, Dark ? .13f : .20f), 5);
@@ -314,7 +315,10 @@ namespace PokoOptimizedTool
             var i = GUILayoutUtility.GetRect(16, 16, GUILayout.Width(16), GUILayout.Height(16));
             Icon(i, Find(icon));
             GUILayout.Space(7);
+            EditorGUILayout.BeginVertical();
             Paragraph(text, NameWrap);
+            below?.Invoke();
+            EditorGUILayout.EndVertical();
             EditorGUILayout.EndHorizontal();
         }
 

@@ -89,6 +89,7 @@ namespace PokoOptimizedTool
             // it stays in the scene, next to the textures it needs
             kept = kept.Where(o => !(o is Material m && Loose(m))).ToArray();
             if (kept.Length == 0) return;
+            var containers = new List<Object>();
             Together(new[] { ("Meshes", kept.Where(o => o is Mesh)), ("Textures", kept.Where(o => o is Texture)), ("Animator", kept.Where(o => !(o is Mesh || o is Texture || o is Material))) }, g =>
             {
                 var items = g.Item2.ToArray();
@@ -96,9 +97,11 @@ namespace PokoOptimizedTool
                 var container = ScriptableObject.CreateInstance<PokoAssets>();
                 AssetDatabase.CreateAsset(container, Folder + "/" + g.Item1 + ".asset");
                 foreach (var o in items) AssetDatabase.AddObjectToAsset(o, container);
+                containers.Add(container);
             });
             Together(kept.OfType<Material>(), m => AssetDatabase.CreateAsset(m, Folder + "/" + m.name + ".mat"));
-            AssetDatabase.SaveAssets();
+            // only our own files: writing down everything the user has changed in the project would take time, and it is not for us to decide
+            foreach (var o in containers.Concat(kept.OfType<Material>())) AssetDatabase.SaveAssetIfDirty(o);
         }
 
         /// <summary>True for a material with a texture that is no file and not made here. A material file would lose that texture.</summary>

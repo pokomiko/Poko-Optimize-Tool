@@ -118,7 +118,7 @@ namespace PokoOptimizedTool
         }
 
         /// <summary>True when every pixel of a level can be taken over without a loss.</summary>
-        static bool Readable(Texture2D t) => PokoPixels.IsPlainRange(t) && (PokoPixels.IsCompressed(t) || PokoPixels.BitsPerPixel(t) <= 32 && !t.graphicsFormat.ToString().Contains("16") && !t.graphicsFormat.ToString().Contains("10"));
+        public static bool Readable(Texture2D t) => PokoPixels.IsPlainRange(t) && (PokoPixels.IsCompressed(t) || PokoPixels.BitsPerPixel(t) <= 32 && !t.graphicsFormat.ToString().Contains("16") && !t.graphicsFormat.ToString().Contains("10"));
 
         /// <summary>Finds the first level that is read, and what the setting has to be when the texture starts with that one.</summary>
         static Use Read(Use u, bool draw)

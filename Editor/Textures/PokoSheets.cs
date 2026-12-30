@@ -76,6 +76,7 @@ namespace PokoOptimizedTool
             {
                 _progress?.Invoke((float)g / groups.Count);
                 Work(groups[g]);
+                _o.Detail.ForgetDecided(_items.Where(i => i.Why == null && groups[g].Contains(i.Page)).SelectMany(i => i.Tex.Values).Distinct());
             }
             if (_replaced.Count > 0) _materials.ReplaceInLists(_replaced);
         }

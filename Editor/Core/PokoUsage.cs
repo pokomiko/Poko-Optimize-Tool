@@ -35,6 +35,14 @@ namespace PokoOptimizedTool
         public readonly HashSet<Material> LonelyMaterials = new HashSet<Material>();
         public bool KeepsToItself(Material m) => LockedMaterials.Contains(m) || LonelyMaterials.Contains(m);
 
+        /// <summary>Objects by their name, for components that only know the last part of a path.</summary>
+        readonly Dictionary<string, List<Transform>> _byName = new Dictionary<string, List<Transform>>();
+        /// <summary>Objects that Modular Avatar puts in the place of others. Animations of the old object then move the new one.</summary>
+        readonly Dictionary<Transform, Transform> _replaces = new Dictionary<Transform, Transform>();
+
+        /// <summary>Objects that clips can call by an empty path, because their animator sits there or starts there.</summary>
+        readonly HashSet<Transform> _starts = new HashSet<Transform>();
+
         public PokoUsage(GameObject root, PokoClips clips)
         {
             Root = root; _clips = clips;
@@ -43,7 +51,10 @@ namespace PokoOptimizedTool
             foreach (var t in root.GetComponentsInChildren<Transform>(true))
             {
                 var p = Path(t);
-                if (p.Length > 0 && !byPath.ContainsKey(p)) byPath[p] = t;
+                if (p.Length == 0) continue;
+                if (!byPath.ContainsKey(p)) byPath[p] = t;
+                if (!_byName.TryGetValue(t.name, out var same)) _byName[t.name] = same = new List<Transform>();
+                same.Add(t);
             }
             foreach (var c in root.GetComponentsInChildren<Component>(true))
                 if (c && !(c is Transform || c is PokoOptimizedAvatar)) Read(c, byPath);
@@ -69,8 +80,10 @@ namespace PokoOptimizedTool
             if (IsType(c, "ModularAvatarShapeChanger")) { ReadShapeChanger(c, byPath); return; }
             var shapeNamesOnly = IsType(c, "ModularAvatarBlendshapeSync");
             var isMerge = IsType(c, "ModularAvatarMergeArmature");
+            var isReplace = IsType(c, "ModularAvatarReplaceObject");
             Transform mergeTarget = null; string mergePath = null, prefix = "", suffix = "";
             var pathOnly = new HashSet<Transform>(); var direct = new HashSet<Transform>();
+            var plays = false;
             using (var so = new SerializedObject(c))
             {
                 var it = so.GetIterator();
@@ -90,6 +103,7 @@ namespace PokoOptimizedTool
                     {
                         var o = it.objectReferenceValue;
                         if (!o) continue;
+                        if (o is RuntimeAnimatorController || o is Motion) plays = true;
                         if (o is Material mat && !(c is Renderer))
                         {
                             if (!it.propertyPath.EndsWith("]")) LockedMaterials.Add(mat);
@@ -101,13 +115,17 @@ namespace PokoOptimizedTool
                         Add(_refs, t, c);
                         direct.Add(t);
                         if (isMerge && it.propertyPath == "mergeTarget.targetObject") mergeTarget = t;
+                        if (isReplace && t != c.transform) _replaces[c.transform] = t;
                     }
                     else if (type == SerializedPropertyType.String)
                     {
                         var text = it.stringValue;
                         if (string.IsNullOrEmpty(text)) continue;
                         if (!shapeNamesOnly) (c is VRC.SDKBase.VRC_AvatarDescriptor ? _avatarStrings : _strings).Add(text);
-                        if (byPath.TryGetValue(text, out var t) && (text.Contains("/") || it.name.IndexOf("path", StringComparison.OrdinalIgnoreCase) >= 0)) { Add(_refs, t, c); pathOnly.Add(t); }
+                        var isPath = it.name.IndexOf("path", StringComparison.OrdinalIgnoreCase) >= 0;
+                        if (byPath.TryGetValue(text, out var t)) { if (isPath || text.Contains("/")) { Add(_refs, t, c); pathOnly.Add(t); if (isReplace && t != c.transform) _replaces[c.transform] = t; } }
+                        // Bone Proxy and Armature Link start at a bone of the body, so they only have the rest of the path
+                        else if (isPath || it.name.IndexOf("offset", StringComparison.OrdinalIgnoreCase) >= 0) foreach (var end in EndingWith(text)) { Add(_refs, end, c); pathOnly.Add(end); }
                         if (!isMerge) continue;
                         if (it.propertyPath == "mergeTarget.referencePath") mergePath = text;
                         else if (it.propertyPath == "prefix") prefix = text;
@@ -115,11 +133,24 @@ namespace PokoOptimizedTool
                     }
                 }
             }
+            if (plays && c.transform != Root.transform)
+            {
+                _starts.Add(c.transform);
+                // VRCFury lists what it switches in the same component, but its clips start at the component or at the avatar
+                if (!IsType(c, "VRCFury")) { _starts.UnionWith(direct); _starts.UnionWith(pathOnly); }
+            }
             pathOnly.ExceptWith(direct);
             foreach (var x in pathOnly) for (var t = x; t && t != Root.transform; t = t.parent) _byPath.Add(t);
             if (!isMerge) return;
             if (mergePath != null && byPath.TryGetValue(mergePath, out var target)) mergeTarget = target;
             if (mergeTarget) Pair(c.transform, mergeTarget, prefix, suffix);
+        }
+
+        IEnumerable<Transform> EndingWith(string path)
+        {
+            path = path.Trim('/');
+            if (!_byName.TryGetValue(path.Substring(path.LastIndexOf('/') + 1), out var same)) return Enumerable.Empty<Transform>();
+            return path.IndexOf('/') < 0 ? same : same.Where(t => Path(t).EndsWith("/" + path, StringComparison.Ordinal));
         }
 
         void ReadShapeChanger(Component c, Dictionary<string, Transform> byPath)
@@ -166,6 +197,27 @@ namespace PokoOptimizedTool
             if (l.Count == 0 || l[l.Count - 1] != c) l.Add(c);
         }
 
+        /// <summary>The objects that a component has in its fields.</summary>
+        public static HashSet<Transform> PointsAt(Component c)
+        {
+            var found = new HashSet<Transform>();
+            using (var so = new SerializedObject(c))
+            {
+                var it = so.GetIterator();
+                var enter = true;
+                var guard = 0;
+                while (it.Next(enter) && guard++ < 300000)
+                {
+                    enter = it.propertyType == SerializedPropertyType.Generic || it.propertyType == SerializedPropertyType.ManagedReference;
+                    if (it.propertyType != SerializedPropertyType.ObjectReference || it.name == "m_GameObject") continue;
+                    var o = it.objectReferenceValue;
+                    var t = o is GameObject g ? g.transform : o is Component k ? k.transform : null;
+                    if (t) found.Add(t);
+                }
+            }
+            return found;
+        }
+
         public static bool IsType(Component c, string typeName) => c && c.GetType().Name == typeName;
         public bool IsHumanoid(Transform t) => _human.Contains(t);
         /// <param name="avatarToo">Also looks in the avatar descriptor, which has the names of the shapes for speech and face tracking.</param>
@@ -181,15 +233,35 @@ namespace PokoOptimizedTool
 
         public HashSet<string> AnimatedProperties(Transform t)
         {
-            if (!_animated.TryGetValue(t, out var set)) _animated[t] = set = _clips.Properties(Path(t));
-            return set;
+            if (_animated.TryGetValue(t, out var set)) return set;
+            set = _clips.Properties(Path(t));
+            if (_clips.Own.Count > 0 && _starts.Contains(t)) set = new HashSet<string>(set.Concat(_clips.Own));
+            for (var p = t; p && p != Root.transform; p = p.parent)
+            {
+                if (!_replaces.TryGetValue(p, out var old)) continue;
+                var below = Path(t).Substring(Path(p).Length);
+                set = new HashSet<string>(set.Concat(_clips.Properties(Path(old) + below)));
+            }
+            return _animated[t] = set;
         }
 
         public bool IsAnimated(Transform t) => AnimatedProperties(t).Count > 0;
 
+        static readonly HashSet<string> Movers = new HashSet<string> { "ModularAvatarBoneProxy", "ModularAvatarReplaceObject", "ModularAvatarWorldFixedObject", "ModularAvatarVisibleHeadAccessory", "ModularAvatarMergeArmature", "VRCFury" };
+
+        /// <summary>False for the second of two objects with the same name side by side: animations only find the first one.</summary>
+        public bool IsReachedByPath(Transform t)
+        {
+            for (; t && t != Root.transform; t = t.parent)
+                foreach (Transform s in t.parent) { if (s == t) break; if (s.name == t.name) return false; }
+            return true;
+        }
+
         /// <summary>The nearest parent that could be switched on or off. Objects with the same one are always shown together.</summary>
         public Transform ActivityDomain(Transform t)
         {
+            // it gets another parent while building, so nothing it is below now can hide it
+            if (t.GetComponents<MonoBehaviour>().Any(c => c && Movers.Contains(c.GetType().Name))) return t;
             for (var a = t.parent; a; a = a.parent)
             {
                 if (a == Root.transform) return a;

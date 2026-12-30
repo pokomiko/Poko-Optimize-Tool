@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
+using Unity.Collections;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -155,6 +156,30 @@ namespace PokoOptimizedTool
             }
         }
 
+        /// <summary>
+        /// An image on the graphics card, compressed on the way back. The pixels never go through a list of our own, which would be the largest part of the work.
+        /// </summary>
+        /// <param name="from">Eight bits per channel, and only whole blocks.</param>
+        /// <param name="change">Changes the pixels before they are compressed, or null.</param>
+        public static Texture2D Compress(RenderTexture from, TextureFormat format, bool linear, Action<NativeArray<Color32>> change)
+        {
+            var active = RenderTexture.active;
+            var t = new Texture2D(from.width, from.height, TextureFormat.RGBA32, false, linear) { hideFlags = HideFlags.HideAndDontSave };
+            try
+            {
+                RenderTexture.active = from;
+                t.ReadPixels(new Rect(0, 0, from.width, from.height), 0, 0, false);
+                change?.Invoke(t.GetRawTextureData<Color32>());
+                EditorUtility.CompressTexture(t, format, format == TextureFormat.BC7 ? TextureCompressionQuality.Best : TextureCompressionQuality.Normal);
+                if (t.format != format) throw new NotSupportedException("Unity could not compress a texture as " + format + ".");
+                // without this the graphics card would show whatever was in its memory before
+                t.Apply(false, true);
+                return t;
+            }
+            catch { Drop(t); throw; }
+            finally { RenderTexture.active = active; }
+        }
+
         /// <summary>The compressed blocks of one mip level exactly as they are, or null when this graphics API can not do it.</summary>
         public static byte[] Blocks(Texture2D t, int mip)
         {
@@ -166,16 +191,19 @@ namespace PokoOptimizedTool
             return Loaded(t, () =>
             {
                 RenderTexture rt = null;
+                Texture2D same = null;
                 try
                 {
                     rt = new RenderTexture(w / 4, h / 4, 0, format);
                     if (!rt.Create()) return null;
-                    Graphics.CopyTexture(t, 0, mip, 0, 0, w, h, rt, 0, 0, 0, 0);
+                    // on the graphics card a crunched texture is a normal one, but Unity 2022 writes an error for every copy of it. A second name for it has no crunch
+                    if (IsCrunched(t)) same = Texture2D.CreateExternalTexture(t.width, t.height, WithoutCrunch(t.format), t.mipmapCount > 1, !IsSrgb(t), t.GetNativeTexturePtr());
+                    Graphics.CopyTexture(same ? same : t, 0, mip, 0, 0, w, h, rt, 0, 0, 0, 0);
                     var data = Read<byte>(rt);
                     return data.Length == w / 4 * (h / 4) * (small ? 8 : 16) ? data : null;
                 }
                 catch (Exception) { return null; }
-                finally { Drop(rt); }
+                finally { Drop(rt); if (same) Object.DestroyImmediate(same); }
             });
         }
 
@@ -387,7 +415,7 @@ namespace PokoOptimizedTool
                     EditorUtility.CompressTexture(one, format, format == TextureFormat.BC7 ? TextureCompressionQuality.Best : TextureCompressionQuality.Normal);
                     if (one.format != format) throw new NotSupportedException("Unity could not compress a texture as " + format + ".");
                     var blocks = one.GetRawTextureData<byte>();
-                    Unity.Collections.NativeArray<byte>.Copy(blocks, 0, data, start, blocks.Length);
+                    NativeArray<byte>.Copy(blocks, 0, data, start, blocks.Length);
                     start += blocks.Length;
                 }
                 finally { Drop(one); }

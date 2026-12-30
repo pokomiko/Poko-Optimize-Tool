@@ -22,18 +22,20 @@ namespace PokoOptimizedTool
         readonly PokoOptimizer _o;
         readonly VRCAvatarDescriptor _avatar;
         readonly HashSet<AnimatorController> _own = new HashSet<AnimatorController>();
+        /// <summary>Controllers that were too much to copy. The next step would only wait for the same thing again.</summary>
+        readonly HashSet<AnimatorController> _tooBig = new HashSet<AnimatorController>();
         PokoLimit _limit = new PokoLimit();
         public PokoAnimator(PokoOptimizer o) { _o = o; _avatar = o.Root.GetComponent<VRCAvatarDescriptor>(); }
 
-        /// <summary>Runs one step. When it runs away, the avatar gets back the animator it had and the step is left out.</summary>
-        public void Run(Action step)
+        /// <summary>Runs one step. When it runs away, the avatar gets back the animator it had and the step is left out. False when that happened.</summary>
+        public bool Run(Action step)
         {
-            if (!_avatar) return;
+            if (!_avatar) return true;
             var own = _own.ToArray();
             var layers = _avatar.baseAnimationLayers?.ToArray();
             var special = _avatar.specialAnimationLayers?.ToArray();
             _limit = new PokoLimit();
-            try { step(); }
+            try { step(); return true; }
             catch (PokoTooMuch e)
             {
                 _avatar.baseAnimationLayers = layers;
@@ -42,6 +44,7 @@ namespace PokoOptimizedTool
                 _own.UnionWith(own);
                 _o.Report.Keep(PokoZone.Animator, "FX", "why.tooMuch");
                 _o.Report.Debug("[limit] " + e.Message);
+                return false;
             }
         }
 
@@ -59,6 +62,7 @@ namespace PokoOptimizedTool
         AnimatorController Own(AnimatorController source)
         {
             if (_own.Contains(source)) return source;
+            if (_tooBig.Contains(source)) throw new PokoTooMuch(source.name + " was too much to copy before");
             var map = new Dictionary<Object, Object>();
             var todo = new Queue<Object>();
             Object Take(Object o)
@@ -76,11 +80,18 @@ namespace PokoOptimizedTool
                 todo.Enqueue(copy);
                 return _o.Store.AddPart(copy);
             }
-            var result = (AnimatorController)Take(source);
-            result.hideFlags = HideFlags.None;
-            while (todo.Count > 0)
-                using (var so = new SerializedObject(todo.Dequeue()))
+            // Unity builds a controller again whenever something in it changes. So the parts are finished first and the controller, which is
+            // the first in the queue, gets them at the very end. The other way round, every single part takes longer the more there are.
+            var changed = new Stack<SerializedObject>();
+            AnimatorController result;
+            try
+            {
+                result = (AnimatorController)Take(source);
+                result.hideFlags = HideFlags.None;
+                while (todo.Count > 0)
                 {
+                    var so = new SerializedObject(todo.Dequeue());
+                    changed.Push(so);
                     var it = so.GetIterator();
                     var enter = true;
                     while (it.Next(enter))
@@ -91,8 +102,11 @@ namespace PokoOptimizedTool
                         var next = Take(now);
                         if (next != now) it.objectReferenceValue = next;
                     }
-                    so.ApplyModifiedPropertiesWithoutUndo();
                 }
+                while (changed.Count > 0) using (var so = changed.Pop()) so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            catch (PokoTooMuch) { _tooBig.Add(source); throw; }
+            finally { foreach (var so in changed) so.Dispose(); }
             VRCAvatarDescriptor.CustomAnimLayer[] Swap(VRCAvatarDescriptor.CustomAnimLayer[] layers)
             {
                 for (var i = 0; layers != null && i < layers.Length; i++) if (layers[i].animatorController == source) layers[i].animatorController = result;
@@ -102,6 +116,17 @@ namespace PokoOptimizedTool
             _avatar.specialAnimationLayers = Swap(_avatar.specialAnimationLayers);
             _own.Add(result);
             return result;
+        }
+
+        /// <summary>Changes many parts of an own controller at once. Without its layers, Unity does not build it again after each of them.</summary>
+        static void Apart(AnimatorController own, Action<AnimatorControllerLayer[]> change)
+        {
+            var layers = own.layers;
+            // a synced layer keeps its motions with the states of another layer, so it stays where it is
+            var apart = layers.All(l => l.syncedLayerIndex < 0);
+            if (apart) own.layers = new AnimatorControllerLayer[0];
+            try { change(layers); }
+            finally { if (apart) own.layers = layers; }
         }
 
         // ---------------------------------------------------------------- reading
@@ -179,6 +204,8 @@ namespace PokoOptimizedTool
             var first = _o.Settings.KeepMmd ? 3 : 1;
             var live = layers.Select(l => Live(l.stateMachine)).ToArray();
 
+            _defaults = layers.SelectMany(l => States(l.stateMachine)).All(s => s.writeDefaultValues);
+
             var remove = new HashSet<int>();
             if (_o.Options.RemoveUselessLayers)
                 for (var i = first; i < layers.Length; i++)
@@ -189,7 +216,6 @@ namespace PokoOptimizedTool
             if (_o.Options.MergeToggleLayers)
             {
                 var known = Choices(fx);
-                _defaults = layers.SelectMany(l => States(l.stateMachine)).All(s => s.writeDefaultValues);
                 var users = new int[_curves.Count];
                 for (var i = 0; i < layers.Length; i++) if (!remove.Contains(i)) foreach (var id in live[i]) users[id]++;
                 for (var i = first; i < layers.Length; i++)
@@ -200,6 +226,20 @@ namespace PokoOptimizedTool
                     else _o.Report.Debug($"[layer] {layers[i].name}: kept, {why}");
                 }
                 if (toggles.Count < 2) toggles.Clear();
+            }
+            if (!_defaults)
+            {
+                // Write defaults work differently as soon as one state is without them. When the last such state would go, another layer could
+                // start to give values back that it kept before, so those layers stay as they are.
+                bool Keeps(int i) => States(layers[i].stateMachine).Any(s => !s.writeDefaultValues);
+                var stay = Enumerable.Range(0, layers.Length).Where(i => !remove.Contains(i) && toggles.All(t => t.Layer != i)).ToArray();
+                if (!stay.Any(Keeps) && stay.Any(i => live[i].Count > 0 && !IsComplete(layers[i].stateMachine, live[i])))
+                {
+                    toggles.RemoveAll(t => Keeps(t.Layer));
+                    if (toggles.Count < 2) toggles.Clear();
+                    remove.RemoveWhere(Keeps);
+                    useless = remove.Count;
+                }
             }
             if (remove.Count + toggles.Count == 0) return;
 
@@ -240,6 +280,9 @@ namespace PokoOptimizedTool
             if (useless > 0) _o.Report.Done(PokoZone.Animator, "log.uselessLayers", useless);
             if (copies.Count > 0) _o.Report.Done(PokoZone.Animator, "log.toggleLayers", copies.Count);
         }
+
+        /// <summary>True when every state writes everything the layer changes, so that nothing depends on write defaults.</summary>
+        bool IsComplete(AnimatorStateMachine m, HashSet<int> bindings) => States(m).All(s => bindings.SetEquals(Clips(s.motion).SelectMany(Live)));
 
         /// <summary>True when every state writes defaults. As soon as one does not, Unity no longer gives back the default values reliably.</summary>
         bool _defaults;
@@ -498,21 +541,24 @@ namespace PokoOptimizedTool
             }
             if (parameters.All(p => p.name != One)) parameters = parameters.Append(new AnimatorControllerParameter { name = One, type = AnimatorControllerParameterType.Float, defaultFloat = 1 }).ToArray();
             fx.parameters = parameters;
-            foreach (var t in fx.layers.SelectMany(l => Transitions(l.stateMachine)).Distinct())
+            Apart(fx, layers =>
             {
-                if (!t.conditions.Any(c => names.Contains(c.parameter) && (c.mode == AnimatorConditionMode.If || c.mode == AnimatorConditionMode.IfNot || c.mode == AnimatorConditionMode.Equals))) continue;
-                var now = new List<AnimatorCondition>();
-                foreach (var c in t.conditions)
+                foreach (var t in layers.SelectMany(l => Transitions(l.stateMachine)).Distinct().ToArray())
                 {
-                    void Add(AnimatorConditionMode mode, float threshold) => now.Add(new AnimatorCondition { parameter = c.parameter, mode = mode, threshold = threshold });
-                    if (!names.Contains(c.parameter)) now.Add(c);
-                    else if (c.mode == AnimatorConditionMode.If) Add(AnimatorConditionMode.Greater, .5f);
-                    else if (c.mode == AnimatorConditionMode.IfNot) Add(AnimatorConditionMode.Less, .5f);
-                    else if (c.mode == AnimatorConditionMode.Equals) { Add(AnimatorConditionMode.Greater, c.threshold - .5f); Add(AnimatorConditionMode.Less, c.threshold + .5f); }
-                    else now.Add(c);
+                    if (!t.conditions.Any(c => names.Contains(c.parameter) && (c.mode == AnimatorConditionMode.If || c.mode == AnimatorConditionMode.IfNot || c.mode == AnimatorConditionMode.Equals))) continue;
+                    var now = new List<AnimatorCondition>();
+                    foreach (var c in t.conditions)
+                    {
+                        void Add(AnimatorConditionMode mode, float threshold) => now.Add(new AnimatorCondition { parameter = c.parameter, mode = mode, threshold = threshold });
+                        if (!names.Contains(c.parameter)) now.Add(c);
+                        else if (c.mode == AnimatorConditionMode.If) Add(AnimatorConditionMode.Greater, .5f);
+                        else if (c.mode == AnimatorConditionMode.IfNot) Add(AnimatorConditionMode.Less, .5f);
+                        else if (c.mode == AnimatorConditionMode.Equals) { Add(AnimatorConditionMode.Greater, c.threshold - .5f); Add(AnimatorConditionMode.Less, c.threshold + .5f); }
+                        else now.Add(c);
+                    }
+                    t.conditions = now.ToArray();
                 }
-                t.conditions = now.ToArray();
-            }
+            });
         }
 
         // ---------------------------------------------------------------- changed names and leftovers
@@ -520,10 +566,20 @@ namespace PokoOptimizedTool
         /// <summary>Every clip in the controllers of the avatar, always in the same order.</summary>
         public AnimationClip[] AllClips() => Controllers().SelectMany(c => c.animationClips).Where(c => c).Distinct().ToArray();
 
-        /// <summary>Gives blendshape curves a new path and name, or takes them away (null).</summary>
+        /// <summary>
+        /// Makes the own copies of all controllers that animate one of these objects, so that <see cref="Rename"/> can not fail later on,
+        /// when the meshes have changed already. False when that is too much, then the names have to stay as they are.
+        /// </summary>
+        public bool CanRename(HashSet<string> paths) => Run(() =>
+        {
+            foreach (var c in Controllers()) if (c.animationClips.Where(x => x).Distinct().SelectMany(AnimationUtility.GetCurveBindings).Any(b => b.type != typeof(GameObject) && paths.Contains(b.path))) Own(c);
+        });
+
+        /// <summary>Gives blendshape curves a new path and name, or takes them away (null). Only after <see cref="CanRename"/>.</summary>
         public void Rename(Dictionary<(string path, string property), (string path, string property)?> map)
         {
-            _limit = new PokoLimit();
+            // the meshes have their new names, so there is no way back from here
+            _limit = PokoLimit.None;
             foreach (var c in Controllers()) Edit(c, b => map.TryGetValue((b.path, b.propertyName), out var to) && b.type != typeof(GameObject)
                 ? to == null ? (EditorCurveBinding?)null : EditorCurveBinding.FloatCurve(to.Value.path, b.type, to.Value.property) : b);
         }
@@ -573,7 +629,7 @@ namespace PokoOptimizedTool
                 }
                 return m is AnimationClip clip && copies.TryGetValue(clip, out var copy) ? copy : m;
             }
-            foreach (var s in own.layers.SelectMany(l => States(l.stateMachine)).Distinct()) s.motion = Swap(s.motion);
+            Apart(own, layers => { foreach (var s in layers.SelectMany(l => States(l.stateMachine)).Distinct().ToArray()) s.motion = Swap(s.motion); });
         }
 
         /// <summary>Takes away curves for things the avatar does not have, and parameters that nothing in the controller reads.</summary>
@@ -656,7 +712,7 @@ namespace PokoOptimizedTool
                     if (!l.Contains(r)) l.Add(r);
                 }
             }
-            List<Transform> Owners(Transform t) { var l = new List<Transform>(); for (; t && t != root; t = t.parent) if (switched.Contains(_o.Usage.Path(t))) l.Add(t); return l; }
+            List<Transform> Owners(Transform t) { var l = new List<Transform>(); for (; t && t != root; t = t.parent) if (switched.Contains(_o.Usage.Path(t)) && _o.Usage.IsReachedByPath(t)) l.Add(t); return l; }
 
             var stop = new Dictionary<string, List<EditorCurveBinding>>();
             var enable = new List<(VRCPhysBoneBase PhysBone, bool On)>();

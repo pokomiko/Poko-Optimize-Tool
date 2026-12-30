@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using UnityEditor;
 using UnityEngine;
 
@@ -12,6 +13,8 @@ namespace PokoOptimizedTool
         readonly PokoOptimizer _o;
         readonly PokoMaterials _materials;
         readonly Dictionary<Material, Material> _own = new Dictionary<Material, Material>();
+        /// <summary>Pixels that one thread changes at a time.</summary>
+        const int Row = 1 << 14;
         public PokoFormats(PokoOptimizer o, PokoMaterials materials) { _o = o; _materials = materials; }
 
         /// <summary>Takes textures out of settings that are switched off.</summary>
@@ -94,6 +97,7 @@ namespace PokoOptimizedTool
                 if (kv.Value.Any(locked.Contains) || !_o.Detail.Free(t)) continue;
                 var at = _o.Detail.Whole(t);
                 var format = _o.Detail.FormatFor(t);
+                _o.Detail.ForgetDecided(new[] { t });
                 if (at == Vector2Int.zero && format == PokoPixels.Plain(t)) continue;
                 var copy = Copy(t, at, format);
                 long was = PokoPixels.Bytes(t), now = PokoPixels.Bytes(copy);
@@ -130,29 +134,36 @@ namespace PokoOptimizedTool
             // a half or a quarter of both sides is a mip level of the original
             var keep = at.x == at.y && at.x % 2 == 0 && (colors || block != PokoPixels.Block.None && PokoPixels.Plain(t) == format);
             bool red = format == TextureFormat.BC4, normal = format == TextureFormat.BC5, from = PokoPixels.IsSrgb(t), srgb = from && !red && !normal;
-            var first = keep && at == Vector2Int.zero ? null : _o.Detail.Pixels(t, w, h, true);
+            // the pixels are changed where they are, a second list of a large texture would take a lot of memory
             Color32[] Stored(Color32[] px)
             {
-                if (normal) return px.Select(p => new Color32((byte)(p.r * p.a / 255), p.g, 255, 255)).ToArray();
-                if (red) return px.Select(p => from ? new Color32(PokoPixels.ToByte(PokoPixels.ToLinear(p.r)), 0, 0, 255) : p).ToArray();
-                return format == TextureFormat.DXT1 ? px.Select(p => new Color32(p.r, p.g, p.b, 255)).ToArray() : px;
+                if (normal) Parallel.For(0, px.Length / Row + 1, n => { for (int i = n * Row, end = Math.Min(px.Length, i + Row); i < end; i++) { var p = px[i]; px[i] = new Color32((byte)(p.r * p.a / 255), p.g, 255, 255); } });
+                else if (red && from) Parallel.For(0, px.Length / Row + 1, n => { for (int i = n * Row, end = Math.Min(px.Length, i + Row); i < end; i++) px[i] = new Color32(PokoPixels.ToByte(PokoPixels.ToLinear(px[i].r)), 0, 0, 255); });
+                else if (!red && format == TextureFormat.DXT1) for (var i = 0; i < px.Length; i++) px[i].a = 255;
+                return px;
             }
+            var again = !keep || at != Vector2Int.zero;
             var mips = t.mipmapCount > 1;
-            Texture2D copy = null;
-            if (keep && mips) copy = Exact(t, at.x / 2, format, colors, first == null ? null : Stored(first));
-            if (!copy)
+            Texture2D Make()
             {
-                copy = PokoPixels.Compress(w, h, format, mips, !srgb, m =>
+                var first = again ? Stored(_o.Detail.Pixels(t, w, h, true)) : null;
+                Texture2D made = null;
+                if (keep && mips) made = Exact(t, at.x / 2, format, colors, first);
+                return made ? made : PokoPixels.Compress(w, h, format, mips, !srgb, m =>
                 {
-                    if (m == 0) return Stored(first ?? PokoPixels.Decode(t, 0));
+                    if (m == 0) { var top = first ?? Stored(PokoPixels.Decode(t, 0)); first = null; return top; }
                     int mw = Math.Max(1, w >> m), mh = Math.Max(1, h >> m), level = 0;
-                    var made = first == null ? null : _o.Detail.Level(t, mw, mh);
-                    if (made != null) return Stored(made);
+                    var better = again ? _o.Detail.Level(t, mw, mh) : null;
+                    if (better != null) return Stored(better);
                     // the next larger level of the original; the last ones can be missing there
                     while (level + 1 < t.mipmapCount && Math.Max(1, t.width >> level + 1) >= mw && Math.Max(1, t.height >> level + 1) >= mh) level++;
                     return Stored(PokoPixels.Average(PokoPixels.Decode(t, level), Math.Max(1, t.width >> level), Math.Max(1, t.height >> level), mw, mh, from, PokoPixels.IsNormalMap(t)));
                 });
             }
+            var key = default(Hash128);
+            // blocks that are only taken over are there in a moment
+            if (again && (key = _o.Detail.Id(t)).isValid) { key.Append("copy"); key.Append(new[] { w, h, (int)format, PokoPixels.IsNormalMap(t) ? 1 : 0 }); key.Append(Application.unityVersion); }
+            var copy = _o.Detail.Vault.Of(key, w, h, format, mips, !srgb, Make);
             copy.Apply(false, false);
             // larger pixels would show more of the other side of a texture that repeats, also where no surface goes on behind its border
             copy.wrapModeU = at != Vector2Int.zero && t.wrapModeU == TextureWrapMode.Repeat && _o.Detail.StopsU(t) ? TextureWrapMode.Clamp : t.wrapModeU;

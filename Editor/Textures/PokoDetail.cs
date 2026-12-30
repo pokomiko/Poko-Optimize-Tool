@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
+using Unity.Collections;
 using UnityEditor;
 using UnityEngine;
 
@@ -85,6 +87,8 @@ namespace PokoOptimizedTool
         readonly PokoGraphics _graphics = new PokoGraphics();
         readonly PokoImages _images;
         readonly PokoMemory _memory = new PokoMemory();
+        /// <summary>Textures that were finished before.</summary>
+        public readonly PokoVault Vault = new PokoVault();
         readonly Dictionary<Texture2D, Entry> _entries = new Dictionary<Texture2D, Entry>();
         readonly List<PokoSurface.Slot> _slots = new List<PokoSurface.Slot>();
         readonly List<Entry> _masks = new List<Entry>();
@@ -112,7 +116,10 @@ namespace PokoOptimizedTool
         public void Dispose()
         {
             if (_measured + _memory.Used > 0) _o.Report.Debug($"[measure] {_measured} sizes of {_entries.Values.Count(e => e.Loss.Count > 0 || e.Whole.HasValue)} textures compared, {_memory.Used} answers known from before");
+            if (Vault.Used > 0) _o.Report.Debug($"[measure] {Vault.Used} textures were finished before");
             _memory.Save();
+            Vault.Tidy();
+            Release();
             foreach (var e in _masks) if (e.Mask) _graphics.Free(e.Mask);
             foreach (var e in _entries.Values) { PokoPixels.Drop(e.Spread); if (e.Mean) _graphics.Free(e.Mean); }
             foreach (var s in _slots) s.Dispose();
@@ -314,7 +321,19 @@ namespace PokoOptimizedTool
         /// <summary>True when only the pixels count that are known to lie on a surface.</summary>
         static bool Placed(Entry e) => !e.Unplaced && !e.Matcap;
 
-        PokoSurface SurfaceOf(Entry e) => Placed(e) ? e.Surface ??= PokoSurface.Of(e.Tex.width, e.Tex.height, EndsU(e), EndsV(e), e.Uses) : null;
+        PokoSurface SurfaceOf(Entry e)
+        {
+            if (!Placed(e)) return null;
+            if (e.Surface != null) return e.Surface;
+            // color, mask and normal map of a material mostly lie on the same surface in the same size
+            var id = new Hash128();
+            id.Append(new[] { e.Tex.width, e.Tex.height, EndsU(e) ? 1 : 0, EndsV(e) ? 1 : 0 });
+            foreach (var (slot, st) in e.Uses) { id.Append(slot.Id.ToString()); id.Append(new[] { st.x, st.y, st.z, st.w }); }
+            if (!_surfaces.TryGetValue(id, out var known)) _surfaces[id] = known = PokoSurface.Of(e.Tex.width, e.Tex.height, EndsU(e), EndsV(e), e.Uses);
+            return e.Surface = known;
+        }
+
+        readonly Dictionary<Hash128, PokoSurface> _surfaces = new Dictionary<Hash128, PokoSurface>();
 
         /// <summary>The pixels that are seen. Null when all of them count.</summary>
         RenderTexture MaskOf(Entry e)
@@ -371,6 +390,28 @@ namespace PokoOptimizedTool
         }
 
         /// <summary>
+        /// The last version that was made to be measured. After a size its format gets measured as well, and that begins with the same version.
+        /// It belongs to this object.
+        /// </summary>
+        RenderTexture Measured(Entry e, int w, int h, bool alone)
+        {
+            if (_made && _madeOf == (e, w, h, alone)) return _made;
+            Release();
+            _made = Version(e, e.Tex, w, h, alone);
+            _madeOf = (e, w, h, alone);
+            return _made;
+        }
+
+        RenderTexture _made;
+        (Entry e, int w, int h, bool alone) _madeOf;
+
+        void Release()
+        {
+            if (_made) _graphics.Free(_made);
+            _made = null; _madeOf = default;
+        }
+
+        /// <summary>
         /// True when it is worth a look what the format itself loses. Blocks that can be taken over lose nothing. The older formats have four colors for
         /// sixteen pixels, so the smaller the texture, the larger the blocks that can be seen. The newer ones only fail where many colors meet in a small texture.
         /// </summary>
@@ -392,16 +433,13 @@ namespace PokoOptimizedTool
         {
             // a format with one channel has no color space of its own
             var srgb = PokoPixels.IsSrgb(e.Tex) && format != TextureFormat.BC4 && format != TextureFormat.BC5;
-            var stored = PokoPixels.Compress(made.width, made.height, format, false, !srgb, _ =>
+            var turns = e.Reading.Normal && format == TextureFormat.DXT5;
+            var opaque = e.Reading.Channels.w == 0;
+            return _graphics.Stored(made, format, srgb, !turns && !opaque ? (Action<NativeArray<Color32>>)null : px =>
             {
-                var px = _graphics.Pixels(made, srgb);
-                if (e.Reading.Normal && format == TextureFormat.DXT5) return px.Select(p => new Color32(255, p.g, 255, p.r)).ToArray();
-                if (e.Reading.Channels.w == 0) for (var i = 0; i < px.Length; i++) px[i].a = 255;
-                return px;
+                if (turns) for (var i = 0; i < px.Length; i++) { var p = px[i]; px[i] = new Color32(255, p.g, 255, p.r); }
+                else for (var i = 0; i < px.Length; i++) { var p = px[i]; if (p.a == 255) continue; p.a = 255; px[i] = p; }
             });
-            // without this the graphics card would compare with whatever was in its memory before
-            stored.Apply(false, false);
-            return stored;
         }
 
         /// <summary>What is lost in every tile when the texture gets this size in pixels. Null when it can not have that size.</summary>
@@ -417,48 +455,56 @@ namespace PokoOptimizedTool
             PokoGraphics.Difference[] found = null;
             PokoGraphics.Difference[][] shown = null;
             float[] moved = null;
+            var fines = Fines(e, surface, w, h, format != null);
             using (_o.Report.Time("measure"))
             {
-                var made = Version(e, t, w, h, alone);
+                var made = Measured(e, w, h, alone);
                 Texture2D stored = null;
                 try
                 {
                     if (format != null) stored = Stored(e, made, format.Value);
-                    var hides = Hiding(e, surface, w, h, format != null);
+                    var hides = Hiding(surface, fines);
                     if (e.Reading.Normal && e.Reliefs.Count > 0) shown = _graphics.Compare(t, stored ? (Texture)stored : made, reading, MaskOf(e), hides, e.Mean ? e.Mean : e.Mean = _graphics.Small(t, Columns(t), Rows(t), e.Reading, MaskOf(e), new float[1]), e.Reliefs);
                     if (shown == null || e.Weight > 0 || e.Mirrors.Count > 0) found = _graphics.Compare(t, stored ? (Texture)stored : made, 0, reading, MaskOf(e), hides);
                     if (reading.Limits.Length > 0) moved = _graphics.Moved(t, stored ? (Texture)stored : made, reading, MaskOf(e), SpreadOf(e));
                 }
                 finally
                 {
-                    _graphics.Free(made);
                     PokoPixels.Drop(stored);
+                    // a large one takes more memory than it saves time
+                    if ((long)w * h > 1 << 20) Release();
+                    if ((long)w * h > 1 << 21) _graphics.Trim();
                 }
             }
             _measured++;
             Weigh(e);
             // small as they are, matcaps make the whole shine of a material; and to become larger is never a wish, only the price for a shared sheet
             var visible = e.Matcap ? Mathf.Min(_visible, Seen) : w > t.width || h > t.height ? Mathf.Max(_visible, Seen) : _visible;
-            tiles = new Tile[Columns(t) * Rows(t)];
+            var rated = new Tile[Columns(t) * Rows(t)];
+            var old = format == TextureFormat.DXT1 || format == TextureFormat.DXT5;
             for (var k = 0; k < (shown?.Length ?? 0) + (found != null ? 1 : 0); k++)
-            for (var i = 0; i < tiles.Length; i++)
             {
-                if (surface != null && surface.U[i] == 0) { tiles[i].Eye = Tile.Unused; continue; }
-                var relief = shown != null && k < shown.Length ? e.Reliefs[k] : null;
-                var v = relief != null ? shown[k][i] : found[i];
-                var fine = Fine(e, surface, i, w, h, format != null);
+            var relief = shown != null && k < shown.Length ? e.Reliefs[k] : null;
+            var values = relief != null ? shown[k] : found;
+            // nothing of Unity may be asked for on the other threads, so what they need is collected here
+            float[] open = relief != null && relief.Mask ? OpenOf(e, relief.Mask) : null, under = relief != null && relief.Under ? OpenOf(e, relief.Under) : null;
+            Each(rated.Length, i =>
+            {
+                if (surface != null && surface.U[i] == 0) { rated[i].Eye = Tile.Unused; return; }
+                var v = values[i];
+                var fine = fines[i];
                 // the blocks of the old formats are four pixels wide, so they can be seen longer than single pixels
-                if (format == TextureFormat.DXT1 || format == TextureFormat.DXT5) fine *= .5f;
+                if (old) fine *= .5f;
                 var line = e.Matcap ? 0 : v.Line;
                 var edge = moved == null ? 0 : moved[i] / Shift;
-                if (fine >= 1 && line == 0) { tiles[i].Eye = Math.Max(tiles[i].Eye, Pack(edge)); continue; }
+                if (fine >= 1 && line == 0) { rated[i].Eye = Math.Max(rated[i].Eye, Pack(edge)); return; }
                 float soft = v.Soft, raw = (v.Soft + v.Raw) * .5f;
                 var lost = Mathf.Clamp01(soft / Mathf.Max(v.Contrast, .01f));
-                var weight = (relief != null ? Shows(e, relief, i) : e.Weights != null ? e.Weights[i] : e.Weight) * (format == TextureFormat.DXT1 || format == TextureFormat.DXT5 ? Blocks : 1);
+                var weight = (relief != null ? Shows(open, under, i) : e.Weights != null ? e.Weights[i] : e.Weight) * (old ? Blocks : 1);
                 var seen = weight / visible * Mathf.Lerp(1, Coarse(fine), lost) * (fine >= .5f ? soft * Mathf.Max(0, 1 - fine) * 2 : Mathf.Lerp(soft, raw, (.5f - fine) * 4));
-                tiles[i].Plain = Math.Max(tiles[i].Plain, Pack(seen));
+                rated[i].Plain = Math.Max(rated[i].Plain, Pack(seen));
                 // on a flat surface a shine covers a lot of space with little around it that could hide a difference
-                if (e.Matcap) { tiles[i].Eye = tiles[i].Plain; continue; }
+                if (e.Matcap) { rated[i].Eye = rated[i].Plain; return; }
                 // where the texture is coarse one pixel is a spot that can be seen on its own, and only what lies right beside it can hide it
                 var spot = weight / visible * Mathf.Max(line, v.Spot * Mathf.Clamp01((.75f - fine) * 2));
                 // a mask behind a sharp border is mostly black or white on the avatar, so its own contrast hides little
@@ -466,14 +512,22 @@ namespace PokoOptimizedTool
                 var eye = Mathf.Max(seen / (1 + around / 25), spot);
                 // one tile of a coarse texture is a large spot already, so there are no exceptions for it. But no light shows many places at a time
                 if (eye > 1 && surface != null && fine < Large && relief == null) eye = 1 + (eye - 1) * 10;
-                tiles[i].Eye = Math.Max(tiles[i].Eye, Pack(Mathf.Max(edge, eye)));
+                rated[i].Eye = Math.Max(rated[i].Eye, Pack(Mathf.Max(edge, eye)));
+            });
             }
-            return e.Loss[(w, h, format, alone)] = tiles;
+            return e.Loss[(w, h, format, alone)] = rated;
+        }
+
+        /// <summary>Does the same for every tile, on several threads when there are many of them.</summary>
+        static void Each(int count, Action<int> work)
+        {
+            const int pack = 1024;
+            if (count <= pack * 2) { for (var i = 0; i < count; i++) work(i); return; }
+            Parallel.For(0, (count + pack - 1) / pack, p => { for (int i = p * pack, end = Math.Min(count, i + pack); i < end; i++) work(i); });
         }
 
         /// <summary>How much of a light can be seen in a tile. It was placed where it shows the most, and on an avatar only a small part of a surface is in such a place at a time.</summary>
-        float Shows(Entry e, PokoRelief light, int tile) =>
-            Lit * (light.Mask ? OpenOf(e, light.Mask)[tile] : 1) * (light.Under ? Mathf.Pow(OpenOf(e, light.Under)[tile], .42f) : 1);
+        static float Shows(float[] open, float[] under, int tile) => Lit * (open != null ? open[tile] : 1) * (under != null ? Mathf.Pow(under[tile], .42f) : 1);
 
         internal static float Lit = .6f;
 
@@ -484,11 +538,17 @@ namespace PokoOptimizedTool
         static float Hiding(float fine) => Mathf.Clamp01(fine / Large);
 
         /// <summary>The same for a whole texture: what is right for the middle one of its tiles.</summary>
-        float Hiding(Entry e, PokoSurface surface, int w, int h, bool all)
+        static float Hiding(PokoSurface surface, float[] fines)
         {
             if (surface == null) return 1;
-            var fine = Enumerable.Range(0, surface.U.Length).Where(i => surface.U[i] > 0).Select(i => Fine(e, surface, i, w, h, all)).OrderBy(f => f).ToArray();
-            return fine.Length == 0 ? 1 : Hiding(fine[fine.Length / 2]);
+            int seen = 0, low = 0;
+            for (var i = 0; i < fines.Length; i++) if (surface.U[i] > 0) { seen++; if (fines[i] < Large) low++; }
+            // the middle one lies above the limit, so its exact value does not matter
+            if (seen == 0 || low <= seen / 2) return 1;
+            var below = new float[low];
+            for (int i = 0, n = 0; i < fines.Length; i++) if (surface.U[i] > 0 && fines[i] < Large) below[n++] = fines[i];
+            Array.Sort(below);
+            return Hiding(below[seen / 2]);
         }
 
         /// <summary>The old formats give a whole block the wrong tint, and on a smooth surface that is easier to see than the same error in single pixels.</summary>
@@ -518,13 +578,21 @@ namespace PokoOptimizedTool
 
         /// <summary>How fine a tile is on the surface in this size. From one on nothing finer can be seen, and 0.5 is enlarged two times up close.</summary>
         /// <param name="all">Also when both sides stay as they are, because a format loses something in any size.</param>
-        float Fine(Entry e, PokoSurface surface, int tile, int w, int h, bool all = false)
+        float[] Fines(Entry e, PokoSurface surface, int w, int h, bool all = false)
         {
-            var t = e.Tex;
+            int tw = e.Tex.width, th = e.Tex.height;
+            var fines = new float[Columns(e.Tex) * Rows(e.Tex)];
             var round = e.Matcap && !e.Unplaced ? Round : 0;
-            float perU = (surface != null ? surface.U[tile] : t.width * round) / e.Stretch, perV = (surface != null ? surface.V[tile] : t.height * round) / e.Stretch;
+            float stretch = e.Stretch, shareU = Mathf.Min(1, (float)w / tw), shareV = Mathf.Min(1, (float)h / th);
+            bool sameU = w == tw && !all, sameV = h == th && !all;
             // a larger version only changes what lies between the old pixels
-            return Mathf.Min(w == t.width && !all ? float.MaxValue : perU * Mathf.Min(1, (float)w / t.width), h == t.height && !all ? float.MaxValue : perV * Mathf.Min(1, (float)h / t.height)) / (w > t.width || h > t.height ? Mathf.Min(_finest, Finest) : _finest);
+            var finest = w > tw || h > th ? Mathf.Min(_finest, Finest) : _finest;
+            Each(fines.Length, i =>
+            {
+                float perU = (surface != null ? surface.U[i] : tw * round) / stretch, perV = (surface != null ? surface.V[i] : th * round) / stretch;
+                fines[i] = Mathf.Min(sameU ? float.MaxValue : perU * shareU, sameV ? float.MaxValue : perV * shareV) / finest;
+            });
+            return fines;
         }
 
         /// <summary>How much of the correction every tile gets in this size: less where the surface is never seen enlarged.</summary>
@@ -533,20 +601,20 @@ namespace PokoOptimizedTool
             var t = e.Tex;
             int columns = (t.width + PokoGraphics.Tile - 1) / PokoGraphics.Tile, rows = (t.height + PokoGraphics.Tile - 1) / PokoGraphics.Tile;
             var surface = SurfaceOf(e);
-            var keen = new float[columns * rows];
-            for (var i = 0; i < keen.Length; i++) keen[i] = surface != null && surface.U[i] == 0 ? -1 : Sharp * Mathf.Clamp01((1 - Fine(e, surface, i, w, h)) * 2);
+            var keen = Fines(e, surface, w, h);
+            Each(keen.Length, i => keen[i] = surface != null && surface.U[i] == 0 ? -1 : Sharp * Mathf.Clamp01((1 - keen[i]) * 2));
             if (surface == null) return keen;
             // the filter also looks at the tiles beside a used one
             var all = (float[])keen.Clone();
-            for (var i = 0; i < keen.Length; i++)
+            Each(keen.Length, i =>
             {
-                if (keen[i] >= 0) continue;
+                if (keen[i] >= 0) return;
                 float sum = 0; var n = 0;
                 for (var b = Math.Max(0, i / columns - 1); b <= Math.Min(rows - 1, i / columns + 1); b++)
                     for (var a = Math.Max(0, i % columns - 1); a <= Math.Min(columns - 1, i % columns + 1); a++)
                         if (keen[b * columns + a] >= 0) { sum += keen[b * columns + a]; n++; }
                 all[i] = n > 0 ? sum / n : 0;
-            }
+            });
             return all;
         }
 
@@ -645,11 +713,32 @@ namespace PokoOptimizedTool
         /// <summary>Stands for one question about parts of a texture. Not valid when the texture could not be recognized again.</summary>
         Hash128 Key(Entry e, IReadOnlyList<int[]> parts, params int[] question)
         {
-            var key = e.Id ?? (e.Id = Identify(e)).Value;
+            var key = Id(e);
             if (!key.isValid) return key;
             key.Append(question);
             foreach (var p in parts) { key.Append(p.Length); key.Append(p); }
             return key;
+        }
+
+        Hash128 Id(Entry e) => e.Id ?? (e.Id = Identify(e)).Value;
+        /// <summary>Stands for everything that has an influence on <see cref="Pixels"/> and <see cref="Level"/>. Not valid when the texture could not be recognized again.</summary>
+        public Hash128 Id(Texture2D t) => Id(Of(t));
+
+        /// <summary>Adds what stands for this picture. False when it could not be recognized again.</summary>
+        bool Append(ref Hash128 id, Texture2D t)
+        {
+            if (!t) { id.Append(0); return true; }
+            var path = AssetDatabase.GetAssetPath(t);
+            // something that only exists in memory can be another picture the next time, so there the pixels themselves count
+            if (path.Length == 0 || !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(t, out string guid, out long local))
+            {
+                var content = Content(t);
+                if (!content.isValid) return false;
+                id.Append(content.ToString());
+            }
+            else { id.Append(guid); id.Append(local.ToString()); id.Append(AssetDatabase.GetAssetDependencyHash(path).ToString()); id.Append(t.imageContentsHash.ToString()); }
+            id.Append(new float[] { t.width, t.height, (int)t.format, t.mipmapCount, (int)t.wrapModeU, (int)t.wrapModeV, (int)t.filterMode });
+            return true;
         }
 
         Hash128 Identify(Entry e)
@@ -658,15 +747,7 @@ namespace PokoOptimizedTool
             var known = true;
             void Number(params float[] v) => id.Append(v);
             void Flags(params bool[] v) => id.Append(v.Select(x => x ? 1 : 0).ToArray());
-            void Picture(Texture2D t)
-            {
-                if (!t) { id.Append(0); return; }
-                var path = AssetDatabase.GetAssetPath(t);
-                // something that only exists in memory can be another picture the next time
-                if (path.Length == 0 || !AssetDatabase.TryGetGUIDAndLocalFileIdentifier(t, out string guid, out long local)) { known = false; return; }
-                id.Append(guid); id.Append(local.ToString()); id.Append(AssetDatabase.GetAssetDependencyHash(path).ToString()); id.Append(t.imageContentsHash.ToString());
-                Number(t.width, t.height, (int)t.format, t.mipmapCount, (int)t.wrapModeU, (int)t.wrapModeV, (int)t.filterMode);
-            }
+            void Picture(Texture2D t) => known &= Append(ref id, t);
             void Way(PokoReading r)
             {
                 Flags(r.Normal, r.Blend, r.OnlyAlpha, r.OnlyRed, r.Stretched, r.EndsU ?? false, r.EndsU.HasValue, r.EndsV ?? false, r.EndsV.HasValue);
@@ -686,6 +767,24 @@ namespace PokoOptimizedTool
             }
             foreach (var (slot, st) in e.Uses) { Number(st.x, st.y, st.z, st.w); id.Append(slot.Id.ToString()); }
             return known ? id : default;
+        }
+
+        readonly Dictionary<Texture2D, Hash128> _content = new Dictionary<Texture2D, Hash128>();
+
+        /// <summary>Equal for equal pictures. Not valid when the values are finer than what can be read here.</summary>
+        Hash128 Content(Texture2D t)
+        {
+            if (_content.TryGetValue(t, out var id)) return id;
+            if (PokoBlur.Readable(t))
+            {
+                id.Append(PokoPixels.IsSrgb(t) ? 2 : 1);
+                for (var m = 0; m < t.mipmapCount; m++)
+                {
+                    var blocks = PokoPixels.Blocks(t, m);
+                    if (blocks != null) id.Append(blocks); else id.Append(PokoPixels.Decode(t, m));
+                }
+            }
+            return _content[t] = id;
         }
 
         /// <summary>True when a part looks the same in this format without another size.</summary>
@@ -763,8 +862,16 @@ namespace PokoOptimizedTool
         /// <summary>The losses of these textures are not asked for again.</summary>
         public void Forget(IEnumerable<Texture2D> textures)
         {
-            foreach (var t in textures) if (_entries.TryGetValue(t, out var e)) e.Loss.Clear();
+            foreach (var t in textures) if (_entries.TryGetValue(t, out var e)) Clear(e);
         }
+
+        /// <summary>The same for textures that are done as soon as it is known what they need on their own. For a large one the list takes many megabytes.</summary>
+        public void ForgetDecided(IEnumerable<Texture2D> textures)
+        {
+            foreach (var t in textures) if (_entries.TryGetValue(t, out var e) && e.Whole.HasValue) Clear(e);
+        }
+
+        static void Clear(Entry e) { e.Loss.Clear(); }
 
         // ---------------------------------------------------------------- formats
 
@@ -822,22 +929,49 @@ namespace PokoOptimizedTool
         /// <summary>The texture without the loss of its compression, taken from the image file. Null when that is not possible.</summary>
         Texture2D Better(Texture2D t)
         {
-            if (PokoPixels.Mobile) return null;
-            using (_o.Report.Time("files")) return _images.Of(t, Of(t).Reading);
+            if (!HasFile(t)) return null;
+            using (_o.Report.Time("files"))
+            {
+                var better = _images.Of(t, Of(t).Reading, out var failed);
+                // what is made without the file must not stay for the next time
+                if (failed) Vault.Closed = true;
+                else _memory.Of(FileKey(t), 1, () => new[] { (bool)better });
+                return better;
+            }
         }
 
         /// <summary>True when compressing this texture again can be better than keeping its blocks.</summary>
-        public bool HasFile(Texture2D t) => !PokoPixels.Mobile && _images.Has(t);
+        public bool HasFile(Texture2D t) => !PokoPixels.Mobile && _images.Has(t) && FileFits(t);
+
+        /// <summary>False when the file is known to show something else, so it does not have to be read to find that out again.</summary>
+        bool FileFits(Texture2D t)
+        {
+            if (_fits.TryGetValue(t, out var fits)) return fits;
+            // the same answer the first time as every other time, because sizes and formats are chosen with it
+            if (!_memory.Knows(FileKey(t), out var found)) { _fits[t] = true; found = Better(t); }
+            return _fits[t] = found;
+        }
+
+        Hash128 FileKey(Texture2D t)
+        {
+            var id = new Hash128();
+            id.Append("file"); id.Append(Of(t).Reading.Normal ? 1 : 0);
+            return Append(ref id, t) ? id : default;
+        }
+
+        readonly Dictionary<Texture2D, bool> _fits = new Dictionary<Texture2D, bool>();
 
         /// <summary>True when <see cref="Pixels"/> really comes from the image file.</summary>
-        public bool ReadsFile(Texture2D t) => HasFile(t) && Better(t);
+        public bool ReadsFile(Texture2D t) => HasFile(t);
 
         /// <summary>A smaller mip level made from the image file, or null when the levels of the texture have to be used.</summary>
         public Color32[] Level(Texture2D t, int w, int h)
         {
+            Release();
             // one pixel of a very small level would stand for too many pixels at once
-            if (w * 16 < t.width || h * 16 < t.height || !ReadsFile(t)) return null;
+            if (w * 16 < t.width || h * 16 < t.height) return null;
             var from = Better(t);
+            if (!from) return null;
             var e = Of(t);
             var small = _graphics.Small(from, w, h, e.Alone, MaskOf(e), new float[1]);
             try { return _graphics.Pixels(small, PokoPixels.IsSrgb(t)); }
@@ -848,6 +982,7 @@ namespace PokoOptimizedTool
         /// <param name="alone">Not for a shared sheet.</param>
         public Color32[] Pixels(Texture2D t, int w, int h, bool alone)
         {
+            Release();
             var from = Better(t) ?? t;
             if (w == t.width && h == t.height) return PokoPixels.Decode(from, 0);
             if (IsPoint(Of(t)) && w % t.width == 0 && h % t.height == 0) return PokoPixels.Repeat(PokoPixels.Decode(from, 0), t.width, t.height, w / t.width, h / t.height);

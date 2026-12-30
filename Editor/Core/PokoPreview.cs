@@ -49,6 +49,7 @@ namespace PokoOptimizedTool
                 report.Before = PokoStats.Measure(clone);
                 folder = CreateFolder(source.name);
                 store = PokoStore.InFolder(folder);
+                foreach (var i in PokoFury.Find(source)) report.Note(PokoZone.Avatar, "log.issue." + i.Kind, i.Path, i.Info);
                 var optimizer = new PokoOptimizer(clone, own, report, store, Progress);
                 optimizer.Outfit();
                 Progress("step.save", .96f);

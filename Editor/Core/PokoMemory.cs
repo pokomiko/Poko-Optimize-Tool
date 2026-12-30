@@ -13,6 +13,8 @@ namespace PokoOptimizedTool
     internal sealed class PokoMemory
     {
         const int Days = 60, Most = 100000;
+        /// <summary>The version that last changed how textures are judged or made. What an older one has found is not used then.</summary>
+        const string Rules = "1.6.4";
         /// <summary>Null when nothing is kept.</summary>
         internal static string Place = PokoInfo.Library + "/textures.bin";
 
@@ -28,8 +30,7 @@ namespace PokoOptimizedTool
             {
                 using (var r = new BinaryReader(new MemoryStream(File.ReadAllBytes(Place))))
                 {
-                    // every version may judge in its own way
-                    if (r.ReadString() != PokoInfo.Version) return;
+                    if (r.ReadString() != Rules) return;
                     for (var n = r.ReadInt32(); n > 0; n--) { var key = r.ReadString(); var day = r.ReadInt32(); _known[key] = (r.ReadBytes(r.ReadInt32()), day); }
                 }
             }
@@ -56,6 +57,15 @@ namespace PokoOptimizedTool
             return now;
         }
 
+        /// <summary>True when this was asked before and had a single answer.</summary>
+        public bool Knows(Hash128 key, out bool found)
+        {
+            found = false;
+            if (Place == null || !key.isValid || !_known.TryGetValue(key.ToString(), out var old) || old.found.Length != 1) return false;
+            found = (old.found[0] & 1) != 0;
+            return true;
+        }
+
         public void Save()
         {
             if (Place == null || !_changed) return;
@@ -67,7 +77,7 @@ namespace PokoOptimizedTool
                 using (var all = new MemoryStream())
                 using (var w = new BinaryWriter(all))
                 {
-                    w.Write(PokoInfo.Version);
+                    w.Write(Rules);
                     w.Write(kept.Length);
                     foreach (var k in kept) { w.Write(k.Key); w.Write(k.Value.day); w.Write(k.Value.found.Length); w.Write(k.Value.found); }
                     w.Flush();

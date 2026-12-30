@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Unity.Collections;
 using UnityEngine;
 using Object = UnityEngine.Object;
 
@@ -91,6 +92,13 @@ namespace PokoOptimizedTool
                 PokoPixels.Drop(_spare[0]);
                 _spare.RemoveAt(0);
             }
+        }
+
+        /// <summary>Gives the memory of all images back that nobody uses at the moment.</summary>
+        public void Trim()
+        {
+            foreach (var t in _spare) PokoPixels.Drop(t);
+            _spare.Clear();
         }
 
         static long BytesOf(RenderTexture t) => (long)t.width * t.height * (t.format == RenderTextureFormat.ARGBFloat ? 16 : t.format == RenderTextureFormat.ARGBHalf ? 8 : t.format == RenderTextureFormat.R8 ? 1 : 4);
@@ -211,6 +219,8 @@ namespace PokoOptimizedTool
                 SetSmall(t, 0, t.width, t.height);
                 Graphics.Blit(null, target, _work, Fit);
                 var image = new Texture2D(t.width, t.height, TextureFormat.RGBA32, false, !srgb) { name = t.name, hideFlags = HideFlags.HideAndDontSave, wrapModeU = t.wrapModeU, wrapModeV = t.wrapModeV, filterMode = t.filterMode };
+                // the picture is only used on the graphics card, so it needs no second copy in the memory of the computer
+                image.Apply(false, true);
                 Graphics.CopyTexture(target, 0, 0, image, 0, 0);
                 return image;
             }
@@ -243,7 +253,10 @@ namespace PokoOptimizedTool
                 tiles = Target((t.width + Tile - 1) / Tile, (t.height + Tile - 1) / Tile, RenderTextureFormat.ARGBFloat);
                 _work.SetTexture("_Difference", difference);
                 Graphics.Blit(null, tiles, _work, Rate);
-                return PokoPixels.Read<Vector4>(tiles).Select(Of).ToArray();
+                var read = PokoPixels.Read<Vector4>(tiles);
+                var found = new Difference[read.Length];
+                for (var i = 0; i < found.Length; i++) found[i] = Of(read[i]);
+                return found;
             }
             finally
             {
@@ -317,7 +330,8 @@ namespace PokoOptimizedTool
                     _work.SetInteger("_Red", red ? 1 : 0);
                     Graphics.Blit(null, tiles, _work, Edges);
                     var one = PokoPixels.Read<float>(tiles);
-                    most = most == null ? one : most.Zip(one, Math.Max).ToArray();
+                    if (most == null) { most = one; continue; }
+                    for (var i = 0; i < one.Length; i++) most[i] = Math.Max(most[i], one[i]);
                 }
                 return most;
             }
@@ -351,6 +365,19 @@ namespace PokoOptimizedTool
                 SetSmall(small, 0, small.width, small.height);
                 Graphics.Blit(null, target, _work, Write);
                 return PokoPixels.Read<Color32>(target);
+            }
+            finally { Free(target); }
+        }
+
+        /// <summary>A small version as it is stored in a compressed format. The caller destroys the result.</summary>
+        public Texture2D Stored(RenderTexture small, TextureFormat format, bool srgb, Action<NativeArray<Color32>> change)
+        {
+            var target = Target(small.width, small.height, RenderTextureFormat.ARGB32, srgb);
+            try
+            {
+                SetSmall(small, 0, small.width, small.height);
+                Graphics.Blit(null, target, _work, Write);
+                return PokoPixels.Compress(target, format, !srgb, change);
             }
             finally { Free(target); }
         }

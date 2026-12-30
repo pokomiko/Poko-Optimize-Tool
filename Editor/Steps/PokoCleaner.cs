@@ -31,7 +31,7 @@ namespace PokoOptimizedTool
             foreach (var p in root.GetComponentsInChildren<VRCPhysBoneBase>(true)) p.ignoreTransforms.RemoveAll(t => t && dead.Contains(t));
         }
 
-        bool IsUsed(Transform t) => Usage.ReferencesTo(t).Any() || Usage.IsAnimated(t) || Usage.IsHumanoid(t) || Usage.HasCounterpart(t, false) || Usage.IsNamedInComponent(t.name) || _o.IsExcluded(t);
+        bool IsUsed(Transform t) => Usage.ReferencesTo(t).Any() || Usage.IsAnimated(t) || Usage.IsHumanoid(t) || Usage.HasCounterpart(t, false) || Usage.IsNamedInComponent(t.name) || _o.IsExcluded(t) || _o.MayBeSearched(t);
 
         /// <summary>Parts that do nothing by themselves while their object is switched off. Anything else (setup components of other tools, scripts) keeps the object.</summary>
         static bool IsPassive(Component c) => c is Transform || c is MeshRenderer || c is SkinnedMeshRenderer || c is MeshFilter || c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase || c is ContactBase
@@ -47,7 +47,7 @@ namespace PokoOptimizedTool
             {
                 if (r.enabled && !(r is SkinnedMeshRenderer s && !s.sharedMesh) || !(r is SkinnedMeshRenderer || r is MeshRenderer)) continue;
                 var t = r.transform;
-                if (_o.IsExcluded(t) || PokoStats.EditorOnly(t, root) || Usage.IsComponentReferenced(r) || Usage.ReferencesTo(t).Any() || Usage.IsNamedInComponent(t.name) || Usage.AnimatedProperties(t).Any(p => p != "m_IsActive")) continue;
+                if (_o.IsExcluded(t) || _o.MayBeSearched(t) || PokoStats.EditorOnly(t, root) || Usage.IsComponentReferenced(r) || Usage.ReferencesTo(t).Any() || Usage.IsNamedInComponent(t.name) || Usage.AnimatedProperties(t).Any(p => p != "m_IsActive")) continue;
                 if (t.GetComponents<Component>().Any(c => !c || !IsPassive(c))) continue;
                 var filter = t.GetComponent<MeshFilter>();
                 Object.DestroyImmediate(r);
@@ -98,7 +98,7 @@ namespace PokoOptimizedTool
             var inside = new HashSet<Transform>(t.GetComponentsInChildren<SkinnedMeshRenderer>(true).SelectMany(r => r.bones).Where(b => b));
             foreach (var x in family)
             {
-                if (_o.IsExcluded(x) || Usage.IsHumanoid(x) || Usage.HasCounterpart(x, false)) return false;
+                if (_o.IsExcluded(x) || _o.MayBeSearched(x) || Usage.IsHumanoid(x) || Usage.HasCounterpart(x, false)) return false;
                 foreach (var c in x.GetComponents<Component>()) if (!c || !IsPassive(c)) return false;
                 if (Usage.ReferencesTo(x).Any(c => !family.Contains(c.transform))) return false;
                 if (bones.Contains(x) && (!inside.Contains(x) || UsedOutside(x, family))) return false;
@@ -148,7 +148,7 @@ namespace PokoOptimizedTool
                 var all = true;
                 foreach (Transform c in t) all &= Visit(c);
                 if (!all || !bones.Contains(t) || weighted.Contains(t) || IsChain(t) || Usage.IsHumanoid(t)) return false;
-                if (t.GetComponents<Component>().Length > 1 || Usage.IsAnimated(t) || Usage.HasCounterpart(t, true) || _o.IsExcluded(t)) return false;
+                if (t.GetComponents<Component>().Length > 1 || Usage.IsAnimated(t) || Usage.HasCounterpart(t, true) || _o.IsExcluded(t) || _o.MayBeSearched(t)) return false;
                 if (Usage.ReferencesTo(t).Any(c => !(c is VRCPhysBoneBase p && p.ignoreTransforms.Contains(t)))) return false;
                 dead.Add(t);
                 return true;

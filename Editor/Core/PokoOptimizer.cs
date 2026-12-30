@@ -33,6 +33,7 @@ namespace PokoOptimizedTool
         /// <summary>Knows the textures that were made for a blur. Null while no textures are changed.</summary>
         public PokoBlur Blur { get; private set; }
         readonly HashSet<Transform> _excluded = new HashSet<Transform>();
+        readonly PokoForeign _foreign;
         readonly Action<string, float> _progress;
 
         /// <param name="only">When given, just this object and what is below it is optimized. The rest is only read, to know what is in use.</param>
@@ -43,9 +44,15 @@ namespace PokoOptimizedTool
             if (only) _excluded.UnionWith(root.GetComponentsInChildren<Transform>(true).Where(t => !t.IsChildOf(only)));
             foreach (var g in settings.Excluded)
                 if (g && g.transform.IsChildOf(root.transform)) _excluded.UnionWith(g.GetComponentsInChildren<Transform>(true));
+            _foreign = new PokoForeign(root);
+            _excluded.UnionWith(_foreign.Own);
         }
 
         public bool IsExcluded(Transform t) => t && _excluded.Contains(t);
+        /// <summary>True for an object of another setup tool. These count as excluded, too.</summary>
+        public bool IsForeign(Transform t) => t && _foreign.Own.Contains(t);
+        /// <summary>True when another setup tool could look for this object by its name, so it must not disappear.</summary>
+        public bool MayBeSearched(Transform t) => t && (_foreign.Own.Contains(t) || _foreign.Near.Contains(t));
         /// <summary>True when this object or anything below it was excluded, so it can not be removed.</summary>
         public bool HoldsExcluded(Transform t) => _excluded.Count > 0 && t.GetComponentsInChildren<Transform>(true).Any(_excluded.Contains);
 
@@ -60,6 +67,7 @@ namespace PokoOptimizedTool
             Clips = new PokoClips(Root);
             Refresh();
             foreach (var g in Settings.Excluded) if (g && IsExcluded(g.transform)) Report.Keep(PokoZone.Avatar, g.name, "why.excluded");
+            foreach (var n in _foreign.Names) Report.Keep(PokoZone.Avatar, n, "why.tool");
             using (Look = Settings.CheckLook ? new PokoLook() : null)
             {
                 if (Options.RemoveUnusedObjects) { Step("objects", .05f); new PokoCleaner(this).RemoveUnusedObjects(); Refresh(); }
@@ -158,20 +166,31 @@ namespace PokoOptimizedTool
 
         PokoOthers(bool fx, bool pb, string names) { OptimizesFx = fx; StopsPhysBones = pb; Names = names; }
 
-        public static PokoOthers On(GameObject root)
+        /// <summary>One of them, for the panel. The kind is the end of the text keys.</summary>
+        internal sealed class Found { public GameObject Object; public string Name, Kind; }
+
+        public static List<Found> Find(GameObject root)
         {
-            var names = new HashSet<string>();
-            bool fx = false, pb = false;
+            var found = new List<Found>();
+            if (!root) return found;
             foreach (var c in root.GetComponentsInChildren<MonoBehaviour>(true))
             {
                 if (!c) continue;
                 switch (c.GetType().Name)
                 {
-                    case "d4rkAvatarOptimizer": fx = pb = true; names.Add("d4rkAvatarOptimizer"); break;
-                    case "TraceAndOptimize": case "AAOTraceAndOptimize": fx = true; names.Add("AAO: Avatar Optimizer"); break;
+                    case "d4rkAvatarOptimizer": found.Add(new Found { Object = c.gameObject, Name = "d4rkAvatarOptimizer", Kind = "d4rk" }); break;
+                    case "TraceAndOptimize": case "AAOTraceAndOptimize": found.Add(new Found { Object = c.gameObject, Name = "AAO: Avatar Optimizer", Kind = "aao" }); break;
+                    case "TextureCompressor": found.Add(new Found { Object = c.gameObject, Name = "LAC: Avatar Compressor", Kind = "lac" }); break;
                 }
             }
-            return new PokoOthers(fx, pb, string.Join(", ", names.OrderBy(n => n)));
+            return found;
+        }
+
+        public static PokoOthers On(GameObject root)
+        {
+            // Avatar Compressor takes no step away: it gets the textures that are left, see PokoUpload.ExcludeFromCompressor
+            var found = Find(root).Where(f => f.Kind != "lac").ToArray();
+            return new PokoOthers(found.Length > 0, found.Any(f => f.Kind == "d4rk"), string.Join(", ", found.Select(f => f.Name).Distinct().OrderBy(n => n)));
         }
     }
 }

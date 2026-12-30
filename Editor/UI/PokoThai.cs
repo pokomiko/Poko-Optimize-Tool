@@ -16,7 +16,11 @@ namespace PokoOptimizedTool
         static readonly Dictionary<string, Cut> Cuts = new Dictionary<string, Cut>();
         static readonly Dictionary<(string, GUIStyle, int, int), Vector2[]> Places = new Dictionary<(string, GUIStyle, int, int), Vector2[]>();
         static readonly Dictionary<GUIStyle, GUIStyle> Singles = new Dictionary<GUIStyle, GUIStyle>();
+        /// <summary>How far marks move to the left, away from the tail of a tall letter, as a part of the font size.</summary>
+        const float Aside = .14f;
         static readonly Mark[] None = new Mark[0];
+        /// <summary>Unity draws nothing for a mark that stands alone, so each one gets a space in front, and is moved back by its width.</summary>
+        const string Carrier = "\u00A0";
 
         static bool Vowel(char c) => c == '\u0E31' || c >= '\u0E34' && c <= '\u0E37' || c == '\u0E47' || c == '\u0E4D';
         static bool Tone(char c) => c >= '\u0E48' && c <= '\u0E4C';
@@ -43,7 +47,7 @@ namespace PokoOptimizedTool
                 else { letter = c; above = false; }
                 if (!up && !left) { plain?.Append(c); continue; }
                 if (plain == null) { plain = new StringBuilder(text, 0, i, text.Length); marks = new List<Mark>(); }
-                marks.Add(new Mark { At = plain.Length, Char = c.ToString(), Up = up, Left = left });
+                marks.Add(new Mark { At = plain.Length, Char = Carrier + c, Up = up, Left = left });
             }
             return Cuts[text] = new Cut { Plain = plain?.ToString() ?? text, Marks = marks?.ToArray() ?? None };
         }
@@ -54,7 +58,8 @@ namespace PokoOptimizedTool
             style.Draw(r, new GUIContent(cut.Plain), false, false, false, false);
             if (cut.Marks.Length == 0) return;
             if (!Singles.TryGetValue(style, out var single)) Singles[style] = single = new GUIStyle(style) { alignment = TextAnchor.UpperLeft, wordWrap = false, clipping = TextClipping.Overflow };
-            var key = (cut.Plain, style, Mathf.RoundToInt(r.width), Mathf.RoundToInt(r.height));
+            // the whole text: "ปี่" and "ปี" are the same without their marks
+            var key = (text, style, Mathf.RoundToInt(r.width), Mathf.RoundToInt(r.height));
             if (!Places.TryGetValue(key, out var places))
             {
                 if (Places.Count > 4000) Places.Clear();
@@ -63,13 +68,14 @@ namespace PokoOptimizedTool
                 for (var i = 0; i < places.Length; i++) places[i] = style.GetCursorPixelPosition(new Rect(0, 0, r.width, r.height), content, cut.Marks[i].At);
                 Places[key] = places;
             }
-            float up = Mathf.Round(style.fontSize * .30f), left = Mathf.Round(style.fontSize * .27f);
+            var space = single.GetCursorPixelPosition(new Rect(0, 0, 100, style.lineHeight), new GUIContent(Carrier + "\u0E48"), 1).x;
+            float up = Mathf.Round(style.fontSize * .30f), left = Mathf.Round(style.fontSize * Aside);
             for (var i = 0; i < places.Length; i++)
             {
                 var p = places[i]; var m = cut.Marks[i];
                 // the rest of the text was cut off here
-                if (p.x > r.width + 1 || p.y < -2 || p.y > r.height) continue;
-                single.Draw(new Rect(Mathf.Round(r.x + p.x - (m.Left ? left : 0)), Mathf.Round(r.y + p.y - (m.Up ? up : 0)), 1, style.lineHeight), new GUIContent(m.Char), false, false, false, false);
+                if (p.x > r.width + 1 || p.y < -style.lineHeight / 2 || p.y > r.height) continue;
+                single.Draw(new Rect(Mathf.Round(r.x + p.x - space - (m.Left ? left : 0)), Mathf.Round(r.y + p.y - (m.Up ? up : 0)), 1, style.lineHeight), new GUIContent(m.Char), false, false, false, false);
             }
         }
     }

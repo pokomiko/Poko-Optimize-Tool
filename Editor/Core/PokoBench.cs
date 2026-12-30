@@ -248,11 +248,12 @@ namespace PokoOptimizedTool
                 // a graphics card slows down when it has nothing to do. So it first gets something to do, and then the avatars follow each other closely
                 before.Draw(-1); after.Draw(-1);
                 for (var turn = 0; turn < Turns; turn++) for (var i = 0; i < 3; i++) all[(round + turn + i) % 3].Draw(turn);
-                EditorApplication.QueuePlayerLoopUpdate();
                 for (var wait = 0; wait < 8; wait++)
                 {
+                    // the time of the graphics card comes some frames later and is only there for one frame, so every frame has to be drawn and looked at
+                    EditorApplication.QueuePlayerLoopUpdate();
                     yield return .5f + .5f * round / Enough;
-                    if (!gpu || all.All(s => s.ReadGpu())) break;
+                    if (!gpu || all.Count(s => s.ReadGpu()) == all.Length) break;
                 }
                 foreach (var s in all) s.Next();
                 result.Rounds = round + 1;

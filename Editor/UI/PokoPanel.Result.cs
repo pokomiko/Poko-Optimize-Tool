@@ -35,6 +35,10 @@ namespace PokoOptimizedTool
         PokoOptimizedAvatar[] _clones = new PokoOptimizedAvatar[0];
         PokoReport _upload;
         PokoUploadCount.Plan _plan;
+        List<PokoFury.Issue> _issues = new List<PokoFury.Issue>();
+        List<PokoOthers.Found> _others = new List<PokoOthers.Found>();
+        GameObject _issuesOf;
+        double _issuesTime;
         string[] _unused = new string[0];
         string _unusedOf;
         long _unusedSize;
@@ -52,11 +56,23 @@ namespace PokoOptimizedTool
             if (_window) RefreshOutfit();
             RefreshLeftovers();
             _plan = PokoOptimizer.IsAvatar(Avatar) ? PokoUploadCount.Of(Avatar) : null;
+            RefreshIssues();
             var file = Avatar ? PokoUpload.ReportPath(Avatar.name) : null;
             var time = file != null && File.Exists(file) ? File.GetLastWriteTimeUtc(file) : default;
             if (time == _uploadTime) return;
             _uploadTime = time;
             _upload = time == default ? null : PokoReport.Load(file);
+        }
+
+        /// <summary>Looks again after a moment, so that an object leaves the list when it is repaired.</summary>
+        void RefreshIssues()
+        {
+            var now = EditorApplication.timeSinceStartup;
+            if (_issuesOf == Avatar && now - _issuesTime < 1) return;
+            _issuesOf = Avatar; _issuesTime = now;
+            var avatar = PokoOptimizer.IsAvatar(Avatar) ? Avatar : null;
+            _issues = PokoFury.Find(avatar);
+            _others = PokoOthers.Find(avatar);
         }
 
         PokoReport ReportOf(PokoOptimizedAvatar clone)
@@ -191,6 +207,7 @@ namespace PokoOptimizedTool
                 }
                 if (!string.IsNullOrEmpty(report.Error)) { S.Message(report.Error, S.Red, "console.erroricon.sml"); return; }
                 if (!only && !showUpload && clone && !SameChoices(clone.Settings, Settings)) S.Message(T("ui.changed"), S.Yellow, "console.warnicon.sml");
+                if (_others.Count > 0 && report.After != null) S.Message(PokoText.Format("ui.others.result", string.Join(", ", _others.Select(o => o.Name).Distinct())), S.Yellow, "console.warnicon.sml");
                 Tiles(report, showUpload);
                 if (report.After != null) { GUILayout.Space(4); Limits(report.After, T("ui.limits") + " · " + T("ui.after")); }
                 GUILayout.Space(2);

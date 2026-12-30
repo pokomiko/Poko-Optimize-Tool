@@ -12,6 +12,8 @@ namespace PokoOptimizedTool
     {
         public readonly Dictionary<string, HashSet<string>> Paths = new Dictionary<string, HashSet<string>>();
         public readonly HashSet<Material> Materials = new HashSet<Material>();
+        /// <summary>What clips change on the object that has the animator itself, without the movements of the body.</summary>
+        public readonly HashSet<string> Own = new HashSet<string>();
         static readonly HashSet<string> None = new HashSet<string>();
 
         public PokoClips(GameObject root) : this(All(root)) { }
@@ -76,7 +78,7 @@ namespace PokoOptimizedTool
 
         void Add(EditorCurveBinding b)
         {
-            if (string.IsNullOrEmpty(b.path)) return;
+            if (string.IsNullOrEmpty(b.path)) { if (b.type != typeof(Animator)) Own.Add(b.propertyName); return; }
             if (!Paths.TryGetValue(b.path, out var set)) Paths[b.path] = set = new HashSet<string>();
             set.Add(b.propertyName);
         }

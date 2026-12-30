@@ -16,6 +16,10 @@ namespace PokoOptimizedTool
         public static double Seconds = 90;
         public static long Megabytes = 3072;
 
+        /// <summary>For work that has to be finished once it was started.</summary>
+        public static PokoLimit None => new PokoLimit { _off = true };
+
+        bool _off;
         readonly Stopwatch _time = Stopwatch.StartNew();
         readonly long _start = Used();
         int _calls;
@@ -26,7 +30,7 @@ namespace PokoOptimizedTool
 
         public void Check()
         {
-            if ((++_calls & 7) != 0) return;
+            if ((++_calls & 7) != 0 || _off) return;
             if (_time.Elapsed.TotalSeconds > Seconds || Used() - _start > Megabytes << 20) throw new PokoTooMuch("stopped after " + State);
         }
     }
