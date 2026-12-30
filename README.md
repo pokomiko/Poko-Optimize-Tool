@@ -81,6 +81,16 @@ The window of version 1.1.0 with an example avatar that has two outfits, before 
   </tr>
 </table>
 
+### Before and after
+
+**Benchmark** compares the avatar with its optimized clone. This is the same example avatar, optimized with the preset **High**. Green is less, red is more.
+
+<p align="center">
+  <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/benchmark.png" alt="Benchmark of the example avatar before and after: CPU 18 % less, GPU 61 % less, texture memory 38 % less, 30 meshes became 12, triangles are the same">
+</p>
+
+Measured in the Unity Editor with an NVIDIA GeForce RTX 4090. Your numbers depend on your avatar and your computer.
+
 ## Features
 
 ### Two ways to use it
