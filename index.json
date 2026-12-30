@@ -20,7 +20,7 @@
           "changelogUrl": "https://github.com/pokomiko/Poko-Optimize-Tool/blob/main/CHANGELOG.md",
           "licensesUrl": "https://github.com/pokomiko/Poko-Optimize-Tool/blob/main/LICENSE.txt",
           "url": "https://github.com/pokomiko/Poko-Optimize-Tool/releases/download/v1.1.0/com.poko.optimized-tool-1.1.0.zip",
-          "zipSHA256": "a5876e801106f22514adbe4c5c2a2552b3116a8e6f379360ac0ac59dd4037e99"
+          "zipSHA256": "f0f8a85f3c85e4c8e301ee77de1af523ea0beae4822174daf188351ccde1c260"
         },
         "1.0.0": {
           "name": "com.poko.optimized-tool",
