@@ -115,17 +115,17 @@ The tool also works on avatars for **Quest and phones**. It recognizes them by i
     <td width="50%" valign="top">
       <b>Quest or PC at a glance</b><br>
       Performance Rank and recommended values follow the limits for Quest and phones.<br><br>
-      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/quest.png" alt="Avatar card of a Quest avatar with the purple label Quest, its Performance Rank and the recommended values for Quest">
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/quest-ciel.png" alt="Avatar card of a Quest avatar with the purple label Quest, its Performance Rank and the recommended values for Quest">
     </td>
     <td width="50%" valign="top">
       <b>What does not work on Quest and phones</b><br>
       Every problem has its own line. Click one to select the object, or hover over it to see what to do.<br><br>
-      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/quest-issues.png" alt="List of seven problems: two objects with a shader that is not allowed, three PhysBone numbers over the limit, a light and a camera">
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/quest-ciel-issues.png" alt="List of six problems: two objects with a shader that is not allowed, two PhysBone numbers over the limit, a light and a camera">
     </td>
   </tr>
 </table>
 
-The pictures show version 1.2.0 with two example avatars. The second one has problems on purpose.
+The pictures show version 1.2.0 with the Quest version of Ciel. For the list, problems were added to a copy of it on purpose.
 
 ### What it does for Quest
 
