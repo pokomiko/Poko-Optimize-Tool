@@ -149,7 +149,18 @@ Textures stay as sharp in High as in Medium.
 - **Result** shows the numbers before and after, everything that was done, and what was left alone and why.
 - **Benchmark** compares CPU, GPU and texture memory of two avatars.
 - **Performance Rank** shows the VRChat rank of the avatar, from Excellent to Very Poor, for every category.
-- **Recommended** shows how close textures, polygons and PhysBones are to the recommended values.
+- **Recommended** shows how close textures, polygons, PhysBones and Synced Parameters are to the recommended values.
+
+### PC and Quest
+
+- The window recognizes an avatar made for Quest by its shaders, and shows **PC** or **Quest** beside it. The Performance Rank and the recommended values follow the limits of that kind.
+- For Quest and phones it lists what does not work there: shaders that are not allowed, components that VRChat switches off, and too many PhysBones or Contacts.
+- Switch Unity to Android before you make a clone for Quest, so its textures get the right format at once. Otherwise they are converted during the upload.
+
+### When something goes wrong
+
+- A step that fails is left out. The avatar is put back as it was, and the rest is done without that step.
+- Problems of the avatar itself are pointed out: objects with the same name that an animation can not reach, and mixed **Write Defaults**.
 
 ### Supported shaders
 

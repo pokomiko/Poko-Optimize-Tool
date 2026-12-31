@@ -2,6 +2,38 @@
 
 Small changes and fixes raise the last number (1.0.0 to 1.0.1), many new functions raise the middle one (1.0.0 to 1.1.0). The number is shown at the top right of the window.
 
+## 1.2.0 - 2026-12-31
+
+**What's Changed**
+
+- New: **Quest avatars**. The window shows **Quest** or **PC** beside the avatar, and the Performance Rank and the recommended values follow the limits of that kind. An avatar counts as one for Quest when more than half of its materials use a shader that VRChat allows there.
+- New: a list of what does not work on Quest and phones: shaders that are not allowed, components that VRChat switches off, and too many PhysBones or Contacts. Click a line to select the object, hover over it to see what to do.
+- New: a clone or outfit copy that was made for the other platform gets its textures converted during the upload.
+- New: a step that fails no longer stops everything. The avatar is put back as it was, the rest is done without that step, and the Result says what was left out and why.
+- New: a yellow note about problems of the avatar itself: objects with the same name that an animation can not reach, and an animator that mixes **Write Defaults** on and off.
+- New: **Synced Parameters** shows how many of the 256 bits are used, with those of Modular Avatar. Those of VRCFury are only known after an upload.
+- Fixed: a mesh that is always hidden could be merged with one that is always visible, and appear.
+- Fixed: when two objects had the same name and place and the first one was merged or removed, its animation moved the second one instead.
+- Fixed: the same could happen with animations that Modular Avatar only makes during the upload, when the first of the two objects was hidden and removed.
+- Fixed: a menu item that hides a part of a mesh with **MA Mesh Cutter** or **MA Shape Changer** (Delete) could also hide other parts of that mesh.
+- Fixed: toggles could behave differently when the FX animator has an additive layer.
+- Fixed: a colour animation of one mesh could also change another mesh it was merged with.
+- Fixed: removing a layer with weight 0 could change a colour.
+- Fixed: a slider without **Write Defaults** and with a gap between its steps could stop at a value in between.
+- Fixed: a blendshape set above its maximum became stronger than VRChat shows it.
+- Fixed: the face mesh `Body` could be merged and lose its MMD shapes although **Keep MMD** was on.
+- Fixed: making an Atlas stopped with an error when the avatar has equal materials without any texture.
+- Fixed: after **Revert**, Undo and Redo could bring back a clone whose meshes and textures were already deleted.
+
+## 1.1.3 - 2026-12-31
+
+**What's Changed**
+
+- New: a yellow note when **LAC: Avatar Compressor** is on the avatar and **Shrink textures** is on. Textures can then be much larger than with LAC alone, and the note says how to make them smaller.
+- Fixed: an **Animator Layer Control** that fades an empty FX layer could fade a different layer, because the empty one was removed.
+- Fixed: meshes with different colours could all get the same colour when one animation changes the colour of all of them.
+- Fixed: the upload could stop when two meshes that are merged have a blendshape with the same name that must keep its name.
+
 ## 1.1.2 - 2026-12-31
 
 **What's Changed**
