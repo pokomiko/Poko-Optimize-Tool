@@ -247,14 +247,38 @@ namespace PokoOptimizedTool
 
         public bool IsAnimated(Transform t) => AnimatedProperties(t).Count > 0;
 
+        /// <summary>True when an animation changes the scale of this object or of one above it.</summary>
+        public bool IsScaled(Transform t)
+        {
+            for (; t && t != Root.transform; t = t.parent) if (AnimatedProperties(t).Any(p => p.StartsWith("m_LocalScale", StringComparison.Ordinal))) return true;
+            return false;
+        }
+
         static readonly HashSet<string> Movers = new HashSet<string> { "ModularAvatarBoneProxy", "ModularAvatarReplaceObject", "ModularAvatarWorldFixedObject", "ModularAvatarVisibleHeadAccessory", "ModularAvatarMergeArmature", "VRCFury" };
 
-        /// <summary>False for the second of two objects with the same name side by side: animations only find the first one.</summary>
-        public bool IsReachedByPath(Transform t)
+        /// <summary>False for the second of two objects with the same path: animations only find the first one.</summary>
+        public bool IsReachedByPath(Transform t) => Twins(t).FirstOrDefault(x => x) is Transform first ? first == t : true;
+
+        /// <summary>True when another object has the same path, so that the animations of the first one go over to it when the first one is gone.</summary>
+        public bool HasTwin(Transform t) => Twins(t).Any(x => x && x != t);
+
+        /// <summary>True for the first of several objects with the same path. Without it, animations that other tools only make later during the build would find the next one.</summary>
+        public bool HidesTwin(Transform t) => HasTwin(t) && IsReachedByPath(t);
+
+        Dictionary<string, List<Transform>> _twins;
+        List<Transform> Twins(Transform t)
         {
-            for (; t && t != Root.transform; t = t.parent)
-                foreach (Transform s in t.parent) { if (s == t) break; if (s.name == t.name) return false; }
-            return true;
+            if (_twins == null)
+            {
+                _twins = new Dictionary<string, List<Transform>>();
+                foreach (var x in Root.GetComponentsInChildren<Transform>(true))
+                {
+                    var path = Path(x);
+                    if (!_twins.TryGetValue(path, out var l)) _twins[path] = l = new List<Transform>(1);
+                    l.Add(x);
+                }
+            }
+            return _twins.TryGetValue(Path(t), out var all) ? all : new List<Transform>();
         }
 
         /// <summary>The nearest parent that could be switched on or off. Objects with the same one are always shown together.</summary>

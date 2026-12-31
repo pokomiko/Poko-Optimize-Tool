@@ -43,6 +43,8 @@ namespace PokoOptimizedTool
         public static void Destroy(GameObject copy)
         {
             var scene = copy.scene;
+            // its files go as well, so Undo and Redo must not bring back a copy without meshes and textures
+            Undo.ClearUndo(copy);
             Object.DestroyImmediate(copy);
             if (!Application.isPlaying && scene.IsValid() && scene.isLoaded) EditorSceneManager.MarkSceneDirty(scene);
         }

@@ -74,7 +74,7 @@ namespace PokoOptimizedTool
             bool Empty(Transform t)
             {
                 foreach (var c in t.Cast<Transform>().ToArray()) Empty(c);
-                if (t == root || t.childCount > 0 || t.GetComponents<Component>().Length > 1 || bones.Contains(t) || PokoStats.EditorOnly(t, root) || IsUsed(t) || IsChain(t)) return false;
+                if (t == root || t.childCount > 0 || t.GetComponents<Component>().Length > 1 || bones.Contains(t) || PokoStats.EditorOnly(t, root) || IsUsed(t) || IsChain(t) || Usage.HidesTwin(t)) return false;
                 Object.DestroyImmediate(t.gameObject);
                 empty++;
                 return true;
@@ -99,6 +99,8 @@ namespace PokoOptimizedTool
             foreach (var x in family)
             {
                 if (_o.IsExcluded(x) || _o.MayBeSearched(x) || Usage.IsHumanoid(x) || Usage.HasCounterpart(x, false)) return false;
+                // without this one, its animations would find the other object with the same path
+                if (Usage.HasTwin(x) && (Usage.IsAnimated(x) || Usage.IsReachedByPath(x))) return false;
                 foreach (var c in x.GetComponents<Component>()) if (!c || !IsPassive(c)) return false;
                 if (Usage.ReferencesTo(x).Any(c => !family.Contains(c.transform))) return false;
                 if (bones.Contains(x) && (!inside.Contains(x) || UsedOutside(x, family))) return false;
@@ -147,7 +149,7 @@ namespace PokoOptimizedTool
             {
                 var all = true;
                 foreach (Transform c in t) all &= Visit(c);
-                if (!all || !bones.Contains(t) || weighted.Contains(t) || IsChain(t) || Usage.IsHumanoid(t)) return false;
+                if (!all || !bones.Contains(t) || weighted.Contains(t) || IsChain(t) || Usage.IsHumanoid(t) || Usage.HidesTwin(t)) return false;
                 if (t.GetComponents<Component>().Length > 1 || Usage.IsAnimated(t) || Usage.HasCounterpart(t, true) || _o.IsExcluded(t) || _o.MayBeSearched(t)) return false;
                 if (Usage.ReferencesTo(t).Any(c => !(c is VRCPhysBoneBase p && p.ignoreTransforms.Contains(t)))) return false;
                 dead.Add(t);

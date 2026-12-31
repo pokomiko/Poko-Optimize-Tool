@@ -19,9 +19,10 @@ namespace PokoOptimizedTool
         void Limits(PokoStats stats, string title, PokoRanks ranks = null)
         {
             var head = GUILayoutUtility.GetRect(0, 20, GUILayout.ExpandWidth(true));
-            S.Text(head, title, S.NameBold);
+            var side = Platform(new Rect(head.x, head.y, head.width - 4, head.height));
+            S.Text(new Rect(head.x, head.y, head.width - side - 10, head.height), title, S.NameBold);
             S.Tip(head, title + "\n\n" + T("tip.limits"));
-            foreach (var g in PokoGauge.Of(stats))
+            foreach (var g in PokoGauge.Of(stats, Mobile))
             {
                 var color = ColorOf(g.Fill);
                 var r = GUILayoutUtility.GetRect(0, 33, GUILayout.ExpandWidth(true));
@@ -35,7 +36,7 @@ namespace PokoOptimizedTool
                 var name = T("stat." + g.Name); var free = line.width - used - w - 32;
                 S.Text(new Rect(line.x + 22, line.y, free, line.height), name, S.Name);
                 // which limit this is, where there is room for it
-                var kind = g.Name == "physbones" && !PokoGauge.Mobile ? "Upload" : "Rank Poor";
+                var kind = g.Name == "parameters" || g.Name == "physbones" && !Mobile ? "Upload" : "Rank Poor";
                 float x = S.Name.CalcSize(new GUIContent(name)).x + 7;
                 var rank = RankOf(ranks, g.Name);
                 if (rank != null && x + 14 <= free)
@@ -47,7 +48,7 @@ namespace PokoOptimizedTool
                 var wide = S.Tiny.CalcSize(new GUIContent(kind)).x + 2;
                 if (x + wide <= free) S.Text(new Rect(line.x + 22 + x, line.y + 1, wide, line.height), kind, S.Tiny);
                 S.Bar(new Rect(line.x, r.y + 24, line.width, 5), (float)g.Part, color);
-                S.Tip(r, T("stat." + g.Name) + "\n" + numbers + "\n" + T("ui.fill." + g.Fill) + "\n\n" + PokoText.Format("tip.limit." + g.Name + (g.Name == "physbones" && PokoGauge.Mobile ? ".mobile" : ""), Number(g.Name, g.Most, true)) + (rank != null ? "\n\n" + RankTip(rank) : ""));
+                S.Tip(r, T("stat." + g.Name) + "\n" + numbers + "\n" + T("ui.fill." + g.Fill) + "\n\n" + PokoText.Format("tip.limit." + g.Name + (g.Name == "physbones" && Mobile ? ".mobile" : ""), Number(g.Name, g.Most, true)) + (g.Name == "parameters" && ranks != null && Look().Fury ? "\n\n" + T("tip.parameters.fury") : "") + (rank != null ? "\n\n" + RankTip(rank) : ""));
             }
         }
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using nadena.dev.ndmf;
 using nadena.dev.ndmf.localization;
@@ -27,6 +28,20 @@ namespace PokoOptimizedTool
         {
             PokoUpload.HandledByNdmf = true;
             PokoBench.Finish = Finish;
+            PokoParameters.WithTools = Parameters();
+        }
+
+        /// <summary>NDMF knows the parameters that Modular Avatar and others will add. Which assembly this is in depends on its version, so it is looked up.</summary>
+        static Func<GameObject, int> Parameters()
+        {
+            var type = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("nadena.dev.ndmf.ParameterInfo")).FirstOrDefault(t => t != null);
+            var info = type?.GetField("ForUI", BindingFlags.Static | BindingFlags.Public)?.GetValue(null);
+            var all = type?.GetMethods().FirstOrDefault(m => m.Name == "GetParametersForObject" && m.GetParameters().Length > 0 && m.GetParameters()[0].ParameterType == typeof(GameObject));
+            var bits = type?.Assembly.GetType("nadena.dev.ndmf.ProvidedParameter")?.GetProperty("BitUsage");
+            if (info == null || all == null || bits == null) return null;
+            // whatever else it can be told has a default
+            var more = new object[all.GetParameters().Length - 1];
+            return g => ((System.Collections.IEnumerable)all.Invoke(info, new object[] { g }.Concat(more).ToArray())).Cast<object>().Sum(p => (int)bits.GetValue(p));
         }
 
         /// <summary>The same as "Manual Bake Avatar", but on this object and not on a copy in the scene.</summary>

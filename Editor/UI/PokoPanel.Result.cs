@@ -15,6 +15,10 @@ namespace PokoOptimizedTool
         sealed class Scan
         {
             public GameObject Avatar; public PokoStats Stats; public List<Family> Families = new List<Family>();
+            /// <summary>The avatar is made for Quest.</summary>
+            public bool Quest;
+            /// <summary>VRCFury is on it.</summary>
+            public bool Fury;
             HashSet<Texture2D> _textures;
 
             /// <summary>True when anything on the avatar uses this texture, also particles and materials that only an animation puts on.</summary>
@@ -46,6 +50,11 @@ namespace PokoOptimizedTool
         PokoUploadCount.Plan _plan;
         List<PokoFury.Issue> _issues = new List<PokoFury.Issue>();
         List<PokoOthers.Found> _others = new List<PokoOthers.Found>();
+        List<PokoHint> _hints = new List<PokoHint>(), _questHints = new List<PokoHint>();
+        /// <summary>The clone has textures for the other platform.</summary>
+        bool _adapts;
+        double _hintsTime, _hintsPause;
+        GameObject _hintsOf;
         GameObject _issuesOf;
         double _issuesTime;
         string[] _unused = new string[0];
@@ -82,7 +91,29 @@ namespace PokoOptimizedTool
             var avatar = PokoOptimizer.IsAvatar(Avatar) ? Avatar : null;
             _issues = PokoFury.Find(avatar);
             _others = PokoOthers.Find(avatar);
+            RefreshHints(avatar, now);
         }
+
+        /// <summary>This takes longer on a large avatar, so there it is not done as often.</summary>
+        void RefreshHints(GameObject avatar, double now)
+        {
+            if (_hintsOf == Avatar && now - _hintsTime < _hintsPause) return;
+            _hintsOf = Avatar;
+            var own = Component;
+            var clone = own && own.IsClone ? own : _clones.FirstOrDefault();
+            _hints = avatar ? PokoHints.Find(avatar) : new List<PokoHint>();
+            // an avatar for the PC that is about to be uploaded for Quest has the same problems there
+            _questHints = avatar && (Mobile || PokoPixels.Mobile) ? PokoQuest.Find(avatar, Problem() != null ? null : Mobile ? Ranks() : PokoRanks.Measure(avatar, true)) : new List<PokoHint>();
+            _adapts = clone && PokoAdapt.Wrong(clone.gameObject, PokoPixels.Mobile).Count > 0;
+            _hintsTime = EditorApplication.timeSinceStartup;
+            _hintsPause = Math.Max(2, (_hintsTime - now) * 40);
+        }
+
+        /// <summary>The avatar decides which limits are shown, not the platform Unity is set to: those of Quest and phones for an avatar made for Quest, those of the PC for every other one.</summary>
+        bool Mobile => Avatar && Look().Quest;
+
+        /// <summary>Says what the avatar is made for, and so by which limits the numbers beside it are judged.</summary>
+        float Platform(Rect right, bool strong = false) => S.Pill(right, Mobile ? "Quest" : "PC", Mobile ? S.Purple : S.Blue, strong, T(Mobile ? "tip.quest" : "tip.pc"));
 
         PokoReport ReportOf(PokoOptimizedAvatar clone)
         {
@@ -96,7 +127,7 @@ namespace PokoOptimizedTool
         Scan Look()
         {
             if (_scan != null && _scan.Avatar == Avatar) return _scan;
-            _scan = new Scan { Avatar = Avatar, Stats = PokoStats.Measure(Avatar) };
+            _scan = new Scan { Avatar = Avatar, Stats = PokoStats.Measure(Avatar), Quest = PokoQuest.Is(Avatar), Fury = PokoParameters.HasFury(Avatar) };
             var slots = new Dictionary<Material, int>();
             foreach (var r in Avatar.GetComponentsInChildren<Renderer>(true))
             {
@@ -215,6 +246,9 @@ namespace PokoOptimizedTool
                     return;
                 }
                 if (!string.IsNullOrEmpty(report.Error)) { S.Message(report.Error, S.Red, "console.erroricon.sml"); return; }
+                var skipped = string.Join(", ", report.Skipped.Select(l => T(l.Args[0].Substring(1))).Distinct());
+                if (skipped.Length > 0) S.Message(PokoText.Format("ui.skipped", skipped), S.Orange, "console.warnicon.sml");
+                if (!showUpload && _adapts) S.Message(T("ui.otherPlatform"), S.Yellow, "console.warnicon.sml");
                 if (!only && !showUpload && clone && !SameChoices(clone.Settings, Settings)) S.Message(T("ui.changed"), S.Yellow, "console.warnicon.sml");
                 if (_others.Count > 0 && report.After != null) S.Message(PokoText.Format("ui.others.result", string.Join(", ", _others.Select(o => o.Name).Distinct())), S.Yellow, "console.warnicon.sml");
                 Tiles(report, showUpload);

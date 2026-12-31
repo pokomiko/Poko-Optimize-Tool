@@ -103,6 +103,21 @@ namespace PokoOptimizedTool
 
         public void Debug(string text) => DebugLines.Add(text);
 
+        /// <summary>How much was written so far, for <see cref="BackTo"/>.</summary>
+        public int[] Mark() => new[] { Lines.Count, Merged.Count, Textures.Count, DebugLines.Count, LooksChecked, LooksUndone };
+
+        /// <summary>Forgets everything that was written after the mark, because it was taken back.</summary>
+        public void BackTo(int[] mark)
+        {
+            Lines.RemoveRange(mark[0], Lines.Count - mark[0]); Merged.RemoveRange(mark[1], Merged.Count - mark[1]);
+            Textures.RemoveRange(mark[2], Textures.Count - mark[2]); DebugLines.RemoveRange(mark[3], DebugLines.Count - mark[3]);
+            LooksChecked = mark[4]; LooksUndone = mark[5];
+            _stepName = null;
+        }
+
+        /// <summary>The steps that failed and were left out.</summary>
+        public IEnumerable<PokoLine> Skipped => Lines.Where(l => l.Key == "log.skipped");
+
         public void Step(string name)
         {
             if (_stepName != null) Debug($"[time] {_stepName}: {_step.ElapsedMilliseconds} ms{string.Concat((_parts ?? new Dictionary<string, Stopwatch>()).OrderByDescending(p => p.Value.ElapsedMilliseconds).Select(p => $", {p.Key} {p.Value.ElapsedMilliseconds}"))}");
@@ -145,7 +160,10 @@ namespace PokoOptimizedTool
             sb.AppendLine($"{PokoInfo.Title} v{Version}  |  {Avatar}  |  {Date}  |  {Mode}, {Preset}  |  {Seconds:0.0} s");
             if (!string.IsNullOrEmpty(Error)) sb.AppendLine("ERROR: " + Error);
             if (Before != null && After != null)
+            {
                 foreach (var row in PokoStats.Rows) sb.AppendLine($"  {row.Name}: {row.Get(Before):0.##} -> {row.Get(After):0.##}");
+                if (After.Parameters >= 0) sb.AppendLine($"  synced parameters: {After.Parameters} of {PokoParameters.Most} bits");
+            }
             foreach (var zone in Lines.GroupBy(l => l.Zone))
             {
                 sb.AppendLine().AppendLine("== " + zone.Key);

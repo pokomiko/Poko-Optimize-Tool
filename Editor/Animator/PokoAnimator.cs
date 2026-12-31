@@ -209,7 +209,13 @@ namespace PokoOptimizedTool
             var remove = new HashSet<int>();
             if (_o.Options.RemoveUselessLayers)
                 for (var i = first; i < layers.Length; i++)
-                    if (!Behaviours(layers[i].stateMachine).Any() && (live[i].Count == 0 || layers[i].defaultWeight == 0 && !faded.Contains(i))) remove.Add(i);
+                    // a control that fades an empty layer would fade the next one when it is gone, and an additive layer changes the ones before it even without curves
+                    if (layers[i].blendingMode != AnimatorLayerBlendingMode.Additive && !Behaviours(layers[i].stateMachine).Any() && !faded.Contains(i) && (live[i].Count == 0 || layers[i].defaultWeight == 0)) remove.Add(i);
+            // Unity takes over a setting of a material as soon as any layer has a curve for it, whatever the weight of that layer is.
+            // Additive layers do that with everything else, too.
+            var additive = layers.Any(l => l.blendingMode == AnimatorLayerBlendingMode.Additive);
+            var elsewhere = new HashSet<int>(Enumerable.Range(0, layers.Length).Where(i => !remove.Contains(i)).SelectMany(i => live[i]));
+            remove.RemoveWhere(i => live[i].Any(n => (additive || _curves[n].propertyName.StartsWith("material.", StringComparison.Ordinal)) && !elsewhere.Contains(n)));
             var useless = remove.Count;
 
             var toggles = new List<Toggle>();
@@ -218,7 +224,9 @@ namespace PokoOptimizedTool
                 var known = Choices(fx);
                 var users = new int[_curves.Count];
                 for (var i = 0; i < layers.Length; i++) if (!remove.Contains(i)) foreach (var id in live[i]) users[id]++;
-                for (var i = first; i < layers.Length; i++)
+                // the merged layer is the last one, and an additive layer changes what the layers before it do to things that are on or off
+                var last = Array.FindLastIndex(layers, l => l.blendingMode == AnimatorLayerBlendingMode.Additive);
+                for (var i = Mathf.Max(first, last + 1); i < layers.Length; i++)
                 {
                     if (remove.Contains(i) || faded.Contains(i)) continue;
                     var why = Read(layers[i], i, live, users, known, out var t);
@@ -269,7 +277,7 @@ namespace PokoOptimizedTool
             // Layer Controls of all playable layers point at FX layers by number
             var index = new int[layers.Length]; var n = 0;
             for (var i = 0; i < layers.Length; i++) index[i] = remove.Contains(i) ? -1 : n++;
-            if (controls.Any(c => c.layer < index.Length && index[c.layer] != c.layer))
+            if (controls.Any(c => c.layer >= 0 && c.layer < index.Length && index[c.layer] != c.layer))
                 foreach (var c in Controllers())
                 {
                     if (!c.layers.SelectMany(l => Behaviours(l.stateMachine)).OfType<VRCAnimatorLayerControl>().Any()) continue;
@@ -445,7 +453,8 @@ namespace PokoOptimizedTool
             {
                 var clips = Clips(s.motion).ToArray();
                 var complete = s.motion is BlendTree
-                    ? ends.Length == 1 || clips.All(c => bindings.SetEquals(Live(c)))
+                    // without write defaults, a tree with gaps gets closer to its other motions in every frame
+                    ? ends.Length == 1 && s.writeDefaultValues || Trees(s.motion).All(x => x.children.All(c => c.motion)) && clips.All(c => bindings.SetEquals(Live(c)))
                     : bindings.SetEquals(clips.SelectMany(Live)) || _defaults && bindings.All(n => Value(n) != null);
                 if (!complete) return "not every state writes every property";
             }
@@ -560,6 +569,31 @@ namespace PokoOptimizedTool
                 }
             });
         }
+
+        /// <summary>
+        /// True when a layer that always counts writes this property in every state. Then nobody ever sees the value it has on the avatar itself.
+        /// </summary>
+        public bool IsAlwaysWritten(string path, string property)
+        {
+            var fx = Fx;
+            if (!fx) return false;
+            bool Writes(Motion m)
+            {
+                if (m is AnimationClip clip)
+                {
+                    if (!_written.TryGetValue(clip, out var all)) _written[clip] = all = new HashSet<(string, string)>(AnimationUtility.GetCurveBindings(clip).Select(b => (b.path, b.propertyName)));
+                    return all.Contains((path, property));
+                }
+                if (!(m is BlendTree tree) || tree.children.Length == 0) return false;
+                return tree.blendType == BlendTreeType.Direct ? tree.children.Any(c => c.directBlendParameter == One && Writes(c.motion)) : tree.children.All(c => Writes(c.motion));
+            }
+            var layers = fx.layers;
+            var faded = new HashSet<int>(Controllers().SelectMany(c => c.layers).SelectMany(l => Behaviours(l.stateMachine)).OfType<VRCAnimatorLayerControl>().Where(c => c.playable == VRC.SDKBase.VRC_AnimatorLayerControl.BlendableLayer.FX).Select(c => c.layer));
+            return Enumerable.Range(0, layers.Length).Any(i => (i == 0 || layers[i].defaultWeight == 1) && !faded.Contains(i) && layers[i].blendingMode == AnimatorLayerBlendingMode.Override && !layers[i].avatarMask && layers[i].syncedLayerIndex < 0
+                && States(layers[i].stateMachine).Any() && States(layers[i].stateMachine).All(s => Writes(s.motion)));
+        }
+
+        readonly Dictionary<AnimationClip, HashSet<(string, string)>> _written = new Dictionary<AnimationClip, HashSet<(string, string)>>();
 
         // ---------------------------------------------------------------- changed names and leftovers
 

@@ -15,6 +15,8 @@ namespace PokoOptimizedTool
     internal sealed class PokoStore
     {
         readonly HashSet<Object> _made = new HashSet<Object>();
+        /// <summary>What <see cref="Finish"/> has kept. The avatar uses it now, so a step that fails later must not take it away.</summary>
+        readonly HashSet<Object> _done = new HashSet<Object>();
         readonly HashSet<string> _names = new HashSet<string>();
         readonly Action<Object> _save;
         /// <summary>Where a build keeps its files. PCSS for VRC finds the converted copy of a material by its path, so every material needs a file of its own.</summary>
@@ -35,7 +37,7 @@ namespace PokoOptimizedTool
         public static PokoStore InFolder(string folder) => new PokoStore(folder, null, null);
 
         public bool Made(Object o) => o && _made.Contains(o);
-        public IEnumerable<Texture2D> Textures => _made.OfType<Texture2D>().Where(t => t);
+        public IEnumerable<Texture2D> Textures => _done.Concat(_made).OfType<Texture2D>().Where(t => t);
 
         public T Add<T>(T o, string name) where T : Object
         {
@@ -66,7 +68,15 @@ namespace PokoOptimizedTool
             return n;
         }
 
+        /// <summary>Stores what the avatar uses and forgets the rest.</summary>
         public void Finish(GameObject root)
+        {
+            Keep(root);
+            _done.UnionWith(_made);
+            _made.Clear();
+        }
+
+        void Keep(GameObject root)
         {
             var used = Used(root);
             foreach (var o in _made.Where(o => o && !used.Contains(o)).ToArray())
@@ -95,17 +105,17 @@ namespace PokoOptimizedTool
                 var items = g.Item2.ToArray();
                 if (items.Length == 0) return;
                 var container = ScriptableObject.CreateInstance<PokoAssets>();
-                AssetDatabase.CreateAsset(container, Folder + "/" + g.Item1 + ".asset");
+                AssetDatabase.CreateAsset(container, AssetDatabase.GenerateUniqueAssetPath(Folder + "/" + g.Item1 + ".asset"));
                 foreach (var o in items) AssetDatabase.AddObjectToAsset(o, container);
                 containers.Add(container);
             });
-            Together(kept.OfType<Material>(), m => AssetDatabase.CreateAsset(m, Folder + "/" + m.name + ".mat"));
+            Together(kept.OfType<Material>(), m => AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath(Folder + "/" + m.name + ".mat")));
             // only our own files: writing down everything the user has changed in the project would take time, and it is not for us to decide
             foreach (var o in containers.Concat(kept.OfType<Material>())) AssetDatabase.SaveAssetIfDirty(o);
         }
 
         /// <summary>True for a material with a texture that is no file and not made here. A material file would lose that texture.</summary>
-        bool Loose(Material m) => m.GetTexturePropertyNames().Any(n => m.GetTexture(n) is Texture t && t && !_made.Contains(t) && !EditorUtility.IsPersistent(t));
+        bool Loose(Material m) => m.GetTexturePropertyNames().Any(n => m.GetTexture(n) is Texture t && t && !_made.Contains(t) && !_done.Contains(t) && !EditorUtility.IsPersistent(t));
 
         /// <summary>Unity needs much less time for many files when it imports them in one go.</summary>
         static void Together<T>(IEnumerable<T> items, Action<T> store)
@@ -115,11 +125,13 @@ namespace PokoOptimizedTool
             finally { AssetDatabase.StopAssetEditing(); }
         }
 
-        /// <summary>Removes everything again after an error.</summary>
+        /// <summary>Removes everything that was not finished, after an error. New work can be stored afterwards.</summary>
         public void Abandon()
         {
             foreach (var o in _made) if (o && !EditorUtility.IsPersistent(o)) Object.DestroyImmediate(o);
             _made.Clear();
+            _names.Clear();
+            foreach (var o in _done) if (o) _names.Add(o.name.ToLowerInvariant());
         }
 
         /// <summary>Everything of ours that the avatar can reach. Unity only lists stored files as dependencies, so this looks for itself.</summary>

@@ -43,7 +43,9 @@ namespace PokoOptimizedTool
         public static int Mips(int w, int h) => 1 + Mathf.FloorToInt(Mathf.Log(Mathf.Max(w, h), 2) + 1e-4f);
 
         /// <summary>Android and iOS use other formats than the PC.</summary>
-        public static bool Mobile => EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android || EditorUserBuildSettings.activeBuildTarget == BuildTarget.iOS;
+        public static bool Mobile => Pretend ?? PokoGauge.Mobile;
+        /// <summary>For testing: works as if this was the platform, without importing the whole project again.</summary>
+        internal static bool? Pretend;
 
         public enum Block { None, Bc1, Bc3, Bc4, Bc5, Bc7 }
 

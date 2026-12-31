@@ -118,7 +118,7 @@ namespace PokoOptimizedTool
             {
                 var key = Together(r);
                 // when the bounds are measured again in every frame, the bone that carries them does not matter
-                var home = key == null ? null : result.Where(x => x.key == key && !(IsFixed(r) && x.set.Any(IsFixed))
+                var home = key == null ? null : result.Where(x => x.key == key && !(IsFixed(r) && x.set.Any(IsFixed)) && !x.set.Any(s => FixedNames(s).Overlaps(FixedNames(r)) || Disturbs(s, r) || Disturbs(r, s))
                     && (Follows(r) == Follows(x.set[0]) || r.probeAnchor && (r.updateWhenOffscreen || x.set.Any(s => s.updateWhenOffscreen)))).Select(x => x.set).FirstOrDefault();
                 if (home != null) home.Add(r); else result.Add((key, new List<SkinnedMeshRenderer> { r }));
             }
@@ -128,7 +128,13 @@ namespace PokoOptimizedTool
         /// <summary>Other parts of the avatar know this object, so it has to be the one that stays.</summary>
         bool IsFixed(SkinnedMeshRenderer r) =>
             r.transform.childCount > 0 || r.GetComponents<Component>().Length > 2 || Usage.IsComponentReferenced(r) || Usage.ReferencesTo(r.transform).Any(c => c.transform != r.transform) || IsDanceFace(r)
-            || Usage.IsNamedInComponent(r.name) || AllBones().Contains(r.transform);
+            || Usage.IsNamedInComponent(r.name) || AllBones().Contains(r.transform)
+            // the animations of this one would move the other one when it is gone
+            || Usage.HasTwin(r.transform);
+
+        /// <summary>True when an animation changes a setting that the materials of <paramref name="a"/> do not have, but those of <paramref name="b"/> do.</summary>
+        bool Disturbs(SkinnedMeshRenderer a, SkinnedMeshRenderer b) => _idle.TryGetValue(a, out var names) && names.Any(n => b.sharedMaterials.Any(m => m && m.HasProperty(n)));
+        readonly Dictionary<SkinnedMeshRenderer, HashSet<string>> _idle = new Dictionary<SkinnedMeshRenderer, HashSet<string>>();
 
         HashSet<Transform> _bones;
         HashSet<Transform> AllBones() => _bones ??= new HashSet<Transform>(_o.Root.GetComponentsInChildren<SkinnedMeshRenderer>(true).SelectMany(r => r.bones).Where(b => b));
@@ -137,16 +143,29 @@ namespace PokoOptimizedTool
         string Together(SkinnedMeshRenderer r)
         {
             var path = Usage.Path(r.transform);
+            // animations only find the first of two objects with the same name, so what this one does can not be read from them
+            if (!Usage.IsReachedByPath(r.transform)) return null;
             if (_swaps.Contains(path) || _foreign.Properties(path).Count > 0 || Usage.AnimatedProperties(r.transform).Any(p => p.StartsWith("m_Local") || p.StartsWith("localEuler"))) return null;
             var shown = new SortedSet<string>(StringComparer.Ordinal);
             for (var t = r.transform; t && t != _o.Root.transform; t = t.parent)
             {
                 var key = (Usage.Path(t), "m_IsActive");
                 if (_foreign.Properties(key.Item1).Contains("m_IsActive")) return null;
-                if (_curves.ContainsKey(key)) shown.Add(Movement(key, t.gameObject.activeSelf ? 1 : 0, true, out _));
+                if (_curves.ContainsKey(key))
+                {
+                    var on = Movement(key, t.gameObject.activeSelf ? 1 : 0, true, out _);
+                    // off in every clip: nothing ever shows it, so it must not get into a mesh that is always there
+                    if (on == "") return null;
+                    shown.Add(on);
+                }
                 else if (!t.gameObject.activeSelf) return null;
             }
-            if (_curves.ContainsKey((path, "m_Enabled"))) shown.Add("e" + Movement((path, "m_Enabled"), r.enabled ? 1 : 0, true, out _));
+            if (_curves.ContainsKey((path, "m_Enabled")))
+            {
+                var on = Movement((path, "m_Enabled"), r.enabled ? 1 : 0, true, out _);
+                if (on == "") return null;
+                shown.Add("e" + on);
+            }
             else if (!r.enabled) return null;
 
             // an animation of a material changes all slots of a mesh, so the others need the same animation
@@ -155,8 +174,16 @@ namespace PokoOptimizedTool
             {
                 if (k.property.StartsWith("blendShape.") || k.property == "m_IsActive" || k.property == "m_Enabled") continue;
                 var name = k.property.StartsWith("material.") ? k.property.Substring(9).Split('.')[0] : null;
-                if (name != null && !r.sharedMaterials.Any(m => m && m.HasProperty(name))) continue;
-                moving.Add(k.property + "=" + Movement(k, 0, true, out _));
+                if (name != null && !r.sharedMaterials.Any(m => m && m.HasProperty(name)))
+                {
+                    if (!_idle.TryGetValue(r, out var idle)) _idle[r] = idle = new HashSet<string>();
+                    idle.Add(name);
+                    continue;
+                }
+                // while no animation writes it, Unity gives back the value of the first material of the mesh to all of its slots
+                var rest = 0f;
+                if (!_animator.IsAlwaysWritten(k.path, k.property)) AnimationUtility.GetFloatValue(_o.Root, EditorCurveBinding.FloatCurve(k.path, typeof(SkinnedMeshRenderer), k.property), out rest);
+                moving.Add(k.property + "=" + Movement(k, rest, true, out _));
             }
             var mesh = r.sharedMesh;
             return string.Join("\n", r.gameObject.layer, r.tag, r.shadowCastingMode, r.receiveShadows, r.lightProbeUsage, r.reflectionProbeUsage, r.allowOcclusionWhenDynamic, r.renderingLayerMask, r.sortingLayerID, r.sortingOrder,
@@ -193,7 +220,10 @@ namespace PokoOptimizedTool
             "EyeFunky|恐ろしい子！|O O|はちゅ目|EyeSmall-v|瞳縦潰れ|EyeUnderli|光下|EyHi-Off|ハイライト消|EyeRef-off|映り込み消|Smily|Cheerful|にこり|Up|Upper|上|Down|Lower|下|Serious|真面目|Trouble|Sadness|困る|" +
             "Get angry|Anger|怒り|Front|前|Joy|喜び|Wao!?|わぉ!?|Howawa ω|なごみω|Wail|悲しむ|Hostility|敵意|Blush|照れ|ToothAnon|歯無し下|ToothBnon|歯無し上|涙|しいたけ|なぬ！|はんっ！|えー|睨み|睨む|白目|瞳大|頬染め|青ざめ").Split('|'));
 
-        bool IsDanceFace(SkinnedMeshRenderer r) => _o.Settings.KeepMmd && r.name == "Body" && r.transform.parent == _o.Root.transform;
+        bool IsDanceFace(SkinnedMeshRenderer r) => IsDanceFace(_o, r);
+        static bool IsDanceFace(PokoOptimizer o, SkinnedMeshRenderer r) => o.Settings.KeepMmd && r.name == "Body" && r.transform.parent == o.Root.transform;
+        /// <summary>True for the face that MMD dances look for, when it has shapes for them.</summary>
+        public static bool Dances(PokoOptimizer o, SkinnedMeshRenderer r) => IsDanceFace(o, r) && Enumerable.Range(0, r.sharedMesh.blendShapeCount).Any(i => Dance.Contains(r.sharedMesh.GetBlendShapeName(i)));
 
         /// <summary>Shapes that something else than the avatar's animator looks for by name or by number.</summary>
         HashSet<int> FixedShapes(SkinnedMeshRenderer r)
@@ -212,6 +242,11 @@ namespace PokoOptimizedTool
             }
             return set;
         }
+
+        readonly Dictionary<SkinnedMeshRenderer, HashSet<string>> _fixedNames = new Dictionary<SkinnedMeshRenderer, HashSet<string>>();
+        /// <summary>One mesh can not have two shapes with the same name, and these names must not change.</summary>
+        HashSet<string> FixedNames(SkinnedMeshRenderer r) =>
+            _fixedNames.TryGetValue(r, out var names) ? names : _fixedNames[r] = new HashSet<string>(FixedShapes(r).Select(r.sharedMesh.GetBlendShapeName));
 
         sealed class Mover { public int Part, Index; public string Name; public float Scale = 1, Frame; public bool Fixed; }
 
@@ -236,12 +271,13 @@ namespace PokoOptimizedTool
                 parts.Add(part);
                 bones += SpareBones(r);
                 var path = Usage.Path(r.transform);
+                var reached = Usage.IsReachedByPath(r.transform);
                 var stay = part.Mesh.blendShapeCount > 0 ? FixedShapes(r) : null;
                 for (var i = 0; i < part.Mesh.blendShapeCount; i++)
                 {
                     var n = part.Mesh.GetBlendShapeName(i);
                     var curve = (path, "blendShape." + n);
-                    var moves = _curves.ContainsKey(curve);
+                    var moves = reached && _curves.ContainsKey(curve);
                     var single = part.Mesh.GetBlendShapeFrameCount(i) == 1 && part.Mesh.GetBlendShapeFrameWeight(i, 0) > 0;
                     var frame = part.Mesh.GetBlendShapeFrameWeight(i, 0);
                     var mover = new Mover { Part = p, Index = i, Name = n, Frame = frame, Fixed = stay.Contains(i) };
@@ -276,14 +312,18 @@ namespace PokoOptimizedTool
                     // what the other shape adds at the moment when the first one is fully out
                     shape.Scales.Add(m == first ? 1 : m.Scale / first.Scale * first.Frame / m.Frame);
                     var curve = (Usage.Path(set[m.Part].transform), "blendShape." + m.Name);
-                    if (!_curves.ContainsKey(curve)) continue;
+                    if (!_curves.ContainsKey(curve) || !Usage.IsReachedByPath(set[m.Part].transform)) continue;
                     if (m != first) map[curve] = null;
                     else if (curve.Item1 != home || name != m.Name) map[curve] = (home, "blendShape." + name);
                 }
                 shapes.Add(shape);
             }
 
-            var built = PokoMeshBuilder.Build(host.sharedMesh.name, parts, materials.Count, shapes);
+            // curves for shapes that the host did not have must not find the ones that it gets now
+            if (set.Count > 1)
+                foreach (var k in _curves.Keys.Where(k => k.path == home && k.property.StartsWith("blendShape.", StringComparison.Ordinal) && host.sharedMesh.GetBlendShapeIndex(k.property.Substring(11)) < 0)) map[k] = null;
+
+            var built = PokoMeshBuilder.Build(Usage, host.sharedMesh.name, parts, materials.Count, shapes);
             _o.Store.Add(built.Mesh, host.name);
             var always = set.All(r => r.updateWhenOffscreen);
             var bounds = set.Count == 1 ? host.localBounds : PokoMeshes.MergeBounds(set.Cast<Renderer>().ToList(), host.rootBone ? host.rootBone : host.transform);

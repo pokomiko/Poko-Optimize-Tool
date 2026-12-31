@@ -161,9 +161,13 @@ namespace PokoOptimizedTool
                 report.Before = PokoStats.Measure(copy);
                 folder = PokoPreview.CreateFolder(outfit.name);
                 store = PokoStore.InFolder(folder);
-                var optimizer = new PokoOptimizer(root, mine, report, store, Progress, copy.transform);
                 var way = AnimationUtility.CalculateTransformPath(copy.transform, root.transform);
-                optimizer.Outfit();
+                var log = report; var files = store;
+                var optimizer = PokoGuard.Run(root, mine, report, () => new PokoOptimizer(root, mine, log, files, Progress, copy.transform), o => o.Outfit(), store, now =>
+                {
+                    copy = (GameObject)now[copy];
+                    foreach (var r in real.ToArray()) if (now.TryGetValue(r.Key, out var n)) { real.Remove(r.Key); if (n) real[n] = r.Value; }
+                });
                 // the rest of the avatar was only left out because this is about one outfit
                 var excluded = new HashSet<string>(mine.Excluded.Select(g => g.name));
                 report.Lines.RemoveAll(l => l.Kind == PokoLineKind.Kept && l.Args[1] == "@why.excluded" && !excluded.Contains(l.Args[0]));

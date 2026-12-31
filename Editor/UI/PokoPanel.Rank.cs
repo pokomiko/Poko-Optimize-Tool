@@ -42,7 +42,7 @@ namespace PokoOptimizedTool
         {
             var scan = Look();
             if (_ranksOf == scan && _ranksPlan == _plan) return _ranks;
-            _ranks = PokoRanks.Measure(Avatar, PokoGauge.Mobile);
+            _ranks = PokoRanks.Measure(Avatar, Mobile);
             _ranksOf = scan; _ranksPlan = _plan;
             return _ranks;
         }
@@ -59,7 +59,7 @@ namespace PokoOptimizedTool
             S.Box(r, S.A(color, .13f), 6);
             S.Frame(r, S.A(color, .55f), 6);
             S.Icon(new Rect(r.x + 8, r.y + 7, 28, 28), PokoRanks.IconOf(ranks.Overall));
-            var used = S.Pill(new Rect(r.x, r.y + 5, r.width - 8, 18), ranks.Mobile ? "Android / iOS" : "PC", S.Grey);
+            var used = Platform(new Rect(r.x, r.y + 5, r.width - 8, 18));
             S.Text(new Rect(r.x + 44, r.y + 4, r.width - used - 58, 19), PokoRanks.NameOf(ranks.Overall), S.Title, S.Ink(color));
             S.Text(new Rect(r.x + 44, r.y + 22, r.width - 52, 15), "Performance Rank", S.Small);
             S.Tip(r, tip + (worst.Length > 0 ? "\n\n" + PokoRanks.NameOf(ranks.Overall) + ": " + string.Join(", ", worst.Select(e => e.Name)) : ""));

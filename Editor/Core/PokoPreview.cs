@@ -50,8 +50,9 @@ namespace PokoOptimizedTool
                 folder = CreateFolder(source.name);
                 store = PokoStore.InFolder(folder);
                 foreach (var i in PokoFury.Find(source)) report.Note(PokoZone.Avatar, "log.issue." + i.Kind, i.Path, i.Info);
-                var optimizer = new PokoOptimizer(clone, own, report, store, Progress);
-                optimizer.Outfit();
+                var made = clone; var log = report; var files = store;
+                var optimizer = PokoGuard.Run(clone, own, report, () => new PokoOptimizer(made, own, log, files, Progress), o => o.Outfit(), store,
+                    now => { foreach (var m in marks) if (!ReferenceEquals(m.At, null) && now.TryGetValue(m.At, out var at)) m.At = at as Transform; });
                 Progress("step.save", .96f);
                 report.Step("save");
                 store.Finish(clone);

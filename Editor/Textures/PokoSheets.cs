@@ -78,7 +78,7 @@ namespace PokoOptimizedTool
                 Work(groups[g]);
                 _o.Detail.ForgetDecided(_items.Where(i => i.Why == null && groups[g].Contains(i.Page)).SelectMany(i => i.Tex.Values).Distinct());
             }
-            if (_replaced.Count > 0) _materials.ReplaceInLists(_replaced);
+            if (_replaced.Count > 0) PokoMaterials.ReplaceInLists(_o.Root, _replaced);
         }
 
         void Scan()

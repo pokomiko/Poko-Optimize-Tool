@@ -98,14 +98,14 @@ namespace PokoOptimizedTool
                 var next = mats.Select(m => m && map.TryGetValue(m, out var n) ? n : m).ToArray();
                 if (!next.SequenceEqual(mats)) r.sharedMaterials = next;
             }
-            ReplaceInLists(map);
+            ReplaceInLists(_o.Root, map);
         }
 
         /// <summary>Material lists on components (for example a shadow or compressor tool) have to know the new materials as well.</summary>
-        public void ReplaceInLists(Dictionary<Material, Material> map)
+        public static void ReplaceInLists(GameObject root, Dictionary<Material, Material> map)
         {
-            var stillUsed = new HashSet<Material>(_o.Root.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials).Where(m => m));
-            foreach (var c in _o.Root.GetComponentsInChildren<MonoBehaviour>(true))
+            var stillUsed = new HashSet<Material>(root.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials).Where(m => m));
+            foreach (var c in root.GetComponentsInChildren<MonoBehaviour>(true))
             {
                 if (!c) continue;
                 using (var so = new SerializedObject(c))

@@ -811,6 +811,8 @@ namespace PokoOptimizedTool
             var order = plan.Units.OrderByDescending(Weight).SelectMany(u => u.Clusters.Where(c => c.SameAs == null).OrderByDescending(c => c.Shape.Size.y * c.Shape.Size.x)).ToArray();
             var total = order.Sum(c => c.Shape.Count);
             if (total == 0) return false;
+            // equal materials without any texture
+            if (plan.Sheets.Count == 0) { plan.Problem = "no textures"; return false; }
             int maxW = plan.Sheets.Min(s => MaxSize / plan.On(s).x), maxH = plan.Sheets.Min(s => MaxSize / plan.On(s).y), step = 64 / plan.Cell;
             var narrow = order.Max(c => c.Shape.Size.x);
             plan.Problem = $"no room: {order.Length} parts, widest {narrow * plan.Cell} px, together {100L * total / (maxW * maxH)} % of the largest texture";

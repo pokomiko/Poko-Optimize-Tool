@@ -76,7 +76,7 @@ namespace PokoOptimizedTool
             else if (r.transform == _o.Root.transform || r.GetComponents<Component>().Any(c => !c || Usage.IsComponentReferenced(c))) return "why.component";
             if (!r.gameObject.activeSelf || !r.enabled) return "why.toggle";
             if (s ? Usage.IsAnimated(r.transform) : Usage.AnimatedProperties(r.transform).Any(p => p == "m_IsActive" || p == "m_Enabled" || p.StartsWith("material.") || p.StartsWith("m_Materials"))) return "why.animated";
-            if (Usage.ReferencesTo(r.transform).Any(c => c.transform != r.transform)) return "why.referenced";
+            if (Usage.ReferencesTo(r.transform).Any(c => c.transform != r.transform) || s && PokoFinish.Dances(_o, s)) return "why.referenced";
             if (r.sharedMaterials.Any(m => m && SpecialShader(m))) return "why.shader";
             return null;
         }
@@ -226,7 +226,7 @@ namespace PokoOptimizedTool
                 for (var p = 0; p < set.Count; p++) parts[p].Flip = PokoMeshBuilder.Mirrored(set[p]) != mirrored;
             }
             var name = set.Count == 1 ? first.name : parent.name + "_Merged";
-            var built = PokoMeshBuilder.Build(name, parts, materials.Count, shapes);
+            var built = PokoMeshBuilder.Build(Usage, name, parts, materials.Count, shapes);
             _o.Store.Add(built.Mesh, name);
 
             var go = new GameObject(set.Count == 1 ? name : UniqueChild(parent, name)) { layer = first.gameObject.layer, tag = first.gameObject.tag };
@@ -460,7 +460,7 @@ namespace PokoOptimizedTool
             part.OutSlot = outSlot; part.Move = move; part.Moves = moves; part.Keeps = keeps;
             var mesh = part.Mesh;
             var shapes = Enumerable.Range(0, mesh.blendShapeCount).Select(i => new PokoMeshBuilder.Shape { Name = mesh.GetBlendShapeName(i), Weight = r is SkinnedMeshRenderer ? part.Weights[i] : 0, Sources = { (0, i) } }).ToList();
-            var built = PokoMeshBuilder.Build(mesh.name, new List<PokoMeshBuilder.Part> { part }, materials.Length, shapes);
+            var built = PokoMeshBuilder.Build(o.Usage, mesh.name, new List<PokoMeshBuilder.Part> { part }, materials.Length, shapes);
             o.Store.Add(built.Mesh, r.name);
             if (r is SkinnedMeshRenderer s)
             {

@@ -101,6 +101,7 @@ namespace PokoOptimizedTool
             Padded(() =>
             {
                 Issues();
+                Hints();
                 Others();
                 var r = Columns(3, 30);
                 using (new EditorGUI.DisabledScope(!clone.Source))
@@ -293,8 +294,9 @@ namespace PokoOptimizedTool
             {
                 var c = Component;
                 if (problem != null) return S.Pill(r, T("ui.state.none"), S.Grey);
-                if (c && c.IsClone) return 0;
-                return c && c.Settings.Mode == PokoMode.ApplyOnUpload ? S.Pill(r, T("ui.state.upload"), S.Green) : _clones.Length > 0 ? S.Pill(r, T("ui.state.clone"), S.Blue) : S.Pill(r, T("ui.state.ready"), S.Green);
+                var used = c && c.IsClone ? 0 : c && c.Settings.Mode == PokoMode.ApplyOnUpload ? S.Pill(r, T("ui.state.upload"), S.Green) : _clones.Length > 0 ? S.Pill(r, T("ui.state.clone"), S.Blue) : S.Pill(r, T("ui.state.ready"), S.Green);
+                if (used > 0) used += 4;
+                return used + Platform(new Rect(r.x, r.y, r.width - used, r.height), true);
             }, () =>
             {
                 var r = GUILayoutUtility.GetRect(0, 20, GUILayout.ExpandWidth(true));
@@ -310,6 +312,7 @@ namespace PokoOptimizedTool
                 }
                 if (problem != null) { GUILayout.Space(4); S.Message(T(problem), S.Blue, "console.infoicon.sml"); return; }
                 GUILayout.Space(8);
+                if (Look().Quest) { S.Message(T("ui.quest") + (PokoPixels.Mobile ? "" : "\n" + T("ui.quest.platform")), S.Purple, "console.infoicon.sml"); GUILayout.Space(5); }
                 Rank();
                 Numbers();
                 Limits(Look().Stats, T("ui.limits"), Ranks());
@@ -564,6 +567,7 @@ namespace PokoOptimizedTool
                 var root = PokoFiles.IsPrefabRoot(Avatar);
                 if (root) { S.Message(T("ui.prefabMode"), S.Yellow, "console.warnicon.sml"); GUILayout.Space(6); }
                 Issues();
+                Hints();
                 Others();
                 using (new EditorGUI.DisabledScope(problem != null || root))
                 {
@@ -586,15 +590,27 @@ namespace PokoOptimizedTool
             if (_issues.Count > 0) Listed(PokoText.Format("ui.issues", _issues.Count), S.Red, "console.erroricon.sml", _issues, i => (i.Object, i.Name, i.Text, i.Tip));
         }
 
+        /// <summary>What does not work on Quest, and mistakes in the avatar that this tool leaves as they are.</summary>
+        void Hints()
+        {
+            if (_questHints.Count > 0) Listed(PokoText.Format("ui.quest.issues", _questHints.Count), S.Orange, "console.warnicon.sml", _questHints, h => (h.Object, h.Name, h.Text, h.Tip));
+            if (_hints.Count > 0) Listed(PokoText.Format("ui.hints", _hints.Count), S.Yellow, "console.warnicon.sml", _hints, h => (h.Object, h.Name, h.Text, h.Tip));
+        }
+
         /// <summary>Other optimizers get some steps for themselves, and what they do is missing in the numbers of this panel.</summary>
         void Others()
         {
             // an object can be deleted a moment before the list is made again
             if (_others.Count > 0) Listed(T("ui.others"), S.Yellow, "console.warnicon.sml", _others, o => (o.Object, o.Name, T("other." + o.Kind), o.Name + (o.Object ? "  ·  " + o.Object.name : "") + "\n\n" + T("tip.other." + o.Kind)));
+            // the textures that are shrunk here are on the exception list of Avatar Compressor, see PokoUpload.ExcludeFromCompressor
+            var options = Settings.Options;
+            if (!options.FitTextures && !options.ShrinkTextures || _others.All(x => x.Kind != "lac")) return;
+            S.Message(T("ui.lacSize"), S.Yellow, "console.warnicon.sml");
+            GUILayout.Space(6);
         }
 
         /// <summary>A message with a line for every object, which selects it.</summary>
-        void Listed<TItem>(string text, Color color, string icon, List<TItem> items, Func<TItem, (GameObject target, string name, string line, string tip)> of)
+        void Listed<TItem>(string text, Color color, string icon, List<TItem> items, Func<TItem, (UnityEngine.Object target, string name, string line, string tip)> of)
         {
             const int most = 8;
             S.Message(text, color, icon, () =>
@@ -605,7 +621,7 @@ namespace PokoOptimizedTool
                     var r = GUILayoutUtility.GetRect(0, 34, GUILayout.ExpandWidth(true));
                     var (target, name, line, tip) = of(item);
                     S.RowHover(r);
-                    S.Icon(new Rect(r.x + 2, r.y + 9, 16, 16), S.Of(typeof(GameObject)));
+                    S.Icon(new Rect(r.x + 2, r.y + 9, 16, 16), S.Of(target && !(target is GameObject) ? target.GetType() : typeof(GameObject)));
                     S.Text(new Rect(r.x + 24, r.y + 1, r.width - 26, 17), name, S.NameBold);
                     S.Text(new Rect(r.x + 24, r.y + 17, r.width - 26, 15), line, S.Small);
                     if (S.Click(r, tip)) Later(() => ShowObjects(new[] { target }));
@@ -615,7 +631,7 @@ namespace PokoOptimizedTool
             GUILayout.Space(6);
         }
 
-        static void ShowObjects(IEnumerable<GameObject> found)
+        static void ShowObjects(IEnumerable<UnityEngine.Object> found)
         {
             var objects = found.Where(g => g).Distinct().ToArray();
             if (objects.Length == 0) return;

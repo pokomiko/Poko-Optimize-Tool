@@ -14,6 +14,8 @@ namespace PokoOptimizedTool
     {
         public int Meshes, Slots, Materials, Triangles, Transforms, BlendShapes, PhysBones, PhysBoneTransforms, Colliders, Textures, Layers;
         public long TextureBytes;
+        /// <summary>Bits of synced parameters, or -1 when they are not known.</summary>
+        public int Parameters = -1;
 
         internal readonly struct Row
         {
@@ -69,6 +71,7 @@ namespace PokoOptimizedTool
             s.Textures = textures.Count;
             s.TextureBytes = textures.Sum(PokoPixels.Bytes);
             s.Layers = CountLayers(root);
+            s.Parameters = PokoParameters.Count(root);
             return s;
         }
 

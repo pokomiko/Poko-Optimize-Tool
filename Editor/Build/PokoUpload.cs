@@ -41,8 +41,14 @@ namespace PokoOptimizedTool
             Jobs.Remove(root);
             // outfits that were optimized one by one are finished, also when the avatar itself does not use this tool
             var outfits = PokoOutfits.Lift(root);
+            // finished textures have the format of the platform that was active when they were made
+            var adapted = PokoAdapt.Run(root, store, PokoPixels.Mobile);
+            foreach (var o in outfits) o.Textures = o.Textures.Select(t => adapted.TryGetValue(t, out var now) ? now : t).ToList();
             foreach (var o in outfits) ExcludeFromCompressor(root, o.Folder, o.Textures);
             var component = root.GetComponent<PokoOptimizedAvatar>();
+            if (component && component.IsClone && adapted.Count > 0) ExcludeFromCompressor(root, null, adapted.Values);
+            // now, because a step that fails later takes everything back that was not finished
+            if (adapted.Count > 0) store.Finish(root);
             if (!component) return;
             var clone = component.IsClone;
             var settings = component.Settings.Copy();
@@ -55,10 +61,10 @@ namespace PokoOptimizedTool
             Jobs[root] = job;
             job.Report.Before = PokoStats.Measure(root);
             PokoUploadCount.Count(root, out job.PhysBones, out job.Colliders);
+            if (adapted.Count > 0) job.Report.Note(PokoZone.Texture, "log.adapted", adapted.Count);
             if (!clone) Run(root, job, () =>
             {
-                var optimizer = new PokoOptimizer(root, settings, job.Report, store, Progress);
-                optimizer.Outfit();
+                var optimizer = PokoGuard.Run(root, settings, job.Report, () => new PokoOptimizer(root, settings, job.Report, store, Progress), o => o.Outfit(), store);
                 Save(job, store, root);
                 ExcludeFromCompressor(root, store.Folder, store.Textures.Concat(optimizer.Judged));
             });
@@ -76,7 +82,7 @@ namespace PokoOptimizedTool
             var after = before;
             Run(root, job, () =>
             {
-                new PokoOptimizer(root, job.Settings, job.Report, store, Progress).Baked();
+                PokoGuard.Run(root, job.Settings, job.Report, () => new PokoOptimizer(root, job.Settings, job.Report, store, Progress), o => o.Baked(), store);
                 Save(job, store, root);
                 after = PokoStats.Measure(root);
                 // the SDK has let this avatar through because of the forecast, so now it has to be true
@@ -87,6 +93,7 @@ namespace PokoOptimizedTool
             // only the finished avatar has all layers; the other numbers compare the avatar as it stands in the scene
             job.Report.Before.Layers = before.Layers;
             job.Report.After.Layers = after.Layers;
+            job.Report.Before.Parameters = before.Parameters; job.Report.After.Parameters = after.Parameters;
             if (job.Report.After.PhysBones > after.PhysBones && before.PhysBones > after.PhysBones) job.Report.After.PhysBones -= before.PhysBones - after.PhysBones;
             job.Report.Debug($"[upload] finished avatar: {after.Meshes} meshes, {after.Slots} slots, {after.TextureBytes / 1048576f:0.0} MB textures, {after.Transforms} transforms, {after.PhysBones} PhysBones, {after.Layers} FX layers");
             job.Report.Seconds = (float)job.Time.Elapsed.TotalSeconds;
@@ -114,7 +121,7 @@ namespace PokoOptimizedTool
         /// <summary>The window shows the last upload. Play mode is none.</summary>
         static void Remember(Job job)
         {
-            if (Benchmark != null) { Benchmark.Error = job.Report.Error; Benchmark.After = job.Report.After; }
+            if (Benchmark != null) { Benchmark.Error = job.Report.Error; Benchmark.After = job.Report.After; Benchmark.Lines = job.Report.Lines; }
             else if (!EditorApplication.isPlayingOrWillChangePlaymode) job.Report.Save(ReportPath(job.Report.Avatar));
         }
 

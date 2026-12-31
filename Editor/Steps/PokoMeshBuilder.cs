@@ -35,10 +35,14 @@ namespace PokoOptimizedTool
                 var materials = r.sharedMaterials;
                 var part = new Part { Mesh = mesh, OutSlot = Enumerable.Range(0, mesh.subMeshCount).ToArray() };
                 part.Numbered = part.OutSlot.Select(i => i < materials.Length && materials[i] && PokoShader.UsesVertexNumbers(materials[i])).ToArray();
-                if (skinned) { part.Bones = skinned.bones; part.Weights = Enumerable.Range(0, mesh.blendShapeCount).Select(skinned.GetBlendShapeWeight).ToArray(); }
+                if (skinned) { part.Bones = skinned.bones; part.Weights = Enumerable.Range(0, mesh.blendShapeCount).Select(i => Shown(mesh, i, skinned.GetBlendShapeWeight(i))).ToArray(); }
                 return part;
             }
         }
+
+        /// <summary>VRChat never moves a blendshape further than its last frame, whatever its number says.</summary>
+        static float Shown(Mesh mesh, int shape, float weight) =>
+            Mathf.Clamp(weight, Mathf.Min(0, mesh.GetBlendShapeFrameWeight(shape, 0)), Mathf.Max(0, mesh.GetBlendShapeFrameWeight(shape, mesh.GetBlendShapeFrameCount(shape) - 1)));
 
         internal sealed class Shape
         {
@@ -58,7 +62,7 @@ namespace PokoOptimizedTool
         /// </summary>
         public static bool Mirrored(Renderer r) => (r is SkinnedMeshRenderer s && s.rootBone ? s.rootBone : r.transform).localToWorldMatrix.determinant < 0;
 
-        public static PokoMeshBuilder Build(string name, List<Part> parts, int slots, List<Shape> shapes)
+        public static PokoMeshBuilder Build(PokoUsage usage, string name, List<Part> parts, int slots, List<Shape> shapes)
         {
             var map = new List<(int part, int vertex, int move)>();
             var indices = Enumerable.Range(0, slots).Select(_ => new List<int>()).ToArray();
@@ -106,7 +110,7 @@ namespace PokoOptimizedTool
             result.RecalculateBounds();
 
             var builder = new PokoMeshBuilder { Mesh = result };
-            if (parts.Any(p => p.Rigid || p.Bones.Length > 0)) builder.CopyWeights(parts, meshes, map);
+            if (parts.Any(p => p.Rigid || p.Bones.Length > 0)) builder.CopyWeights(usage, parts, meshes, map);
             CopyShapes(meshes, map, shapes, result);
             // tells mipmap streaming how large the textures are on this mesh
             result.RecalculateUVDistributionMetrics();
@@ -215,7 +219,7 @@ namespace PokoOptimizedTool
             }
         }
 
-        void CopyWeights(List<Part> parts, Mesh[] meshes, List<(int part, int vertex, int move)> map)
+        void CopyWeights(PokoUsage usage, List<Part> parts, Mesh[] meshes, List<(int part, int vertex, int move)> map)
         {
             var bones = new List<Transform>();
             var bind = new List<Matrix4x4>();
@@ -252,6 +256,21 @@ namespace PokoOptimizedTool
                 }
                 outPer[i] = kept;
             }
+            // Unity gives every vertex with few bones the first bone of the list as well, with no weight. That is harmless, unless the scale of this bone
+            // is animated to "not a number": Modular Avatar hides parts of a mesh that way, and then these vertices would vanish too
+            if (bones.Count > 0 && Bad(bones[0]))
+            {
+                var safe = bones.FindIndex(b => !Bad(b));
+                for (var p = 0; p < parts.Count && safe < 0; p++)
+                    for (var b = 0; b < parts[p].Bones.Length && b < meshes[p].bindposeCount && safe < 0; b++)
+                        if (!Bad(parts[p].Bones[b])) safe = Bone(parts[p].Bones[b], data[p].bind[b]);
+                if (safe > 0)
+                {
+                    (bones[0], bones[safe]) = (bones[safe], bones[0]); (bind[0], bind[safe]) = (bind[safe], bind[0]);
+                    for (var i = 0; i < outAll.Count; i++) { var w = outAll[i]; if (w.boneIndex != 0 && w.boneIndex != safe) continue; w.boneIndex = safe - w.boneIndex; outAll[i] = w; }
+                }
+            }
+            bool Bad(Transform t) => !t || usage.IsScaled(t);
             Mesh.bindposes = bind.ToArray();
             using (var a = new NativeArray<byte>(outPer, Allocator.Temp))
             using (var b = new NativeArray<BoneWeight1>(outAll.ToArray(), Allocator.Temp))
