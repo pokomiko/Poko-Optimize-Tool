@@ -21,6 +21,7 @@
 <p align="center">
   <a href="#concept">Concept</a> ·
   <a href="#preview">Preview</a> ·
+  <a href="#quest-support">Quest</a> ·
   <a href="https://pokomiko.github.io/Poko-Optimize-Tool/">Add to VCC</a> ·
   <a href="../../releases/latest">Download</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
@@ -105,6 +106,52 @@ The window of version 1.1.0 with an example avatar that has two outfits, before 
 
 Measured in the Unity Editor with an NVIDIA GeForce RTX 4090. Your numbers depend on your avatar and your computer.
 
+## Quest support
+
+The tool also works on avatars for **Quest and phones**. It recognizes them by itself, judges them by the right limits, and tells you what VRChat would switch off there, before you upload.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>Quest or PC at a glance</b><br>
+      Performance Rank and recommended values follow the limits for Quest and phones.<br><br>
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/quest.png" alt="Avatar card of a Quest avatar with the purple label Quest, its Performance Rank and the recommended values for Quest">
+    </td>
+    <td width="50%" valign="top">
+      <b>What does not work on Quest and phones</b><br>
+      Every problem has its own line. Click one to select the object, or hover over it to see what to do.<br><br>
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/quest-issues.png" alt="List of seven problems: two objects with a shader that is not allowed, three PhysBone numbers over the limit, a light and a camera">
+    </td>
+  </tr>
+</table>
+
+The pictures show version 1.2.0 with two example avatars. The second one has problems on purpose.
+
+### What it does for Quest
+
+- **Recognizes the avatar.** It counts as one for Quest when more than half of its materials use a shader that VRChat allows there, such as `VRChat/Mobile/Toon Standard`. The label **Quest** or **PC** shows which limits are used.
+- **Checks the shaders.** Objects with a shader that is not allowed, such as lilToon, are listed by name. The VRChat SDK does not build an avatar for Quest with them.
+- **Checks the components.** Lights, cameras, audio sources, cloth, physics and Unity constraints do not run on avatars there.
+- **Checks PhysBones and Contacts.** With one more than the limit, VRChat switches off all of them, not only the extra ones.
+- **Optimizes with the same presets.** Atlases also work with the `VRChat/Mobile` shaders, and **Medium** and **High** merge PhysBones with the same settings, which helps to stay below the limit.
+- **Converts the textures.** A clone or outfit copy that was made while Unity was set to the other platform gets its textures converted during the upload.
+
+| Limit for Quest and phones | Most |
+|---|---|
+| PhysBones | 8 |
+| PhysBone transforms | 64 |
+| PhysBone colliders | 16 |
+| PhysBone collision checks | 64 |
+| Contacts | 16 |
+
+### How to use it for Quest
+
+1. Prepare the Quest version of your avatar with shaders from `VRChat/Mobile`. The tool does not change shaders, so it does not turn an avatar for the PC into one for Quest.
+2. Switch Unity to **Android** in the VRChat SDK window or in **Build Settings**, so the textures get the right format at once.
+3. Open **Tools > Poko Optimized Tool**, choose the avatar and check that **Quest** is shown beside it.
+4. Go through the list of what does not work there, if there is one.
+5. Choose a preset and press **Create Clone Avatar**, or use **Apply on Upload**.
+
 ## Features
 
 ### Two ways to use it
@@ -150,12 +197,6 @@ Textures stay as sharp in High as in Medium.
 - **Benchmark** compares CPU, GPU and texture memory of two avatars.
 - **Performance Rank** shows the VRChat rank of the avatar, from Excellent to Very Poor, for every category.
 - **Recommended** shows how close textures, polygons, PhysBones and Synced Parameters are to the recommended values.
-
-### PC and Quest
-
-- The window recognizes an avatar made for Quest by its shaders, and shows **PC** or **Quest** beside it. The Performance Rank and the recommended values follow the limits of that kind.
-- For Quest and phones it lists what does not work there: shaders that are not allowed, components that VRChat switches off, and too many PhysBones or Contacts.
-- Switch Unity to Android before you make a clone for Quest, so its textures get the right format at once. Otherwise they are converted during the upload.
 
 ### When something goes wrong
 
