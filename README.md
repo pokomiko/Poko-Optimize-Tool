@@ -343,7 +343,7 @@ What every switch in **What to optimize** does to your avatar, why that makes it
 **最適化する項目**のスイッチごとに、何をするのか、なぜ軽くなるのか、何に気を付けているのかを説明します。作業はクローンまたはアップロード時に行い、元のファイルは変更しません。
 
 <p align="center">
-  <a href="https://pokomiko.github.io/Poko-Optimize-Tool/video/how-it-works.mp4"><picture><source type="image/avif" srcset="https://pokomiko.github.io/Poko-Optimize-Tool/images/how-it-works.avif"><img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/how-it-works.webp" width="720" alt="Video: how the tool makes an avatar lighter in seven steps, for PC and Quest avatars"></picture></a><br>
+  <a href="https://pokomiko.github.io/Poko-Optimize-Tool/video/how-it-works.mp4"><picture><source type="image/avif" srcset="https://pokomiko.github.io/Poko-Optimize-Tool/images/how-it-works.avif?v=2"><img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/how-it-works.webp?v=2" width="720" alt="Video: how the tool makes an avatar lighter in seven steps, for PC and Quest avatars"></picture></a><br>
   <a href="https://pokomiko.github.io/Poko-Optimize-Tool/video/how-it-works.mp4">Watch how it works, with sound (86 seconds) · 仕組みを音声付きの動画で見る（86秒）</a>
 </p>
 
