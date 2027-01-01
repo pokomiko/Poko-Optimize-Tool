@@ -26,6 +26,7 @@
   <a href="#what-makes-the-avatar-heavy">File size ファイルサイズ</a> ·
   <a href="#simple-and-advanced">Simple and Advanced シンプルと詳細</a> ·
   <a href="#how-each-function-works">How it works 仕組み</a> ·
+  <a href="#with-other-optimizers">With other optimizers 他ツールとの併用</a> ·
   <a href="#quest-support">Quest</a> ·
   <a href="https://pokomiko.github.io/Poko-Optimize-Tool/">Add to VCC</a> ·
   <a href="../../releases/latest">Download ダウンロード</a> ·
@@ -784,6 +785,87 @@ Both are done during the upload, after Modular Avatar and VRCFury have added the
 | Remove layers that do nothing<br>効果のないレイヤーを削除 | ✓ | ✓ | ✓ |
 | Remove unused objects<br>未使用のオブジェクトを削除 | ✓ | ✓ | ✓ |
 
+<a name="with-other-optimizers"></a>
+
+## With other optimizers · 他の最適化ツールと一緒に使う
+
+Other optimizers can stay on the avatar. Poko Optimized Tool finds them by itself, leaves some steps to them, and does the rest. You do not have to set anything.<br>
+他の最適化ツールは付けたままで大丈夫です。Poko Optimized Tool が自動で見つけ、一部の処理を任せて、残りを行います。設定は必要ありません。
+
+<img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/order.png" width="100%" alt="Order during the upload: Poko optimizes the outfits, then Modular Avatar and VRCFury, then Poko again for FX layers and the last mesh step, then Avatar Compressor, AAO and d4rkAvatarOptimizer">
+
+With **Create Clone Avatar**, step 1 is already done when the clone is made. The other steps follow when you upload it.<br>
+**Create Clone Avatar** では、1 はクローンを作るときに済んでいます。残りはアップロード時に行います。
+
+| Step · 処理 | Poko alone<br>Poko だけ | + Avatar Compressor | + d4rkAvatarOptimizer | + AAO |
+|---|:---:|:---:|:---:|:---:|
+| Mesh, Material, Bone and PhysBone of the outfits<br>衣装のメッシュ・マテリアル・ボーン・PhysBone | Poko | Poko | Poko | Poko |
+| Textures · テクスチャ | Poko | Poko, then Compressor for the rest<br>残りは Compressor | Poko | Poko |
+| Merge and remove FX layers<br>FX レイヤーの統合と削除 | Poko | Poko | **d4rk** | **AAO** |
+| Stop PhysBones of hidden clothes<br>非表示の衣装の PhysBone を停止 | Poko | Poko | **d4rk** | Poko |
+| Last mesh step, with all outfits in place<br>全衣装がそろった後の最後のメッシュ処理 | Poko | Poko | **d4rk** | **AAO** |
+
+The table shows who is in charge of a step. What the other tool really does depends on its own settings.<br>
+表は、どのツールが担当するかを示します。実際に行う内容は、それぞれのツールの設定によって変わります。
+
+<table>
+  <tr>
+    <td width="30%" valign="top">
+      <b><a href="https://github.com/Limitex/avatar-compressor">Avatar Compressor</a></b><br><br>
+      Textures · テクスチャ
+    </td>
+    <td valign="top">
+      <b>Poko still does · Poko が行うこと</b><br>
+      Everything. Textures that Poko has made or checked are put on the list of exceptions of Avatar Compressor for the upload, so they are not shrunk a second time.<br>
+      すべての処理を行います。Poko が作成・確認したテクスチャは、アップロード時に Avatar Compressor の除外リストへ入るため、二重に縮小されません。<br><br>
+      <b>Left to it · 任せること</b><br>
+      All textures that are not optimized yet.<br>
+      まだ最適化されていないテクスチャ。<br><br>
+      <b>Good to know · 補足</b><br>
+      The avatar can end up larger than with Avatar Compressor alone, because Poko keeps every texture as large as its visible detail needs. For a smaller avatar, turn off both <b>Shrink textures</b> options in Poko. Avatar Compressor then shrinks the textures that are not on an Atlas, but they can lose detail.<br>
+      Poko は見える細部に必要な大きさを残すため、Avatar Compressor だけの場合より大きくなることがあります。もっと小さくしたいときは、Poko の<b>テクスチャを縮小</b>を2つともオフにしてください。アトラスに入っていないテクスチャを Avatar Compressor が縮小しますが、細部が失われることがあります。
+    </td>
+  </tr>
+  <tr>
+    <td width="30%" valign="top">
+      <b><a href="https://github.com/d4rkc0d3r/d4rkAvatarOptimizer">d4rkAvatarOptimizer</a></b><br><br>
+      Mesh, Material, FX · メッシュ、マテリアル、FX
+    </td>
+    <td valign="top">
+      <b>Poko still does · Poko が行うこと</b><br>
+      Meshes, materials, textures, bones and PhysBones of the outfits, before d4rkAvatarOptimizer starts.<br>
+      d4rkAvatarOptimizer が動く前に、衣装のメッシュ・マテリアル・テクスチャ・ボーン・PhysBone を処理します。<br><br>
+      <b>Left to it · 任せること</b><br>
+      FX layers, PhysBones of hidden clothes, and the last mesh step.<br>
+      FX レイヤー、非表示の衣装の PhysBone、最後のメッシュ処理。<br><br>
+      <b>Good to know · 補足</b><br>
+      It only works in a real upload, so its effect is missing in the numbers of the window and in the Benchmark.<br>
+      実際のアップロードでしか動かないため、その効果は画面の数値にも Benchmark にも含まれません。
+    </td>
+  </tr>
+  <tr>
+    <td width="30%" valign="top">
+      <b><a href="https://github.com/anatawa12/AvatarOptimizer">AAO: Avatar Optimizer</a></b><br><br>
+      Mesh, PhysBone, FX · メッシュ、PhysBone、FX
+    </td>
+    <td valign="top">
+      <b>Poko still does · Poko が行うこと</b><br>
+      Meshes, materials, textures, bones and PhysBones of the outfits, and stopping PhysBones of hidden clothes.<br>
+      衣装のメッシュ・マテリアル・テクスチャ・ボーン・PhysBone の処理と、非表示の衣装の PhysBone の停止。<br><br>
+      <b>Left to it · 任せること</b><br>
+      FX layers and the last mesh step, when <b>AAO Trace And Optimize</b> is on the avatar.<br>
+      <b>AAO Trace And Optimize</b> が付いている場合、FX レイヤーと最後のメッシュ処理。<br><br>
+      <b>Good to know · 補足</b><br>
+      Its effect is missing in the numbers of the window, but the Benchmark includes it. AAO can also remove polygons that are hidden under clothes, which Poko does not do.<br>
+      その効果は画面の数値には含まれませんが、Benchmark には含まれます。AAO は服の下に隠れたポリゴンも削除できます。これは Poko にはない機能です。
+    </td>
+  </tr>
+</table>
+
+- The **Advanced** view lists the optimizers it has found, and what is left to each of them.<br>**詳細**表示に、見つかったツールと、それぞれに任せる内容が表示されます。
+- Remove the component of the other tool, and Poko does these steps itself again.<br>他のツールのコンポーネントを外すと、その処理は再び Poko が行います。
+- Try all outfits and menus once after the upload, above all when several optimizers work together.<br>特に複数の最適化ツールを使うときは、アップロード後にすべての衣装とメニューを一度試してください。
+
 <a name="requirements"></a>
 
 ## Requirements · 必要なもの
@@ -906,7 +988,7 @@ When **After** is empty, a hidden copy is optimized just for the benchmark. The 
 - **Unlock Poiyomi materials** before optimizing, so their textures can be packed.<br>**Poiyomi のマテリアルは最適化の前にロック解除。** テクスチャをまとめられるようになります。
 - **Use Apply on Upload for avatars you change often.** The VRChat SDK then counts the PhysBones that are left after optimizing.<br>**よく変更するアバターには Apply on Upload。** VRChat SDK も、最適化後に残る PhysBone の数で数えます。
 - **Keep the `Generated` folder** as long as you use a clone. Folders that are not used any more are shown with a **Clean up** button.<br>クローンを使っている間は **`Generated` フォルダーを残してください。** 使われなくなったフォルダーには**削除**ボタンが表示されます。
-- **Other optimizers can stay on the avatar.** Avatar Compressor leaves the textures alone that this tool has taken care of. If d4rkAvatarOptimizer or AAO: Avatar Optimizer is on the avatar, FX layers and the last mesh step are left to it. The window lists them, because the numbers it shows do not include their work.<br>**他の最適化ツールは付けたままで大丈夫。** Avatar Compressor は、このツールが処理したテクスチャを変更しません。d4rkAvatarOptimizer や AAO: Avatar Optimizer が付いている場合、FX レイヤーと最後のメッシュ処理はそちらに任せます。表示する数値にはそれらの処理が含まれないため、画面に一覧を表示します。
+- **Other optimizers can stay on the avatar.** Avatar Compressor leaves the textures alone that this tool has taken care of. If d4rkAvatarOptimizer or AAO: Avatar Optimizer is on the avatar, FX layers and the last mesh step are left to it. The window lists them, because the numbers it shows do not include their work. More in [With other optimizers](#with-other-optimizers).<br>**他の最適化ツールは付けたままで大丈夫。** Avatar Compressor は、このツールが処理したテクスチャを変更しません。d4rkAvatarOptimizer や AAO: Avatar Optimizer が付いている場合、FX レイヤーと最後のメッシュ処理はそちらに任せます。表示する数値にはそれらの処理が含まれないため、画面に一覧を表示します。詳しくは[他の最適化ツールと一緒に使う](#with-other-optimizers)をご覧ください。
 
 <a name="license"></a>
 
