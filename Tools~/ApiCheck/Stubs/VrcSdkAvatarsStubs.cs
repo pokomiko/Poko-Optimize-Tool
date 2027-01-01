@@ -40,6 +40,7 @@ namespace VRC.Dynamics
         public string parameter;
     }
     public class VRCPhysBoneColliderBase : MonoBehaviour { }
+#if !POKO_FUNCTIONAL
     public class VRCPhysBoneBase : MonoBehaviour
     {
         public enum AdvancedBool { False = 0, True = 1, Other = 2 }
@@ -85,6 +86,7 @@ namespace VRC.Dynamics
         public float CalcStretchMotion(float t) => throw new NotSupportedException();
         public float CalcRadius(float t) => throw new NotSupportedException();
     }
+#endif
 }
 
 namespace VRC.SDK3.Dynamics.PhysBone.Components
@@ -95,6 +97,7 @@ namespace VRC.SDK3.Dynamics.PhysBone.Components
 
 namespace VRC.SDK3.Avatars.ScriptableObjects
 {
+#if !POKO_FUNCTIONAL
     public sealed class VRCExpressionParameters : ScriptableObject
     {
         public const int MAX_PARAMETER_COST = 256;
@@ -103,6 +106,7 @@ namespace VRC.SDK3.Avatars.ScriptableObjects
         public Parameter[] parameters;
         public int CalcTotalCost() => throw new NotSupportedException();
     }
+#endif
 
     public sealed class VRCExpressionsMenu : ScriptableObject
     {

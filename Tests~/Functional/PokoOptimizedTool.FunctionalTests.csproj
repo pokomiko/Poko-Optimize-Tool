@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Runs the real optimizer on small avatars that only exist in memory. No Unity, no graphics card, no NuGet packages.
+    All of Runtime/ and Editor/ (without the optional NDMF plugin) is compiled from the repository. POKO_FUNCTIONAL takes the types
+    out of the ApiCheck stubs that UnityRuntime.cs, EditorRuntime.cs and VrcRuntime.cs replace with working ones.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>PokoOptimizedTool.FunctionalTests</AssemblyName>
+    <RootNamespace>PokoOptimizedTool.FunctionalTests</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <DefineConstants>$(DefineConstants);POKO_FUNCTIONAL</DefineConstants>
+    <Deterministic>true</Deterministic>
+    <NoWarn>CS0067;CS0169;CS0649;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="..\Shared\**\*.cs" />
+    <Compile Include="..\Offline\TestFramework.cs;..\Offline\Program.cs" LinkBase="Framework" />
+    <Compile Include="..\..\Tools~\ApiCheck\Stubs\*.cs" Exclude="..\..\Tools~\ApiCheck\Stubs\NdmfStubs.cs" LinkBase="Stubs" />
+    <Compile Include="..\..\Runtime\**\*.cs" LinkBase="Prod\Runtime" />
+    <Compile Include="..\..\Editor\**\*.cs" Exclude="..\..\Editor\Ndmf\**\*.cs" LinkBase="Prod\Editor" />
+  </ItemGroup>
+</Project>
