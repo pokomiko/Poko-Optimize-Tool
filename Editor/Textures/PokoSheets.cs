@@ -345,6 +345,8 @@ namespace PokoOptimizedTool
         void Work(List<Item> pages)
         {
             var left = pages;
+            // pages that were a plan of their own, or looked different
+            var tried = new HashSet<Item>();
             for (int round = 0, again = 0; round < 3 && left.Count > 0; round++)
             {
                 var set = left.ToList();
@@ -352,6 +354,7 @@ namespace PokoOptimizedTool
                 while (set.Count > 0)
                 {
                     plan = Make(set);
+                    if (set.Count == 1) tried.Add(set[0]);
                     if (plan == null || plan.Accepted) break;
                     // leave out the texture that costs the most compared with what it frees
                     var worst = (plan.Misfits.Count > 0 ? set.Where(plan.Misfits.Contains) : set).OrderByDescending(p => plan.Cost(p)).First();
@@ -359,11 +362,17 @@ namespace PokoOptimizedTool
                     set.Remove(worst);
                     plan = null;
                 }
-                if (plan == null || !plan.Accepted) return;
+                if (plan == null || !plan.Accepted) break;
                 if (Apply(plan, out var odd) || odd == null || ++again > 3) { left = left.Except(set).ToList(); continue; }
                 // once more without the one that looks different, so the others do not lose their sheet
                 left = left.Where(p => p != odd.Page).ToList();
                 round--;
+            }
+            // what could not be joined with others can still be worth a sheet of its own
+            foreach (var page in left.Where(p => !tried.Contains(p)).ToArray())
+            {
+                var plan = Make(new List<Item> { page });
+                if (plan != null && plan.Accepted) Apply(plan, out _);
             }
         }
     }

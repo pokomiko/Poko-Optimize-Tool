@@ -44,7 +44,7 @@ namespace PokoOptimizedTool
             if (mark && mark.Source) { Outfit = mark.Source; mark = null; }
             if (Outfit != _outfitSeen || !Outfit) { _outfitSeen = Outfit; _outfitStats = null; _outfitFailed = null; }
             _outfitClones = Avatar ? Avatar.GetComponentsInChildren<PokoOptimizedOutfit>(true).Where(c => c.Source).GroupBy(c => c.Source).Select(g => g.OrderByDescending(c => c.Folder, System.StringComparer.Ordinal).First()).ToList() : new List<PokoOptimizedOutfit>();
-            _outfitProblem = !Outfit ? null : mark ? "ui.outfit.lost" : PokoOutfits.Problem(Outfit);
+            if (_slow || !Outfit || mark) _outfitProblem = !Outfit ? null : mark ? "ui.outfit.lost" : PokoOutfits.Problem(Outfit);
             _outfitClone = mark ? mark : PokoOutfits.Clones(Outfit).FirstOrDefault();
             _outfitReport = _outfitClone ? OutfitReport(_outfitClone) : null;
             if (Outfit && _outfitStats == null) _outfitStats = PokoStats.Measure(Outfit);

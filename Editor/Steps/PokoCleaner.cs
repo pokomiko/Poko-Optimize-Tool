@@ -39,7 +39,8 @@ namespace PokoOptimizedTool
 
         // ---------------------------------------------------------------- objects
 
-        public void RemoveUnusedObjects()
+        /// <summary>False when there was nothing to remove.</summary>
+        public bool RemoveUnusedObjects()
         {
             var root = _o.Root.transform;
             var renderers = 0;
@@ -70,6 +71,7 @@ namespace PokoOptimizedTool
             var empty = 0;
             Empty(root);
             if (empty > 0) _o.Report.Done(PokoZone.Avatar, "log.empty", empty);
+            return renderers + hidden.Count + empty > 0;
 
             bool Empty(Transform t)
             {

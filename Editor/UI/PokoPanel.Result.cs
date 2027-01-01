@@ -68,9 +68,14 @@ namespace PokoOptimizedTool
         GameObject _hintsOf;
         GameObject _issuesOf;
         double _issuesTime;
-        string[] _unused = new string[0];
-        string _unusedOf;
-        long _unusedSize;
+        // these are about the whole project, and there is a new panel whenever the avatar is selected
+        static string[] _unused = new string[0];
+        static string _unusedOf;
+        static long _unusedSize;
+        string _slowOf, _planProblem;
+        double _slowTime, _planTime;
+        /// <summary>It is time for what looks at files or searches through the scene.</summary>
+        bool _slow;
         string _uploadOf = "";
         bool _fromUpload;
         Vector2 _debugScroll;
@@ -83,11 +88,17 @@ namespace PokoOptimizedTool
             _clones = Avatar ? PokoPreview.Clones(Avatar).OrderByDescending(c => c.Folder, StringComparer.Ordinal).ToArray() : new PokoOptimizedAvatar[0];
             Settings.Renew();
             RefreshScan();
+            var now = EditorApplication.timeSinceStartup;
+            var what = (Avatar ? Avatar.GetInstanceID() : 0) + "|" + (Outfit ? Outfit.GetInstanceID() : 0) + "|" + _simple + "|" + string.Join(",", _clones.Select(c => c.GetInstanceID() + c.Folder));
+            _slow = what != _slowOf || now - _slowTime >= 1;
+            if (_slow) { _slowOf = what; _slowTime = now; }
             if (_window) RefreshOutfit();
-            RefreshLeftovers();
-            RefreshPictures();
-            _plan = PokoOptimizer.IsAvatar(Avatar) ? PokoUploadCount.Of(Avatar) : null;
+            // the simple view does not show them
+            if (_slow && !_simple) RefreshLeftovers();
+            if (_slow) RefreshPictures();
+            RefreshPlan(now);
             RefreshIssues();
+            if (!_slow) return;
             // the avatar itself or its clone, whichever was uploaded last
             var built = new[] { Avatar, _clones.Length > 0 ? _clones[0].gameObject : null }.Where(g => g).Select(g => (avatar: g, file: PokoUpload.ReportPath(g.name)))
                 .Where(x => File.Exists(x.file)).Select(x => (x.avatar, time: File.GetLastWriteTimeUtc(x.file))).OrderByDescending(x => x.time).ToArray();
@@ -95,6 +106,21 @@ namespace PokoOptimizedTool
             if (of == _uploadOf) return;
             _uploadOf = of;
             _upload = built.Select(x => PokoUpload.LastOf(x.avatar)).FirstOrDefault(r => r != null);
+        }
+
+        /// <summary>The SDK can fail to count an avatar. The rest of the panel has to work anyway, so then it is asked again after a while.</summary>
+        void RefreshPlan(double now)
+        {
+            if (!PokoOptimizer.IsAvatar(Avatar)) { _plan = null; return; }
+            if (now < _planTime) return;
+            try { _plan = PokoUploadCount.Of(Avatar, true); _planProblem = null; }
+            catch (Exception e)
+            {
+                _plan = null; _planTime = now + 5;
+                if (_planProblem == e.Message) return;
+                _planProblem = e.Message;
+                Debug.LogWarning($"[{PokoInfo.Title}] The PhysBones could not be counted in advance: {e}");
+            }
         }
 
         /// <summary>Counts again when something was added, taken away or exchanged in the scene, otherwise the numbers would be those of the avatar as it was.</summary>
@@ -162,7 +188,7 @@ namespace PokoOptimizedTool
             var clone = own && own.IsClone ? own : _clones.FirstOrDefault();
             _hints = avatar ? PokoHints.Find(avatar) : new List<PokoHint>();
             // an avatar for the PC that is about to be uploaded for Quest has the same problems there
-            _questHints = avatar && (Mobile || PokoPixels.Mobile) ? PokoQuest.Find(avatar, Problem() != null ? null : Mobile ? Ranks() : PokoRanks.Measure(avatar, true)) : new List<PokoHint>();
+            _questHints = avatar && (Mobile || PokoPixels.Mobile) ? PokoQuest.Find(avatar, Problem() != null ? null : Mobile ? Ranks() : Measure(true)) : new List<PokoHint>();
             _adapts = clone && PokoAdapt.Wrong(clone.gameObject, PokoPixels.Mobile).Count > 0;
             _hintsTime = EditorApplication.timeSinceStartup;
             _hintsPause = Math.Max(2, (_hintsTime - now) * 40);

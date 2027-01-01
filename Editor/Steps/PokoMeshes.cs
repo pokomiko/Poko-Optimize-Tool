@@ -82,7 +82,7 @@ namespace PokoOptimizedTool
             return null;
         }
 
-        static bool SpecialShader(Material m)
+        internal static bool SpecialShader(Material m)
         {
             var n = m.shader.name.ToLowerInvariant();
             // hides vertices by their number, and the numbers change
@@ -131,9 +131,18 @@ namespace PokoOptimizedTool
         }
 
         static int[] Queues(Renderer r) => r.sharedMaterials.Where(m => m && PokoShader.OrderMatters(m)).Select(m => m.renderQueue).Distinct().ToArray();
-        static bool Quiet(List<Renderer> set) => set.SelectMany(Queues).GroupBy(q => q).All(g => g.Count() == 1);
+        /// <summary>True when no two of them have see-through materials of the same render queue.</summary>
+        internal static bool Quiet(List<Renderer> set) => set.SelectMany(Queues).GroupBy(q => q).All(g => g.Count() == 1);
 
         List<List<Renderer>> ByQueue(List<Renderer> all)
+        {
+            var parts = Apart(all);
+            foreach (var p in parts.Where(p => p.Count == 1 && Queues(p[0]).Length > 0)) _o.Report.Keep(PokoZone.Mesh, p[0].name, "why.transparent");
+            return parts.Where(p => p.Any(r => r is SkinnedMeshRenderer)).ToList();
+        }
+
+        /// <summary>Splits them into sets that are <see cref="Quiet"/>.</summary>
+        internal static List<List<Renderer>> Apart(List<Renderer> all)
         {
             var buckets = new List<(List<Renderer> members, HashSet<int> queues)>();
             foreach (var r in all)
@@ -143,8 +152,7 @@ namespace PokoOptimizedTool
                 if (bucket.members == null) buckets.Add(bucket = (new List<Renderer>(), new HashSet<int>()));
                 bucket.members.Add(r); bucket.queues.UnionWith(queues);
             }
-            foreach (var b in buckets.Where(b => b.members.Count == 1 && b.queues.Count > 0)) _o.Report.Keep(PokoZone.Mesh, b.members[0].name, "why.transparent");
-            return buckets.Where(b => b.members.Any(r => r is SkinnedMeshRenderer)).Select(b => b.members).ToList();
+            return buckets.Select(b => b.members).ToList();
         }
 
         /// <summary>Joins see-through meshes and keeps the result only when it looks the same from all sides.</summary>
@@ -236,6 +244,7 @@ namespace PokoOptimizedTool
             EditorUtility.CopySerialized(first, target);
             if (set.Count == 1) { go.transform.localPosition = first.transform.localPosition; go.transform.localRotation = first.transform.localRotation; go.transform.localScale = first.transform.localScale; }
             var bounds = MergeBounds(set, first.rootBone ? first.rootBone : go.transform);
+            MakeRoom(ref bounds, set, first.rootBone ? first.rootBone : go.transform, Usage);
             target.sharedMesh = built.Mesh;
             target.bones = built.Bones;
             target.sharedMaterials = materials.ToArray();
@@ -292,6 +301,29 @@ namespace PokoOptimizedTool
             var n = name;
             for (var i = 2; parent.Cast<Transform>().Any(c => c.name == n); i++) n = name + "_" + i;
             return n;
+        }
+
+        /// <summary>
+        /// The bounds of a skinned mesh only follow its root bone. A mesh without bones had its own, which followed its object, so now there has to be room
+        /// for every place that object can get to when the bones in between turn.
+        /// </summary>
+        internal static void MakeRoom(ref Bounds bounds, IEnumerable<Renderer> set, Transform target, PokoUsage usage)
+        {
+            foreach (var r in set)
+            {
+                var t = r.transform;
+                if (r is SkinnedMeshRenderer || t == target || t.parent == target && !usage.IsAnimated(t)) continue;
+                var common = t;
+                while (common.parent && !target.IsChildOf(common)) common = common.parent;
+                float way = 0, size = 0;
+                foreach (var end in new[] { t, target }) for (var x = end; x != common; x = x.parent) way += (x.position - x.parent.position).magnitude;
+                var box = r.localBounds;
+                for (var i = 0; i < 8; i++)
+                    size = Mathf.Max(size, (t.localToWorldMatrix.MultiplyPoint3x4(box.center + Vector3.Scale(box.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i >> 1 & 2) - 1))) - t.position).magnitude);
+                var m = target.localToWorldMatrix;
+                var least = Mathf.Min(m.MultiplyVector(Vector3.right).magnitude, Mathf.Min(m.MultiplyVector(Vector3.up).magnitude, m.MultiplyVector(Vector3.forward).magnitude));
+                if (least > 1e-6f) bounds.Encapsulate(new Bounds(Vector3.zero, Vector3.one * ((way + size) * 2 / least)));
+            }
         }
 
         internal static Bounds MergeBounds(List<Renderer> set, Transform target)
@@ -460,6 +492,25 @@ namespace PokoOptimizedTool
             var part = PokoMeshBuilder.Part.Of(r);
             part.OutSlot = outSlot; part.Move = move; part.Moves = moves; part.Keeps = keeps;
             var mesh = part.Mesh;
+            if (o.Store.Made(mesh) && PokoMeshBuilder.Repaint(part, materials.Length) is Mesh again)
+            {
+                o.Store.Add(again, r.name);
+                if (r is SkinnedMeshRenderer same)
+                {
+                    var bounds = same.localBounds;
+                    same.sharedMesh = again;
+                    same.sharedMaterials = materials;
+                    same.localBounds = bounds;
+                    for (var i = 0; i < part.Weights.Length; i++) same.SetBlendShapeWeight(i, part.Weights[i]);
+                }
+                else
+                {
+                    again.bounds = mesh.bounds;
+                    r.GetComponent<MeshFilter>().sharedMesh = again;
+                    r.sharedMaterials = materials;
+                }
+                return;
+            }
             var shapes = Enumerable.Range(0, mesh.blendShapeCount).Select(i => new PokoMeshBuilder.Shape { Name = mesh.GetBlendShapeName(i), Weight = r is SkinnedMeshRenderer ? part.Weights[i] : 0, Sources = { (0, i) } }).ToList();
             var built = PokoMeshBuilder.Build(o.Usage, mesh.name, new List<PokoMeshBuilder.Part> { part }, materials.Length, shapes);
             o.Store.Add(built.Mesh, r.name);

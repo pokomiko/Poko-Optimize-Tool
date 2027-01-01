@@ -66,7 +66,8 @@ namespace PokoOptimizedTool
 
         // ---------------------------------------------------------------- unused
 
-        public void RemoveUnused()
+        /// <summary>This and the steps below return false when they changed nothing.</summary>
+        public bool RemoveUnused()
         {
             var weighted = PokoUsage.WeightedBones(_o.Root);
             var removed = 0;
@@ -76,7 +77,8 @@ namespace PokoOptimizedTool
                 p.InitTransforms(true);
                 var root = p.GetRootTransform();
                 var moves = p.bones.Any(b => b.transform && b.transform != root && NeedsMovement(b.transform, weighted)) || NeedsMovement(root, weighted);
-                if (moves || root.GetComponentsInChildren<Transform>(true).Any(t => NeedsMovement(t, weighted))) continue;
+                // one that is switched off moves nothing, and nothing can switch it on
+                if (p.enabled && (moves || root.GetComponentsInChildren<Transform>(true).Any(t => NeedsMovement(t, weighted)))) continue;
                 Object.DestroyImmediate(p);
                 removed++;
             }
@@ -92,6 +94,7 @@ namespace PokoOptimizedTool
                 colliders++;
             }
             if (colliders > 0) _o.Report.Done(PokoZone.PhysBone, "log.colliders", colliders);
+            return removed + colliders > 0;
         }
 
         static readonly System.Reflection.FieldInfo Global = typeof(VRCPhysBoneColliderBase).GetField("globalCollision");
@@ -137,7 +140,7 @@ namespace PokoOptimizedTool
         /// Some armatures end with two empty bones. The last one only turns the bone before it, and that one carries nothing, so it can go.
         /// The bones that do carry something keep their settings, which is checked before anything is removed.
         /// </summary>
-        public void TrimDoubleEnds()
+        public bool TrimDoubleEnds()
         {
             var weighted = PokoUsage.WeightedBones(_o.Root);
             var all = All();
@@ -173,9 +176,10 @@ namespace PokoOptimizedTool
                 p.InitTransforms(true);
             }
             if (removed > 0) _o.Report.Done(PokoZone.Bone, "log.trim", removed);
+            return removed > 0;
         }
 
-        public void ReplaceEndBones()
+        public bool ReplaceEndBones()
         {
             var weighted = PokoUsage.WeightedBones(_o.Root);
             var all = All();
@@ -198,6 +202,7 @@ namespace PokoOptimizedTool
                 changed++;
             }
             if (changed > 0) _o.Report.Done(PokoZone.Bone, "log.end", bones, changed);
+            return changed > 0;
         }
 
         // ---------------------------------------------------------------- merging
@@ -255,7 +260,7 @@ namespace PokoOptimizedTool
             return moved > MostMoved ? int.MaxValue : MostMoved - moved;
         }
 
-        public void Merge()
+        public bool Merge()
         {
             var weighted = PokoUsage.WeightedBones(_o.Root);
             var all = All();
@@ -304,6 +309,7 @@ namespace PokoOptimizedTool
             }
             if (before > 0) _o.Report.Done(PokoZone.PhysBone, "log.pbMerged", before, after);
             if (grabbable > 0) _o.Report.Note(PokoZone.PhysBone, "log.pbGrab", grabbable);
+            return before > 0;
         }
 
         /// <summary>Arms and legs belong to one side of the body, wherever they are in the current pose.</summary>

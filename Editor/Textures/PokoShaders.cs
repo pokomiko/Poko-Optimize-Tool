@@ -258,6 +258,13 @@ namespace PokoOptimizedTool
         static bool AudioLinkWorks(Material m, ISet<string> animated) => Moves(animated, "_AudioLink2") || Moves(animated, "_UseAudioLink") || F(m, "_UseAudioLink") != 0 &&
             (F(m, "_AudioLink2Vertex") != 0 || F(m, "_AudioLink2Main2nd") != 0 && F(m, "_UseMain2ndTex") != 0 || F(m, "_AudioLink2Main3rd") != 0 && F(m, "_UseMain3rdTex") != 0
              || (F(m, "_AudioLink2Emission") != 0 || F(m, "_AudioLink2EmissionGrad") != 0) && F(m, "_UseEmission") != 0 || (F(m, "_AudioLink2Emission2nd") != 0 || F(m, "_AudioLink2Emission2ndGrad") != 0) && F(m, "_UseEmission2nd") != 0);
+        /// <summary>Most of its ways to choose a sound only look at the angle or the place of the surface. These here read a UV or a mask.</summary>
+        static bool AudioLinkReadsUv(Material m, ISet<string> animated) => AudioLinkWorks(m, animated) &&
+            (Moves(animated, "_AudioLinkUVMode") || Moves(animated, "_AudioLinkVertexUVMode") || F(m, "_AudioLinkUVMode") >= 2 && F(m, "_AudioLinkUVMode") <= 4
+             || (F(m, "_AudioLink2Vertex") != 0 || Moves(animated, "_AudioLink2Vertex")) && F(m, "_AudioLinkVertexUVMode") >= 2);
+        // where it is off none of its settings count, so this has to be compared on its own
+        public override bool SameTags(Material a, Material b) => AudioLinkWorks(a, null) == AudioLinkWorks(b, null);
+
         static bool IdMaskWorks(Material m, ISet<string> animated) => Moves(animated, "_IDMask") || F(m, "_IDMaskCompile") != 0 && (F(m, "_IDMaskControlsDissolve") != 0 || Enumerable.Range(1, 8).Any(i => F(m, "_IDMask" + i) != 0));
         static bool UdimWorks(Material m, ISet<string> animated) => Moves(animated, "_UDIMDiscard") || F(m, "_UDIMDiscardCompile") != 0 && Enumerable.Range(0, 16).Any(i => F(m, "_UDIMDiscardRow" + i / 4 + "_" + i % 4) != 0);
 
@@ -291,11 +298,15 @@ namespace PokoOptimizedTool
         public override string WhyNotPack(Material m, ISet<string> animated)
         {
             if (new[] { "fur", "gem", "refraction", "fakeshadow", "lite", "overlay", "baker" }.Any(p => Is(m, p)) || IsMulti(m) && F(m, "_TransparentMode") > 2) return "why.shaderSpecial";
-            if (F(m, "_UseParallax") != 0 || F(m, "_ShiftBackfaceUV") != 0 || AudioLinkWorks(m, animated) || IdMaskWorks(m, animated) || UdimWorks(m, animated)) return "why.uvEffect";
+            if (F(m, "_UseParallax") != 0 || F(m, "_ShiftBackfaceUV") != 0 || AudioLinkReadsUv(m, animated) || IdMaskWorks(m, animated) || UdimWorks(m, animated)) return "why.uvEffect";
             foreach (var d in Dissolves)
-                if (m.HasProperty(d + "Params") && m.GetVector(d + "Params").x != 0 && !HasNoEffect(m, d + "Params")) return "why.uvEffect";
+                if (m.HasProperty(d + "Params") && m.GetVector(d + "Params").x != 0 && !HasNoEffect(m, d + "Params") && !ByPlace(m, d, animated)) return "why.uvEffect";
             return null;
         }
+
+        /// <summary>True for a dissolve that goes by the place of the surface. Only its noise reads a UV.</summary>
+        static bool ByPlace(Material m, string dissolve, ISet<string> animated) => Mathf.Round(m.GetVector(dissolve + "Params").x) == 3 && !Moves(animated, dissolve + "Params")
+            && !(m.HasProperty(dissolve + "NoiseMask") && m.GetTexture(dissolve + "NoiseMask"));
 
         public override bool UsesAlpha(Material m, string sheet) => !IsOpaque(m) || sheet != "_MainTex" && sheet != "_OutlineTex";
         public override float Cutoff(Material m, string sheet)

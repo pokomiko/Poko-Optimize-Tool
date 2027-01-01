@@ -270,6 +270,8 @@ namespace PokoOptimizedTool
         /// <summary>Lists what else on the avatar controls the original outfit. It does not know the copy yet.</summary>
         static void Outside(PokoOptimizer o, Transform copy, string way, PokoReport report)
         {
+            // the last steps have taken bones away
+            o.Refresh();
             var names = new List<string>();
             foreach (var t in copy.GetComponentsInChildren<Transform>(true))
                 foreach (var c in o.Usage.ReferencesTo(t))

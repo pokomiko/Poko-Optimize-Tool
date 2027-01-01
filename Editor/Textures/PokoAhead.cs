@@ -41,29 +41,40 @@ namespace PokoOptimizedTool
         public Picture Take(string path)
         {
             if (!_place.TryGetValue(path, out var at)) return null;
-            Start(at);
+            Start(at, at);
             _far = Math.Min(64, _far * 2);
-            for (int i = at + 1, left = _far; i < _order.Count && left > 0 && Start(i); i++, left--) { }
+            for (int i = at + 1, left = _far; i < _order.Count && left > 0 && Start(i, at); i++, left--) { }
             if (!_open.TryGetValue(path, out var mine)) return null;
             _open.Remove(path);
             return mine.work.Result;
         }
 
         /// <summary>False when there is no room for it. Then the ones behind it have to wait as well, or small files would take the room of a large one until everything waits for it.</summary>
-        bool Start(int i)
+        /// <param name="now">The file that is needed at the moment.</param>
+        bool Start(int i, int now)
         {
             var (path, bytes) = _order[i];
             if (_place[path] != i || _open.ContainsKey(path)) return true;
-            if (_open.Values.Sum(o => o.bytes) + bytes > Most) return false;
+            var full = _open.Values.Sum(o => o.bytes) + bytes - Most;
+            if (full > 0)
+            {
+                // the ones before the present file were probably never needed, and they would hold on to their room until the end
+                var past = new List<string>();
+                foreach (var p in _open.Keys.Where(p => _place[p] < now).OrderBy(p => _place[p])) { if (full <= 0) break; past.Add(p); full -= _open[p].bytes; }
+                if (full > 0) return false;
+                foreach (var p in past) { Drop(_open[p].work); _open.Remove(p); }
+            }
             _open[path] = (Task.Run(() => Read(path)), bytes);
             return true;
         }
 
         public void Dispose()
         {
-            foreach (var o in _open.Values) o.work.ContinueWith(w => { if (w.Result != null) w.Result.Pixels.Dispose(); });
+            foreach (var o in _open.Values) Drop(o.work);
             _open.Clear();
         }
+
+        static void Drop(Task<Picture> work) => work.ContinueWith(w => { if (w.Result != null) w.Result.Pixels.Dispose(); });
 
         /// <summary>Null when it is another kind of file or something is wrong with it.</summary>
         internal static Picture Read(string path)

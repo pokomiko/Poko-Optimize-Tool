@@ -58,7 +58,8 @@ namespace PokoOptimizedTool
 
         public void Draw()
         {
-            if (Event.current.type == EventType.Repaint) Loading = false;
+            // a forecast that waits for the avatar to stay the same has to be asked for again as well
+            if (Event.current.type == EventType.Repaint) Loading = _plan != null && _plan.Waits;
             // the width only changes before a layout, otherwise layout and drawing could disagree about the number of columns
             if (Event.current.type == EventType.Layout) { _width = _measured; _simple = IsSimple(); Refresh(); PokoUpdate.Check(); }
             Content();
@@ -136,7 +137,7 @@ namespace PokoOptimizedTool
         }
 
         /// <summary>Dialogs and long work must not run in the middle of drawing.</summary>
-        void Later(Action work) => EditorApplication.delayCall += () => { work(); _repaint(); };
+        void Later(Action work) => EditorApplication.delayCall += () => { try { work(); } finally { _slowOf = null; _planTime = 0; } _repaint(); };
 
         void Change(Action<PokoSettings> edit)
         {

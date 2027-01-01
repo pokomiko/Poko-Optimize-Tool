@@ -20,7 +20,8 @@ namespace PokoOptimizedTool
         /// Names of the settings that differ between two materials, without those that can not be seen in one of them.
         /// Null when they can never share a draw call (other shader, render queue, keywords or passes).
         /// </summary>
-        public static List<string> Differences(Material a, Material b, ISet<string> animated)
+        /// <param name="first">Stop at the first difference, for a caller that only wants to know whether there is one.</param>
+        public static List<string> Differences(Material a, Material b, ISet<string> animated, bool first = false)
         {
             if (a.shader != b.shader || a.renderQueue != b.renderQueue) return null;
             if (a.globalIlluminationFlags != b.globalIlluminationFlags || a.enableInstancing != b.enableInstancing || a.doubleSidedGI != b.doubleSidedGI) return null;
@@ -36,7 +37,7 @@ namespace PokoOptimizedTool
             var profile = PokoShader.Of(a);
             if (!profile.SameTags(a, b)) return null;
             var list = new List<string>();
-            for (var i = 0; i < s.GetPropertyCount(); i++)
+            for (int i = 0, count = s.GetPropertyCount(); i < count && !(first && list.Count > 0); i++)
             {
                 var n = s.GetPropertyName(i);
                 var same = true;
@@ -56,7 +57,7 @@ namespace PokoOptimizedTool
             return list;
         }
 
-        public static bool Same(Material a, Material b, ISet<string> animated) => a == b || Differences(a, b, animated) is List<string> d && d.Count == 0;
+        public static bool Same(Material a, Material b, ISet<string> animated) => a == b || Differences(a, b, animated, true) is List<string> d && d.Count == 0;
 
         /// <summary>Materials that draw exactly the same become one material, also across meshes.</summary>
         public void Unite()

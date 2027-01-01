@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
@@ -116,6 +117,8 @@ namespace PokoOptimizedTool
         internal static long MovedVertices(Mesh m)
         {
             if (m.blendShapeCount == 0) return 0;
+            var key = (m.GetInstanceID(), m.vertexCount, m.blendShapeCount, EditorUtility.GetDirtyCount(m));
+            if (Moved.TryGetValue(key, out var known)) return known;
             Vector3[] p = new Vector3[m.vertexCount], n = new Vector3[m.vertexCount], t = new Vector3[m.vertexCount];
             long moved = 0;
             for (var s = 0; s < m.blendShapeCount; s++)
@@ -124,8 +127,10 @@ namespace PokoOptimizedTool
                     m.GetBlendShapeFrameVertices(s, f, p, n, t);
                     for (var i = 0; i < p.Length; i++) if (Moves(p[i]) || Moves(n[i]) || Moves(t[i])) moved++;
                 }
-            return moved;
+            return Moved[key] = moved;
         }
+        /// <summary>Kept until Unity loads the scripts again, because the panel counts anew whenever anything on the avatar changes.</summary>
+        static readonly Dictionary<(int mesh, int vertices, int shapes, int changes), long> Moved = new Dictionary<(int, int, int, int), long>();
 
         static bool Moves(Vector3 v) => v.x != 0 || v.y != 0 || v.z != 0;
     }

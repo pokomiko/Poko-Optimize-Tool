@@ -42,9 +42,17 @@ namespace PokoOptimizedTool
         {
             var scan = Look();
             if (_ranksOf == scan && _ranksPlan == _plan) return _ranks;
-            _ranks = PokoRanks.Measure(Avatar, Mobile);
+            _ranks = Measure(Mobile);
             _ranksOf = scan; _ranksPlan = _plan;
             return _ranks;
+        }
+
+        /// <summary>With the forecast that the panel shows, so that counting does not make a new one.</summary>
+        PokoRanks Measure(bool mobile)
+        {
+            PokoUploadCount.Calm = true;
+            try { return PokoRanks.Measure(Avatar, mobile); }
+            finally { PokoUploadCount.Calm = false; }
         }
 
         void Rank()

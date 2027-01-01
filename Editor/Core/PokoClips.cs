@@ -19,13 +19,15 @@ namespace PokoOptimizedTool
         public readonly Dictionary<string, Vector3> Scales = new Dictionary<string, Vector3>();
         static readonly HashSet<string> None = new HashSet<string>();
 
-        public PokoClips(GameObject root) : this(All(root)) { }
+        /// <param name="curves">Reads the curves of a clip, for a caller that has read them before.</param>
+        public PokoClips(GameObject root, Func<AnimationClip, EditorCurveBinding[]> curves = null) : this(All(root), curves) { }
 
-        public PokoClips(IEnumerable<AnimationClip> clips)
+        public PokoClips(IEnumerable<AnimationClip> clips, Func<AnimationClip, EditorCurveBinding[]> curves = null)
         {
+            curves = curves ?? AnimationUtility.GetCurveBindings;
             foreach (var clip in clips)
             {
-                foreach (var b in AnimationUtility.GetCurveBindings(clip)) { Add(b); if (b.propertyName.StartsWith("m_LocalScale.", StringComparison.Ordinal)) Scale(clip, b); }
+                foreach (var b in curves(clip)) { Add(b); if (b.propertyName.StartsWith("m_LocalScale.", StringComparison.Ordinal)) Scale(clip, b); }
                 foreach (var b in AnimationUtility.GetObjectReferenceCurveBindings(clip))
                 {
                     Add(b);
