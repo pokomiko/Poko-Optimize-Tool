@@ -179,12 +179,14 @@ namespace PokoOptimizedTool.FunctionalTests
             Assert.SequenceEqual(new[] { "Base", "Defaults", PokoInfo.Title }, a.LayerNames, "layers");
         }
 
-        [Test("MergeToggleLayers: toggles stay when the layer below them has other values than the avatar")]
-        public void KeepsTogglesAboveOtherValues()
+        [Test("MergeToggleLayers: toggles become one when the layer below them has other values than the avatar")]
+        public void MergesTogglesAboveOtherValues()
         {
             var a = Reactive(0);
+            // the merged layer takes the values of the layer below, and Baked compares the looks before and after
             a.Baked("MergeToggleLayers");
-            Assert.SequenceEqual(new[] { "Base", "Defaults", "Shirt", "Shoes" }, a.LayerNames, "layers");
+            a.Expect("log.toggleLayers", "2");
+            Assert.SequenceEqual(new[] { "Base", "Defaults", PokoInfo.Title }, a.LayerNames, "layers");
         }
 
         [Test("MergeToggleLayers: a whole number that the animator has with decimals counts like one without")]
