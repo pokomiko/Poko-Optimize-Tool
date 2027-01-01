@@ -35,7 +35,7 @@
 </p>
 
 <p align="center">
-  <a href="https://pokomiko.github.io/Poko-Optimize-Tool/video/promo.mp4"><img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/promo.webp" width="720" alt="Promo video: an avatar with many outfits becomes lighter and looks the same"></a><br>
+  <a href="https://pokomiko.github.io/Poko-Optimize-Tool/video/promo.mp4"><picture><source type="image/avif" srcset="https://pokomiko.github.io/Poko-Optimize-Tool/images/promo.avif"><img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/promo.webp" width="720" alt="Promo video: an avatar with many outfits becomes lighter and looks the same"></picture></a><br>
   <a href="https://pokomiko.github.io/Poko-Optimize-Tool/video/promo.mp4">Watch the video with sound (45 seconds) · 音声付きの動画を見る（45秒）</a><br>
   <a href="#how-each-function-works">How does it work? See the second video · どうして軽くなるの？ 仕組みの動画へ</a>
 </p>
