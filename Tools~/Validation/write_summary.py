@@ -65,6 +65,7 @@ def main():
     parser.add_argument("--tag", default=None)
     parser.add_argument("--commit-sha", default=None)
     parser.add_argument("--results", default="test-results/offline-tests.json")
+    parser.add_argument("--functional-results", default=None)
     parser.add_argument("--vpm-results", default=None)
     parser.add_argument("--checksums", default=None)
     parser.add_argument("--dist-dir", default=None)
@@ -109,6 +110,9 @@ def main():
         _render_test_table(lines, "Offline & Regression Tests (C#)", _load_json(args.results))
     elif args.results and not (args.release_summary or args.vpm_publish_summary or args.vpm_live_summary):
         _render_test_table(lines, "Offline & Regression Tests (C#)", None)
+
+    if args.functional_results:
+        _render_test_table(lines, "Functional Tests of the Optimizer (C#)", _load_json(args.functional_results))
 
     vpm_tests = _load_json(args.vpm_results) if args.vpm_results else None
     if vpm_tests is not None:
