@@ -55,21 +55,49 @@ namespace PokoOptimizedTool
         /// <summary>Joins a set, or as much of it as looks the same. False when all of them stay apart.</summary>
         bool Join(List<Renderer> set)
         {
+            var alone = set.Where(r => r is SkinnedMeshRenderer).ToList();
             // see-through meshes are sorted by distance as long as they are separate, so joining them needs a look
-            if (set.Count > 1 && (_o.Look != null || PokoMeshes.Quiet(set)) && Build(set)) return true;
-            var merged = false;
-            var parts = set.Count > 1 ? PokoMeshes.Apart(set) : new List<List<Renderer>> { set };
-            foreach (var part in parts)
-            {
-                // a set that is its only part was just tried
-                if (parts.Count > 1 && part.Count > 1 && part.Any(r => r is SkinnedMeshRenderer) && Build(part)) { merged = true; continue; }
-                foreach (var r in part) if (r is SkinnedMeshRenderer) Build(new List<Renderer> { r });
-            }
+            var merged = JoinParts(set, (part, keep) => (_o.Look != null || PokoMeshes.Quiet(part)) && Build(part, keep), alone);
+            foreach (var r in alone) Build(new List<Renderer> { r });
             return merged;
         }
 
+        /// <summary>Joins all of them. When that looks different it finds the one that does not fit, so that one mesh does not keep all the others apart.</summary>
+        /// <param name="build">Joins these, or only tries it when the second value is false. False when they have to stay as they are.</param>
+        /// <param name="alone">Those that became a part of something are taken out of this list.</param>
+        internal static bool JoinParts(List<Renderer> set, Func<List<Renderer>, bool, bool> build, List<Renderer> alone)
+        {
+            // the first one has to be a mesh with bones, because only such a mesh can take in others
+            var rest = set.OrderBy(r => r is SkinnedMeshRenderer ? 0 : 1).ToList();
+            if (rest.Count < 2 || !(rest[0] is SkinnedMeshRenderer)) return false;
+            bool Joined() { if (!build(rest, true)) return false; alone.RemoveAll(rest.Contains); return true; }
+            if (Joined()) return true;
+            var merged = false;
+            var parts = PokoMeshes.Apart(set);
+            if (parts.Count > 1) { foreach (var part in parts) merged |= JoinParts(part, build, alone); return merged; }
+            var misfits = new List<Renderer>();
+            do
+            {
+                // the first so many fit together, and with the next one they do not
+                int fit = 1, wrong = rest.Count;
+                while (wrong - fit > 1) { var half = (fit + wrong) / 2; if (build(rest.Take(half).ToList(), false)) fit = half; else wrong = half; }
+                // two that do not fit together: when the others fit without the first one, it is that one
+                if (fit == 1 && rest.Count > 2 && rest[1] is SkinnedMeshRenderer)
+                {
+                    var first = rest[0];
+                    rest.RemoveAt(0);
+                    if (merged = Joined()) { misfits.Add(first); break; }
+                    rest.Insert(0, first);
+                }
+                misfits.Add(rest[fit]);
+                rest.RemoveAt(fit);
+                // ponytail: every one of them costs several pictures, so after a few the rest stays apart. Raise it if avatars show up where that loses merges
+            } while (rest.Count > 1 && !(merged = Joined()) && misfits.Count < 8);
+            return merged | JoinParts(misfits, build, alone);
+        }
+
         /// <summary>True for a mesh without bones that can become a part of a skinned one. Its object stays as a bone, so it may move and have a name that others know.</summary>
-        bool IsLoose(MeshRenderer r) => r.transform != _o.Root.transform && PokoMeshes.WhySlotsFixed(_o, r) == null && !r.GetComponents<Component>().Any(Usage.IsComponentReferenced) && !r.sharedMaterials.Any(m => m && PokoMeshes.SpecialShader(m));
+        bool IsLoose(MeshRenderer r) => r.transform != _o.Root.transform && PokoMeshes.WhySlotsFixed(_o, r) == null && !r.GetComponents<Component>().Any(Usage.IsComponentReferenced) && !r.sharedMaterials.Any(m => m && PokoMeshes.SpecialShader(m)) && !PokoMeshes.UsesPlace(_o, r);
 
         bool IsFree(SkinnedMeshRenderer r)
         {
@@ -95,7 +123,7 @@ namespace PokoOptimizedTool
                 }
                 foreach (var b in AnimationUtility.GetObjectReferenceCurveBindings(clips[i])) if (paths.Contains(b.path)) _swaps.Add(b.path);
             }
-            var others = PokoClips.Finished(_o.Root).Except(clips).ToArray();
+            var others = _o.Clips.Read.Except(clips).ToArray();
             _foreign = new PokoClips(others);
             if (others.Length > 0) _o.Report.Debug("[clips] not in the avatar's controllers: " + string.Join(", ", others.Take(20).Select(c => c.name)));
         }
@@ -135,7 +163,7 @@ namespace PokoOptimizedTool
             {
                 var key = Together(r);
                 // when the bounds are measured again in every frame, the bone that carries them does not matter
-                var home = key == null ? null : result.Where(x => x.key == key && Skin(x.set[0]) == Skin(r) && !(IsFixed(r) && x.set.Any(IsFixed)) && !x.set.Any(s => FixedNames(s).Overlaps(FixedNames(r)) || Disturbs(s, r) || Disturbs(r, s))
+                var home = key == null ? null : result.Where(x => x.key == key && Skin(x.set[0]) == Skin(r) && (r.rootBone && r.rootBone == x.set[0].rootBone || !PokoMeshes.UsesPlace(_o, r) && !x.set.Any(s => PokoMeshes.UsesPlace(_o, s))) && !(IsFixed(r) && x.set.Any(IsFixed)) && !x.set.Any(s => FixedNames(s).Overlaps(FixedNames(r)) || Disturbs(s, r) || Disturbs(r, s))
                     && (Follows(r) == Follows(x.set[0]) || r.probeAnchor && (r.updateWhenOffscreen || x.set.Any(s => s.updateWhenOffscreen)))).Select(x => x.set).FirstOrDefault();
                 if (home != null) home.Add(r); else result.Add((key, new List<SkinnedMeshRenderer> { r }));
             }
@@ -170,7 +198,7 @@ namespace PokoOptimizedTool
         {
             var path = Usage.Path(r.transform);
             // animations only find the first of two objects with the same name, so what this one does can not be read from them
-            if (!Usage.IsReachedByPath(r.transform)) return null;
+            if (!Usage.IsReachedByPath(r.transform) || r.sharedMaterials.Any(m => m && PokoMeshes.SpecialShader(m))) return null;
             if (_swaps.Contains(path) || _foreign.Properties(path).Count > 0 || r is SkinnedMeshRenderer && Usage.AnimatedProperties(r.transform).Any(p => p.StartsWith("m_Local") || p.StartsWith("localEuler"))) return null;
             var shown = new SortedSet<string>(StringComparer.Ordinal);
             for (var t = r.transform; t && t != _o.Root.transform; t = t.parent)
@@ -277,7 +305,8 @@ namespace PokoOptimizedTool
         sealed class Mover { public int Part, Index; public string Name; public float Scale = 1, Frame; public bool Fixed; }
 
         /// <summary>Builds one mesh out of these, with only the shapes and bones that do something. False when nothing changed or when it would look different.</summary>
-        bool Build(List<Renderer> set)
+        /// <param name="keep">False to only find out whether several of them can be joined.</param>
+        bool Build(List<Renderer> set, bool keep = true)
         {
             var skinned = set.OfType<SkinnedMeshRenderer>().ToList();
             var host = skinned.FirstOrDefault(IsFixed) ?? skinned[0];
@@ -382,6 +411,7 @@ namespace PokoOptimizedTool
                 }
                 finally { if (trial) Object.DestroyImmediate(trial); }
             }
+            if (!keep) { _o.Store.Drop(built.Mesh); return true; }
             MoveEyelids(set, shapes);
             Fill(host);
             foreach (var kv in map) _map[kv.Key] = kv.Value;

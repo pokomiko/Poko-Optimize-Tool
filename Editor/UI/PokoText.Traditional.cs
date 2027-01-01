@@ -114,6 +114,7 @@ namespace PokoOptimizedTool
             Traditional.Add("ui.failed", "複製體建立失敗，已經移除。原模型沒有改變。\n\n{0}\n\n按 Debug 查看詳細內容。");
             Traditional.Add("ui.tooManyPb", "還剩 {0} 個 PhysBone 和 {1} 個 PhysBone Collider，而 VRChat 各自最多允許 {2} 個。請減少服裝，或選擇 High 預設集。");
             Traditional.Add("ui.sdkCount", "VRCSDK 會按 {1} 個 PhysBone 計算，而不是 {0} 個（上限 {2}）。");
+            Traditional.Add("ui.pbWaits", "模型已變更，稍後會重新計算。");
             Traditional.Add("ui.pbOver", "此模型有 {0} 個 PhysBone 和 {1} 個 PhysBone Collider，而 VRCSDK 各自最多只能建置 {2} 個。請使用 Apply on Upload，或上傳最佳化後的複製體。");
             Traditional.Add("ui.issues", "可能導致上傳停止的物件：{0}\n點選即可選取，將游標停在上面可查看處理方法。");
             Traditional.Add("ui.issues.ask", "以下物件可能導致上傳停止：\n\n{0}\n\n請先在原模型上修復，複製體會帶有同樣的問題。");
@@ -288,6 +289,7 @@ namespace PokoOptimizedTool
             Traditional.Add("log.sameShapes", "{0}：合併了 {1} 個同步變化的 Blendshape");
             Traditional.Add("log.slots", "{0}：Material Slot {1} → {2}");
             Traditional.Add("log.sameMaterials", "合併了 {0} 個外觀相同的 Material");
+            Traditional.Add("log.sameTextures", "共用相同的貼圖，去掉 {0} 張：減少 {1} MB");
             Traditional.Add("log.sheet", "{0}：合併 {1} 個 Material 的 Texture，剩 {2} 個。Atlas {3}，{4} → {5} MB");
             Traditional.Add("log.crop", "{0}：裁掉 Texture 的空白區域，{1} → {2} MB");
             Traditional.Add("log.unusedTextures", "移除了 {0} 個已關閉效果的 Texture");

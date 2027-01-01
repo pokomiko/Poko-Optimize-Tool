@@ -48,6 +48,9 @@ namespace PokoOptimizedTool
             }
         }
 
+        /// <summary>The same for a step that says whether it changed something. False also when it was left out.</summary>
+        public bool Change(Func<bool> step) { var changed = false; return Run(() => changed = step()) && changed; }
+
         AnimatorController Fx => _avatar && _avatar.baseAnimationLayers != null
             ? _avatar.baseAnimationLayers.Where(l => l.type == VRCAvatarDescriptor.AnimLayerType.FX && !l.isDefault).Select(l => l.animatorController as AnimatorController).FirstOrDefault(c => c) : null;
 
@@ -238,12 +241,13 @@ namespace PokoOptimizedTool
         /// <summary>A layer that only depends on the present values of its parameters. One result for every combination of them.</summary>
         sealed class Toggle { public int Layer; public Choice[] Choices; public AnimatorState[] Results; public HashSet<int> Bindings; }
 
-        public void Layers()
+        /// <summary>This and the other steps return false when they changed nothing.</summary>
+        public bool Layers()
         {
             var fx = Fx;
-            if (!fx) return;
+            if (!fx) return false;
             var layers = fx.layers;
-            if (layers.Any(l => l.syncedLayerIndex >= 0)) return;
+            if (layers.Any(l => l.syncedLayerIndex >= 0)) return false;
             var controls = Controllers().SelectMany(c => c.layers).SelectMany(l => Behaviours(l.stateMachine)).OfType<VRCAnimatorLayerControl>().Where(c => c.playable == VRC.SDKBase.VRC_AnimatorLayerControl.BlendableLayer.FX).ToArray();
             var faded = new HashSet<int>(controls.Select(c => c.layer));
             var first = _o.Settings.KeepMmd ? 3 : 1;
@@ -295,7 +299,7 @@ namespace PokoOptimizedTool
                     useless = remove.Count;
                 }
             }
-            if (remove.Count + toggles.Count == 0) return;
+            if (remove.Count + toggles.Count == 0) return false;
 
             fx = Own(fx);
             // the copy has its own states, so read the same layers again
@@ -333,6 +337,7 @@ namespace PokoOptimizedTool
             fx.layers = layers.Where((l, i) => !remove.Contains(i)).ToArray();
             if (useless > 0) _o.Report.Done(PokoZone.Animator, "log.uselessLayers", useless);
             if (copies.Count > 0) _o.Report.Done(PokoZone.Animator, "log.toggleLayers", copies.Count);
+            return true;
         }
 
         /// <summary>True when every state writes everything the layer changes, so that nothing depends on write defaults.</summary>
@@ -797,10 +802,10 @@ namespace PokoOptimizedTool
         }
 
         /// <summary>Takes away curves for things the avatar does not have, and parameters that nothing in the controller reads.</summary>
-        public void Leftovers()
+        public bool Leftovers()
         {
             var fx = Fx;
-            if (!fx || fx.layers.Any(l => l.syncedLayerIndex >= 0)) return;
+            if (!fx || fx.layers.Any(l => l.syncedLayerIndex >= 0)) return false;
             var objects = new Dictionary<string, List<Transform>>();
             foreach (var t in _o.Root.GetComponentsInChildren<Transform>(true))
             {
@@ -827,24 +832,25 @@ namespace PokoOptimizedTool
             // face tracking and other components send values to parameters they know by name, and tools check at the end that these still exist
             read.UnionWith(fx.parameters.Select(p => p.name).Where(n => _o.Usage.IsNamedInComponent(n)));
             var spare = fx.parameters.Count(p => !read.Contains(p.name));
-            if (spare == 0) return;
+            if (spare == 0) return curves > 0;
             fx = Own(fx);
             fx.parameters = fx.parameters.Where(p => read.Contains(p.name)).ToArray();
             _o.Report.Done(PokoZone.Animator, "log.parameters", spare);
+            return true;
         }
 
         // ---------------------------------------------------------------- PhysBones of hidden clothes
 
         /// <summary>Lets the animation that hides a piece of clothing also stop the PhysBones that only move this piece.</summary>
-        public void StopHiddenPhysBones()
+        public bool StopHiddenPhysBones()
         {
             var fx = Fx;
-            if (!fx) return;
+            if (!fx) return false;
             var root = _o.Root.transform;
             HashSet<string> Switched(IEnumerable<AnimationClip> clips) => new HashSet<string>(clips.Distinct().SelectMany(_o.CurvesOf).Where(b => b.type == typeof(GameObject) && b.propertyName == "m_IsActive").Select(b => b.path));
             var switched = Switched(fx.animationClips);
             switched.ExceptWith(Switched(Controllers().Where(c => c != fx).SelectMany(c => c.animationClips)));
-            if (switched.Count == 0) return;
+            if (switched.Count == 0) return false;
 
             var movedBy = new Dictionary<Transform, List<SkinnedMeshRenderer>>();
             foreach (var r in _o.Root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
@@ -883,7 +889,7 @@ namespace PokoOptimizedTool
                 list.Add(EditorCurveBinding.FloatCurve(_o.Usage.Path(t), p.GetType(), "m_Enabled"));
                 enable.Add((p, owner.gameObject.activeSelf));
             }
-            if (enable.Count == 0) return;
+            if (enable.Count == 0) return false;
 
             var copies = new Dictionary<AnimationClip, AnimationClip>();
             foreach (var clip in fx.animationClips.Where(c => c).Distinct())
@@ -898,6 +904,7 @@ namespace PokoOptimizedTool
             Replace(Own(fx), copies);
             foreach (var e in enable) e.PhysBone.enabled = e.On;
             _o.Report.Done(PokoZone.PhysBone, "log.pbHidden", enable.Count);
+            return true;
         }
     }
 }

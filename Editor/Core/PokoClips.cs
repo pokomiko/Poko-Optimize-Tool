@@ -17,6 +17,8 @@ namespace PokoOptimizedTool
         public readonly HashSet<string> Own = new HashSet<string>();
         /// <summary>The largest scale that the clips give an object, by its path.</summary>
         public readonly Dictionary<string, Vector3> Scales = new Dictionary<string, Vector3>();
+        /// <summary>The clips that all of this was read from.</summary>
+        public readonly AnimationClip[] Read;
         static readonly HashSet<string> None = new HashSet<string>();
 
         /// <param name="curves">Reads the curves of a clip, for a caller that has read them before.</param>
@@ -25,7 +27,8 @@ namespace PokoOptimizedTool
         public PokoClips(IEnumerable<AnimationClip> clips, Func<AnimationClip, EditorCurveBinding[]> curves = null)
         {
             curves = curves ?? AnimationUtility.GetCurveBindings;
-            foreach (var clip in clips)
+            Read = clips.ToArray();
+            foreach (var clip in Read)
             {
                 foreach (var b in curves(clip)) { Add(b); if (b.propertyName.StartsWith("m_LocalScale.", StringComparison.Ordinal)) Scale(clip, b); }
                 foreach (var b in AnimationUtility.GetObjectReferenceCurveBindings(clip))

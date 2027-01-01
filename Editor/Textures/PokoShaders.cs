@@ -65,6 +65,8 @@ namespace PokoOptimizedTool
         public virtual bool HasNoEffect(Material m, string property, ISet<string> animated = null) => false;
         /// <summary>False when both materials carry different instructions for the shader (for example which settings Poiyomi keeps animated).</summary>
         public virtual bool SameTags(Material a, Material b) => true;
+        /// <summary>True when an effect measures from the place of the mesh itself, so it would move when the mesh becomes a part of another one.</summary>
+        public virtual bool UsesPlace(Material m, ISet<string> animated) => false;
         /// <summary>False when the shader ignores the tiling of its main texture.</summary>
         public virtual bool MainHasTiling => true;
         /// <summary>True when the alpha of this texture can be seen.</summary>
@@ -262,8 +264,14 @@ namespace PokoOptimizedTool
         static bool AudioLinkReadsUv(Material m, ISet<string> animated) => AudioLinkWorks(m, animated) &&
             (Moves(animated, "_AudioLinkUVMode") || Moves(animated, "_AudioLinkVertexUVMode") || F(m, "_AudioLinkUVMode") >= 2 && F(m, "_AudioLinkUVMode") <= 4
              || (F(m, "_AudioLink2Vertex") != 0 || Moves(animated, "_AudioLink2Vertex")) && F(m, "_AudioLinkVertexUVMode") >= 2);
-        // where it is off none of its settings count, so this has to be compared on its own
-        public override bool SameTags(Material a, Material b) => AudioLinkWorks(a, null) == AudioLinkWorks(b, null);
+        // where one of these is off none of its settings count, so this has to be compared on its own
+        public override bool SameTags(Material a, Material b) => AudioLinkWorks(a, null) == AudioLinkWorks(b, null) && IdMaskWorks(a, null) == IdMaskWorks(b, null) && UdimWorks(a, null) == UdimWorks(b, null);
+
+        /// <summary>A sound that runs away from a point, for the color or for the vertices, and a dissolve that does the same.</summary>
+        public override bool UsesPlace(Material m, ISet<string> animated) =>
+            AudioLinkWorks(m, animated) && (F(m, "_AudioLinkUVMode") == 5 || Moves(animated, "_AudioLinkUVMode")
+                || (F(m, "_AudioLink2Vertex") != 0 || Moves(animated, "_AudioLink2Vertex")) && (F(m, "_AudioLinkVertexUVMode") == 1 || Moves(animated, "_AudioLinkVertexUVMode")))
+            || Dissolves.Any(d => m.HasProperty(d + "Params") && !HasNoEffect(m, d + "Params", animated) && (Mathf.Round(m.GetVector(d + "Params").x) == 3 || Moves(animated, d + "Params")));
 
         static bool IdMaskWorks(Material m, ISet<string> animated) => Moves(animated, "_IDMask") || F(m, "_IDMaskCompile") != 0 && (F(m, "_IDMaskControlsDissolve") != 0 || Enumerable.Range(1, 8).Any(i => F(m, "_IDMask" + i) != 0));
         static bool UdimWorks(Material m, ISet<string> animated) => Moves(animated, "_UDIMDiscard") || F(m, "_UDIMDiscardCompile") != 0 && Enumerable.Range(0, 16).Any(i => F(m, "_UDIMDiscardRow" + i / 4 + "_" + i % 4) != 0);

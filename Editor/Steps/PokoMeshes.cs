@@ -79,15 +79,29 @@ namespace PokoOptimizedTool
             if (s ? Usage.IsAnimated(r.transform) : Usage.AnimatedProperties(r.transform).Any(p => p == "m_IsActive" || p == "m_Enabled" || p.StartsWith("material.") || p.StartsWith("m_Materials"))) return "why.animated";
             if (Usage.ReferencesTo(r.transform).Any(c => c.transform != r.transform) || s && PokoFinish.Dances(_o, s)) return "why.referenced";
             if (r.sharedMaterials.Any(m => m && SpecialShader(m))) return "why.shader";
-            return null;
+            // without a root bone the merged mesh measures from another place
+            return !(s && s.rootBone) && UsesPlace(_o, r) ? "why.shader" : null;
         }
 
-        internal static bool SpecialShader(Material m)
+        /// <summary>True when a mesh with this material can not be joined with others.</summary>
+        internal static bool SpecialShader(Material m) => NeedsNumbers(m) || m.GetTag("DisableBatching", false, "False") == "True";
+
+        /// <summary>Pictures in which a shader looks up every vertex by its number: VRCFury SPS and Thry's TPS.</summary>
+        static readonly string[] ByNumber = { "_SPS_Bake", "_TPS_BakedMesh" };
+
+        /// <summary>True when the shader knows vertices by their number. A mesh that is built again gives them new ones, so it has to stay as it is.</summary>
+        internal static bool NeedsNumbers(Material m)
         {
             var n = m.shader.name.ToLowerInvariant();
-            // hides vertices by their number, and the numbers change
-            if (m.HasProperty("_IDMaskCompile") && m.GetFloat("_IDMaskCompile") != 0 && m.HasProperty("_IDMaskFrom") && m.GetFloat("_IDMaskFrom") == 8) return true;
-            return n.Contains("penetrat") || n.Contains("orifice") || m.GetTag("DisableBatching", false, "False") == "True";
+            if (n.Contains("penetrat") || n.Contains("orifice") || ByNumber.Any(p => m.HasProperty(p) && m.GetTexture(p))) return true;
+            return m.HasProperty("_IDMaskCompile") && m.GetFloat("_IDMaskCompile") != 0 && m.HasProperty("_IDMaskFrom") && m.GetFloat("_IDMaskFrom") == 8;
+        }
+
+        /// <summary>True when a material of this renderer measures from the place of the mesh itself. That is the root bone, or the object of a mesh without bones.</summary>
+        internal static bool UsesPlace(PokoOptimizer o, Renderer r)
+        {
+            var animated = AnimatedSettings(o, r);
+            return r.sharedMaterials.Any(m => m && PokoShader.Of(m).UsesPlace(m, animated));
         }
 
         public static bool PlainMesh(Renderer r)
@@ -431,6 +445,7 @@ namespace PokoOptimizedTool
             if (!(r is SkinnedMeshRenderer || r is MeshRenderer)) return "why.particle";
             if (PokoStats.EditorOnly(r.transform, o.Root.transform) || !PlainMesh(r)) return "why.format";
             if (!PokoMeshBuilder.Part.Of(r).Mesh.isReadable) return "why.unreadable";
+            if (r.sharedMaterials.Any(m => m && NeedsNumbers(m))) return "why.shader";
             if (!r.GetComponents<Component>().All(c => c && (c is Transform || c == r || c is MeshFilter || c is VRC.Dynamics.VRCPhysBoneBase || SafeReferences.Contains(c.GetType().Name)))) return "why.component";
             if (!o.Usage.ReferencesTo(r.transform).All(c => SafeReferences.Contains(c.GetType().Name) || c is SkinnedMeshRenderer || c is VRC.Dynamics.VRCPhysBoneBase)) return "why.referenced";
             return o.Usage.AnimatedProperties(r.transform).Any(p => p.StartsWith("m_Materials")) ? "why.slotsFixed" : null;

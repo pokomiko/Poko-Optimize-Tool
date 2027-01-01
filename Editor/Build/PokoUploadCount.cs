@@ -107,8 +107,23 @@ namespace PokoOptimizedTool
         {
             var key = new StringBuilder();
             foreach (var g in s.Excluded) if (g) key.Append('|').Append(g.GetInstanceID());
+            void Changed(Object o) => key.Append('|').Append(o ? o.GetInstanceID() : 0).Append(':').Append(o ? EditorUtility.GetDirtyCount(o) : 0);
             foreach (var c in avatar.GetComponentsInChildren<Component>(true))
+            {
                 if (c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase) key.Append('|').Append(c.GetInstanceID()).Append(':').Append(EditorUtility.GetDirtyCount(c)).Append(PokoStats.EditorOnly(c.transform, avatar.transform) ? "-" : "+").Append(c.transform.parent ? c.transform.parent.GetInstanceID() : 0);
+                // a menu of another tool can need a PhysBone, and a mesh can move with it. The settings of this tool are in the key already
+                else if (c is MonoBehaviour && !(c is PokoOptimizedAvatar)) Changed(c);
+                else if (c is SkinnedMeshRenderer skin) Changed(skin.sharedMesh);
+            }
+            // what an animation changes has to stay
+            if (avatar.TryGetComponent<VRCAvatarDescriptor>(out var d))
+                foreach (var layers in new[] { d.baseAnimationLayers, d.specialAnimationLayers })
+                    foreach (var l in layers ?? new VRCAvatarDescriptor.CustomAnimLayer[0])
+                    {
+                        if (!l.animatorController) continue;
+                        Changed(l.animatorController);
+                        foreach (var clip in l.animatorController.animationClips) Changed(clip);
+                    }
             key.Append('|');
             // what is switched off can be removed or stays alone
             foreach (var t in avatar.GetComponentsInChildren<Transform>(true)) key.Append(t.gameObject.activeSelf ? '1' : '0');

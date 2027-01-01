@@ -339,12 +339,13 @@ namespace PokoOptimizedTool
         {
             const int most = PokoUploadCount.Most;
             var stats = Look().Stats;
+            var old = _planWaits ? "\n" + T("ui.pbWaits") : "";
             if (_plan == null)
             {
                 if (stats.PhysBones > most || stats.Colliders > most) S.Message(PokoText.Format("ui.pbOver", stats.PhysBones, stats.Colliders, most), S.Orange, "console.warnicon.sml");
             }
-            else if (!_plan.Fits) S.Message(PokoText.Format("ui.tooManyPb", _plan.After, _plan.CollidersAfter, most), S.Red, "console.erroricon.sml");
-            else if (_plan.After < _plan.Before && !_simple) S.Message(PokoText.Format("ui.sdkCount", _plan.Before, _plan.After, most), S.Green, "console.infoicon.sml");
+            else if (!_plan.Fits) S.Message(PokoText.Format("ui.tooManyPb", _plan.After, _plan.CollidersAfter, most) + old, S.Red, "console.erroricon.sml");
+            else if (_plan.After < _plan.Before && !_simple) S.Message(PokoText.Format("ui.sdkCount", _plan.Before, _plan.After, most) + old, S.Green, "console.infoicon.sml");
         }
 
         /// <summary>The avatar as it is now, in six small fields.</summary>

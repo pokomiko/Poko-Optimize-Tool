@@ -326,7 +326,8 @@ namespace UnityEngine
         public virtual int height { get => m_Height; set => m_Height = value; }
         public GraphicsFormat graphicsFormat => m_Format;
         public int mipmapCount => m_MipCount;
-        public Hash128 imageContentsHash => default;
+        /// <summary>Equal for equal pictures. The tests say which ones are.</summary>
+        public Hash128 imageContentsHash { get; internal set; }
         public TextureWrapMode wrapMode { get => m_WrapU; set => m_WrapU = m_WrapV = value; }
         public TextureWrapMode wrapModeU { get => m_WrapU; set => m_WrapU = value; }
         public TextureWrapMode wrapModeV { get => m_WrapV; set => m_WrapV = value; }
