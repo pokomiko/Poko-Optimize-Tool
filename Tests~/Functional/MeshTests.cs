@@ -8,6 +8,7 @@ namespace nadena.dev.modular_avatar.core
     /// <summary>The optimizer knows the components of Modular Avatar by their names and reads their fields by name.</summary>
     public sealed class AvatarObjectReference { public string referencePath = ""; public GameObject targetObject; }
     public sealed class BlendshapeBinding { public AvatarObjectReference ReferenceMesh = new AvatarObjectReference(); public string Blendshape = "", LocalBlendshape = ""; }
+    public sealed class ModularAvatarObjectToggle : MonoBehaviour { public List<AvatarObjectReference> Objects = new List<AvatarObjectReference>(); }
     public sealed class ModularAvatarBlendshapeSync : MonoBehaviour { public List<BlendshapeBinding> Bindings = new List<BlendshapeBinding>(); }
 }
 
@@ -119,16 +120,42 @@ namespace PokoOptimizedTool.FunctionalTests
             Assert.AreEqual(1, a.Count<MeshRenderer>(), "the hat");
         }
 
-        // Records what happens today, which may not be what is wanted: PokoUsage counts the root bone of a mesh as a reference, so
-        // ActivityDomain stops there and everything that hangs on the skeleton counts as being shown separately.
-        [Test("MergeStaticMeshes: an accessory below the root bone is left alone (present behavior)")]
-        public void LeavesAccessoriesBelowRootBone()
+        [Test("MergeStaticMeshes: an accessory on the skeleton joins and still follows its bone")]
+        public void MergesAccessoriesOnTheSkeleton()
         {
-            var a = new TestAvatar();
-            a.Skinned("Shirt", TestAvatar.Material("Red"));
-            TestAvatar.Static("Hat", a.Chest, TestAvatar.Material("Blue"));
-            a.Outfit("MergeMeshes", "MergeStaticMeshes");
-            Assert.AreEqual(1, a.Count<MeshRenderer>(), "the hat");
+            foreach (var on in new[] { "root bone", "probe anchor", "PhysBone" })
+            {
+                var a = new TestAvatar();
+                var shirt = a.Skinned("Shirt", TestAvatar.Material("Red"));
+                var bone = a.Chest;
+                if (on == "probe anchor") shirt.probeAnchor = a.Chest;
+                if (on == "PhysBone")
+                {
+                    bone = TestAvatar.Chain("Move", a.Chest, 2)[0];
+                    a.Hips.gameObject.AddComponent<VRC.SDK3.Dynamics.PhysBone.Components.VRCPhysBone>().rootTransform = bone;
+                }
+                TestAvatar.Static("Hat", bone, TestAvatar.Material("Blue"));
+                a.Outfit("MergeMeshes", "MergeStaticMeshes");
+                a.Expect("log.merged", "Avatar_Merged 2 Hat, Shirt");
+                Assert.AreEqual(bone, a.Find("Hat").parent, on + ": the accessory stays on its bone");
+            }
+        }
+
+        [Test("MergeStaticMeshes: an accessory below something that can be hidden stays apart")]
+        public void KeepsAccessoriesThatCanBeHidden()
+        {
+            foreach (var why in new[] { "animated", "component", "hidden" })
+            {
+                var a = new TestAvatar();
+                a.Skinned("Shirt", TestAvatar.Material("Red"));
+                var holder = TestAvatar.Bone("Holder", a.Chest);
+                TestAvatar.Static("Hat", holder, TestAvatar.Material("Blue"));
+                if (why == "animated") a.ToggleObject("Hat", "Hips/Chest/Holder");
+                if (why == "component") a.Root.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarObjectToggle>().Objects.Add(new nadena.dev.modular_avatar.core.AvatarObjectReference { targetObject = holder.gameObject });
+                if (why == "hidden") holder.gameObject.SetActive(false);
+                a.Outfit("MergeMeshes", "MergeStaticMeshes");
+                Assert.AreEqual(1, a.Count<MeshRenderer>(), why);
+            }
         }
 
         [Test("RemoveBlendShapes: unused shapes go, and one that is always on becomes part of the mesh")]

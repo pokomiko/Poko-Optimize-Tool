@@ -300,7 +300,8 @@ namespace PokoOptimizedTool
             for (var a = t.parent; a; a = a.parent)
             {
                 if (a == Root.transform) return a;
-                if (!a.gameObject.activeSelf || ReferencesTo(a).Any() || AnimatedProperties(a).Contains("m_IsActive")) return a;
+                // a mesh, a PhysBone or a collider only follows the object it points at and never switches it
+                if (!a.gameObject.activeSelf || ReferencesTo(a).Any(c => !(c is Renderer || c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase)) || AnimatedProperties(a).Contains("m_IsActive")) return a;
                 if (a.GetComponents<Component>().Any(c => !c || !(c is Transform || c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase))) return a;
             }
             return Root.transform;
