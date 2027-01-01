@@ -30,6 +30,7 @@ namespace PokoOptimizedTool
             Traditional.Add("tip.leftover", "最佳化複本被手動刪除或用 Undo 復原後留下的檔案。本專案的場景、Prefab 和其他檔案都沒有使用它們。\n\n確認後會移到資源回收筒。");
             Traditional.Add("ui.leftover.ask", "要把這些未使用的資料夾移到資源回收筒嗎？\n\n{0}\n\n之後無法再用 Undo 或 Redo 恢復對應的複本。");
             Traditional.Add("log.filesKept", "{0} 中的檔案仍被其他內容使用（例如 Prefab 或另一個複本），因此已保留。");
+            Traditional.Add("log.filesGone", "{0} 透過 Undo 恢復了，但檔案已在資源回收筒中，因此再次移除。");
             Traditional.Add("ui.isClone", "這是「{0}」最佳化後的複製體。");
             Traditional.Add("ui.isLostClone", "這是最佳化後的複製體，但場景中已找不到原模型。");
             Traditional.Add("ui.toOriginal", "轉到原模型");
@@ -164,7 +165,7 @@ namespace PokoOptimizedTool
             Traditional.Add("ui.fromClone", "複製體");
             Traditional.Add("ui.fromUpload", "上次上傳");
             Traditional.Add("tip.fromClone", "顯示場景中複製體的結果。");
-            Traditional.Add("tip.fromUpload", "顯示上次上傳此模型時 Apply on Upload 所做的內容。");
+            Traditional.Add("tip.fromUpload", "顯示此模型或其複製體上次上傳的結果。");
             Traditional.Add("ui.noResult", "還沒有結果。按上面的按鈕即可查看模型能減輕多少。");
             Traditional.Add("ui.before", "最佳化前");
             Traditional.Add("ui.after", "最佳化後");

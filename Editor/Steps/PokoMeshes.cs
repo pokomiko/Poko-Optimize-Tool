@@ -24,7 +24,8 @@ namespace PokoOptimizedTool
             var order = new List<string>();
             foreach (var r in _o.Root.GetComponentsInChildren<Renderer>(true))
             {
-                if (!(r is SkinnedMeshRenderer || r is MeshRenderer && _o.Options.MergeStaticMeshes)) continue;
+                // a mesh without bones is only looked at when it can join one that has them
+                if (!(r is SkinnedMeshRenderer || r is MeshRenderer && _o.Options.MergeStaticMeshes && _o.Options.MergeMeshes)) continue;
                 var why = WhyFixed(r);
                 if (why != null) { if (why.Length > 0) _o.Report.Keep(PokoZone.Mesh, r.name, why); continue; }
                 var key = GroupKey(r);

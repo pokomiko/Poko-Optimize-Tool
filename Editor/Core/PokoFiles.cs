@@ -52,16 +52,16 @@ namespace PokoOptimizedTool
         // ---------------------------------------------------------------- folders
 
         /// <summary>Only folders that were made for a copy, never something the user has put there.</summary>
-        static bool IsOurs(string folder) => !string.IsNullOrEmpty(folder) && folder.StartsWith(PokoInfo.Generated + "/", StringComparison.Ordinal) && folder.LastIndexOf('/') == PokoInfo.Generated.Length && Name.IsMatch(folder);
+        static bool IsOurs(string folder) => PokoInfo.PlaceOf(folder) is string place && folder.LastIndexOf('/') == place.Length && Name.IsMatch(folder);
 
-        static IEnumerable<string> All() => AssetDatabase.IsValidFolder(PokoInfo.Generated) ? AssetDatabase.GetSubFolders(PokoInfo.Generated).Where(IsOurs) : Enumerable.Empty<string>();
+        static IEnumerable<string> All() => PokoInfo.Places.Where(AssetDatabase.IsValidFolder).SelectMany(AssetDatabase.GetSubFolders).Where(IsOurs);
 
         /// <summary>The folder of ours a file is in, or null.</summary>
         static string FolderOf(string path)
         {
-            var start = PokoInfo.Generated.Length + 1;
-            if (!path.StartsWith(PokoInfo.Generated + "/", StringComparison.Ordinal)) return null;
-            var end = path.IndexOf('/', start);
+            var place = PokoInfo.PlaceOf(path);
+            if (place == null) return null;
+            var end = path.IndexOf('/', place.Length + 1);
             return end < 0 ? null : path.Substring(0, end);
         }
 
@@ -153,7 +153,29 @@ namespace PokoOptimizedTool
         public static void Clean(IEnumerable<string> folders)
         {
             var unused = new HashSet<string>(Unused());
-            foreach (var f in folders) if (unused.Contains(f)) AssetDatabase.MoveAssetToTrash(f);
+            var gone = new HashSet<string>(SessionState.GetString(Cleaned, "").Split('|').Where(f => f.Length > 0));
+            foreach (var f in folders) if (unused.Contains(f) && AssetDatabase.MoveAssetToTrash(f)) gone.Add(f);
+            SessionState.SetString(Cleaned, string.Join("|", gone));
+        }
+
+        /// <summary>Folders that went to the recycle bin since Unity was started.</summary>
+        const string Cleaned = "PokoOptimizedTool.Cleaned";
+
+        [InitializeOnLoadMethod]
+        static void Watch() => Undo.undoRedoPerformed += DropEmpty;
+
+        /// <summary>A copy that was deleted can not be taken out of the history of Undo. So when it comes back without its files it is taken away again.</summary>
+        static void DropEmpty()
+        {
+            var cleaned = SessionState.GetString(Cleaned, "");
+            if (cleaned.Length == 0) return;
+            var gone = new HashSet<string>(cleaned.Split('|').Where(f => !AssetDatabase.IsValidFolder(f)));
+            foreach (var c in Find<PokoOptimizedAvatar>().Where(c => c.IsClone && gone.Contains(c.Folder)).Select(c => c.gameObject).Concat(Find<PokoOptimizedOutfit>().Where(c => gone.Contains(c.Folder)).Select(c => c.gameObject)).ToArray())
+            {
+                if (!c) continue;
+                Debug.Log("[" + PokoInfo.Title + "] " + PokoText.Format("log.filesGone", c.name));
+                Destroy(c);
+            }
         }
 
         public static long Size(string folder)

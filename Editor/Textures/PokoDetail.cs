@@ -135,7 +135,7 @@ namespace PokoOptimizedTool
         void Scan()
         {
             var kept = new HashSet<Texture>(_o.Settings.KeptTextures.Where(t => t));
-            var places = new PokoSurface.Places(_o.Root.transform);
+            var places = new PokoSurface.Places(_o.Root.transform, _o.Usage.LargestScale);
             foreach (var r in _o.Root.GetComponentsInChildren<Renderer>(true))
             {
                 if (PokoStats.EditorOnly(r.transform, _o.Root.transform)) continue;

@@ -538,7 +538,7 @@ namespace PokoOptimizedTool
                 hi = new Color32(Math.Max(hi.r, b.r), Math.Max(hi.g, b.g), Math.Max(hi.b, b.b), Math.Max(hi.a, b.a));
                 if (hi.r - lo.r > 2 || hi.g - lo.g > 2 || hi.b - lo.b > 2 || hi.a - lo.a > 2) { color = default; return false; }
             }
-            if (lo.r > hi.r) lo = hi = new Color32(128, 128, 128, 255);
+            if (lo.r > hi.r) { color = default; return false; }
             color = new Color32((byte)((lo.r + hi.r + 1) / 2), (byte)((lo.g + hi.g + 1) / 2), (byte)((lo.b + hi.b + 1) / 2), (byte)((lo.a + hi.a + 1) / 2));
             return true;
         }

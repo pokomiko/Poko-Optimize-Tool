@@ -28,7 +28,7 @@ namespace PokoOptimizedTool
         static IEnumerable<Material> Materials(GameObject root) => root.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials).Where(m => m).Distinct();
 
         static IEnumerable<Texture2D> Of(Material m) => m.GetTexturePropertyNames().Where(m.HasProperty).Select(m.GetTexture).OfType<Texture2D>()
-            .Where(t => t && AssetDatabase.GetAssetPath(t).StartsWith(PokoInfo.Generated + "/", StringComparison.Ordinal));
+            .Where(t => t && PokoInfo.PlaceOf(AssetDatabase.GetAssetPath(t)) != null);
 
         /// <summary>Gives the avatar converted copies. Returns the new texture for every old one.</summary>
         public static Dictionary<Texture2D, Texture2D> Run(GameObject root, PokoStore store, bool mobile)

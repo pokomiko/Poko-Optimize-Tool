@@ -255,7 +255,7 @@ namespace PokoOptimizedTool
             var id = new Hash128();
             void Number(params float[] v) => id.Append(v);
             void Flags(params bool[] v) => id.Append(v.Select(x => x ? 1 : 0).ToArray());
-            id.Append("sheet"); id.Append(Application.unityVersion);
+            id.Append("sheet"); id.Append(Application.unityVersion); id.Append(PokoMemory.Rules);
             var neutral = s.Neutral.Final(s.Neutral.Const);
             Number(plan.W, plan.H, plan.Cell, plan.On(s).x, plan.On(s).y, s.Rows, s.Step.x, s.Step.y, (int)s.Format, neutral.x, neutral.y, neutral.z, neutral.w);
             Flags(s.Colors, s.Kind.Plain, s.Normal, s.Alpha);

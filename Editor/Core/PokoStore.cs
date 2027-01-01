@@ -99,6 +99,8 @@ namespace PokoOptimizedTool
             // it stays in the scene, next to the textures it needs
             kept = kept.Where(o => !(o is Material m && Loose(m))).ToArray();
             if (kept.Length == 0) return;
+            // an upload may have nothing to keep, so its folder is only made now
+            PokoPreview.EnsureFolder(Folder);
             var containers = new List<Object>();
             Together(new[] { ("Meshes", kept.Where(o => o is Mesh)), ("Textures", kept.Where(o => o is Texture)), ("Animator", kept.Where(o => !(o is Mesh || o is Texture || o is Material))) }, g =>
             {

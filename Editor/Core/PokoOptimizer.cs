@@ -110,7 +110,7 @@ namespace PokoOptimizedTool
             {
                 if (Options.RemoveUnusedObjects) { Step("objects", .05f, nameof(PokoOptions.RemoveUnusedObjects)); new PokoCleaner(this).RemoveUnusedObjects(); Refresh(); }
                 var meshes = new PokoMeshes(this);
-                if (Options.MergeMeshes || Options.RemoveBlendShapes || Options.MergeStaticMeshes) { Step("meshes", .1f, nameof(PokoOptions.MergeMeshes), nameof(PokoOptions.MergeStaticMeshes), nameof(PokoOptions.RemoveBlendShapes), nameof(PokoOptions.MergeSameShapes)); meshes.Merge(); Refresh(); }
+                if (Options.MergeMeshes || Options.RemoveBlendShapes) { Step("meshes", .1f, nameof(PokoOptions.MergeMeshes), nameof(PokoOptions.MergeStaticMeshes), nameof(PokoOptions.RemoveBlendShapes), nameof(PokoOptions.MergeSameShapes)); meshes.Merge(); Refresh(); }
                 var materials = new PokoMaterials(this);
                 if (Options.MergeMaterials) { Step("materials", .25f, nameof(PokoOptions.MergeMaterials)); materials.Unite(); }
                 if (Options.MergeSlots) { Step("slots", .28f, nameof(PokoOptions.MergeSlots)); meshes.MergeSlots(); }

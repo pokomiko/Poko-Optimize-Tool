@@ -5,6 +5,7 @@ using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
+using VRC.SDK3.Avatars.Components;
 using S = PokoOptimizedTool.PokoStyle;
 
 namespace PokoOptimizedTool
@@ -70,7 +71,7 @@ namespace PokoOptimizedTool
         string[] _unused = new string[0];
         string _unusedOf;
         long _unusedSize;
-        DateTime _uploadTime;
+        string _uploadOf = "";
         bool _fromUpload;
         Vector2 _debugScroll;
         string[] _debugLines;
@@ -87,11 +88,13 @@ namespace PokoOptimizedTool
             RefreshPictures();
             _plan = PokoOptimizer.IsAvatar(Avatar) ? PokoUploadCount.Of(Avatar) : null;
             RefreshIssues();
-            var file = Avatar ? PokoUpload.ReportPath(Avatar.name) : null;
-            var time = file != null && File.Exists(file) ? File.GetLastWriteTimeUtc(file) : default;
-            if (time == _uploadTime) return;
-            _uploadTime = time;
-            _upload = time == default ? null : PokoReport.Load(file);
+            // the avatar itself or its clone, whichever was uploaded last
+            var built = new[] { Avatar, _clones.Length > 0 ? _clones[0].gameObject : null }.Where(g => g).Select(g => (avatar: g, file: PokoUpload.ReportPath(g.name)))
+                .Where(x => File.Exists(x.file)).Select(x => (x.avatar, time: File.GetLastWriteTimeUtc(x.file))).OrderByDescending(x => x.time).ToArray();
+            var of = string.Join("|", built.Select(x => x.avatar.GetInstanceID() + ":" + x.avatar.name + ":" + x.time.Ticks));
+            if (of == _uploadOf) return;
+            _uploadOf = of;
+            _upload = built.Select(x => PokoUpload.LastOf(x.avatar)).FirstOrDefault(r => r != null);
         }
 
         /// <summary>Counts again when something was added, taken away or exchanged in the scene, otherwise the numbers would be those of the avatar as it was.</summary>
@@ -110,14 +113,30 @@ namespace PokoOptimizedTool
             unchecked
             {
                 var mark = avatar.GetComponentsInChildren<Component>(true).Length;
+                var materials = new HashSet<Material>();
                 void Add(UnityEngine.Object o) => mark = mark * 31 + (o ? o.GetInstanceID() : 0);
                 foreach (var r in avatar.GetComponentsInChildren<Renderer>(true))
                 {
                     if (PokoStats.EditorOnly(r.transform, avatar.transform)) continue;
                     Add(r);
                     Add(r is SkinnedMeshRenderer s ? s.sharedMesh : r.TryGetComponent<MeshFilter>(out var f) ? f.sharedMesh : null);
-                    foreach (var m in r.sharedMaterials) Add(m);
+                    foreach (var m in r.sharedMaterials) { Add(m); if (m) materials.Add(m); }
                 }
+                // the same materials can get another shader or other textures, and the same texture another size
+                foreach (var m in materials)
+                {
+                    Add(m.shader);
+                    foreach (var n in m.GetTexturePropertyNameIDs())
+                    {
+                        if (!m.HasProperty(n) || !(m.GetTexture(n) is Texture t) || !t) continue;
+                        Add(t);
+                        mark = ((mark * 31 + t.width) * 31 + t.height) * 31 + (int)t.graphicsFormat;
+                    }
+                }
+                if (!avatar.TryGetComponent<VRCAvatarDescriptor>(out var d)) return mark;
+                void Changed(UnityEngine.Object o) { Add(o); mark = mark * 31 + (o ? EditorUtility.GetDirtyCount(o) : 0); }
+                if (d.customExpressions) Changed(d.expressionParameters);
+                if (d.baseAnimationLayers != null) foreach (var l in d.baseAnimationLayers) Changed(l.animatorController);
                 return mark;
             }
         }
@@ -264,7 +283,7 @@ namespace PokoOptimizedTool
         {
             var clone = only ? only : _clones.FirstOrDefault();
             var own = ReportOf(clone);
-            var upload = only ? null : _upload;
+            var upload = _upload;
             var showUpload = upload != null && (own == null || _fromUpload);
             var report = showUpload ? upload : own;
             Card("result", T("ui.result"), report == null ? null : report.Date + "  ·  " + report.Preset + "  ·  " + report.Seconds.ToString("0.0") + " s", S.Find("Profiler.CPU") ?? S.Of(typeof(GameObject)), S.Purple, T("tip.result"), true, r =>
@@ -286,8 +305,15 @@ namespace PokoOptimizedTool
                     return;
                 }
                 if (!string.IsNullOrEmpty(report.Error)) { S.Message(report.Error, S.Red, "console.erroricon.sml"); return; }
-                var skipped = string.Join(", ", report.Skipped.Select(l => T(l.Args[0].Substring(1))).Distinct());
-                if (skipped.Length > 0) S.Message(PokoText.Format("ui.skipped", skipped), S.Orange, "console.warnicon.sml");
+                string Skipped(PokoReport of) { var all = string.Join(", ", of.Skipped.Select(l => T(l.Args[0].Substring(1))).Distinct()); return all.Length > 0 ? PokoText.Format("ui.skipped", all) : ""; }
+                var skipped = Skipped(report);
+                if (skipped.Length > 0) S.Message(skipped, S.Orange, "console.warnicon.sml");
+                // what went wrong while uploading must not wait until somebody looks for it
+                if (!showUpload && upload != null && string.CompareOrdinal(upload.Date, report.Date) >= 0)
+                {
+                    var failed = !string.IsNullOrEmpty(upload.Error) ? upload.Error : Skipped(upload);
+                    if (failed.Length > 0) S.Message(T("ui.fromUpload") + ": " + failed, string.IsNullOrEmpty(upload.Error) ? S.Orange : S.Red, string.IsNullOrEmpty(upload.Error) ? "console.warnicon.sml" : "console.erroricon.sml");
+                }
                 if (!showUpload && _adapts) S.Message(T("ui.otherPlatform"), S.Yellow, "console.warnicon.sml");
                 if (!only && !showUpload && clone && !SameChoices(clone.Settings, Settings)) S.Message(T("ui.changed"), S.Yellow, "console.warnicon.sml");
                 if (_others.Count > 0 && report.After != null) S.Message(PokoText.Format("ui.others.result", string.Join(", ", _others.Select(o => o.Name).Distinct())), S.Yellow, "console.warnicon.sml");
@@ -302,7 +328,7 @@ namespace PokoOptimizedTool
             });
         }
 
-        static bool SameChoices(PokoSettings a, PokoSettings b) => a.CheckLook == b.CheckLook && a.KeepMmd == b.KeepMmd && a.Excluded.Count(g => g) == b.Excluded.Count(g => g) && a.KeptTextures.Count(t => t) == b.KeptTextures.Count(t => t) && JsonUtility.ToJson(a.Options) == JsonUtility.ToJson(b.Options);
+        static bool SameChoices(PokoSettings a, PokoSettings b) => PokoPreview.Choices(a) == PokoPreview.Choices(b);
 
         void Tiles(PokoReport report, bool uploaded)
         {
@@ -511,8 +537,8 @@ namespace PokoOptimizedTool
             var clone = only ? only : _clones.FirstOrDefault();
             PokoReport last = null;
             if (Avatar) Last.TryGetValue(Avatar.GetInstanceID(), out last);
-            var report = last != null && !string.IsNullOrEmpty(last.Error) ? last : _fromUpload && !only ? _upload : ReportOf(clone) ?? _upload;
-            var of = PokoText.Language + "|" + (Avatar ? Avatar.GetInstanceID() : 0) + "|" + JsonUtility.ToJson(Settings.Options) + Settings.Mode + Settings.CheckLook + Settings.KeepMmd + Settings.Excluded.Count + "," + Settings.KeptTextures.Count + "|" + report?.Date + report?.Mode + report?.Seconds;
+            var report = last != null && !string.IsNullOrEmpty(last.Error) ? last : _fromUpload && _upload != null ? _upload : ReportOf(clone) ?? _upload;
+            var of = PokoText.Language + "|" + (Avatar ? Avatar.GetInstanceID() : 0) + "|" + PokoPreview.Choices(Settings) + Settings.Mode + "|" + report?.Date + report?.Mode + report?.Seconds;
             if (_debugLines == null || _debugOf != of) { _debugOf = of; _debugLines = DebugText(report).Replace("\r", "").Split('\n'); _debugScroll = Vector2.zero; }
             Card("debug", T("ui.debug"), null, S.Find("UnityEditor.ConsoleWindow"), S.Grey, T("tip.debug"), true, r =>
             {

@@ -33,6 +33,7 @@ namespace PokoOptimizedTool
                 "手动删除或用 Undo 撤销的优化副本留下的文件。本项目的场景、Prefab 和其他文件都没有使用它们。\n\n确认后会移到回收站。");
             Add("ui.leftover.ask", "Move these unused folders to the recycle bin?\n\n{0}\n\nAfter that, Undo and Redo can not bring their copies back.", "これらの未使用フォルダーをごみ箱に移動しますか？\n\n{0}\n\n移動後は、Undo や Redo でコピーを元に戻せません。", "ย้ายโฟลเดอร์ที่ไม่ใช้แล้วเหล่านี้ไปถังขยะไหม\n\n{0}\n\nหลังจากนี้ Undo และ Redo จะเรียกสำเนาของโฟลเดอร์เหล่านี้กลับมาไม่ได้", "쓰지 않는 이 폴더들을 휴지통으로 옮길까요?\n\n{0}\n\n옮긴 뒤에는 Undo와 Redo로 복사본을 되살릴 수 없습니다.", "要把这些未使用的文件夹移到回收站吗？\n\n{0}\n\n之后无法再用 Undo 或 Redo 恢复对应的副本。");
             Add("log.filesKept", "The files in {0} are kept because something else still uses them, for example a prefab or another copy.", "{0} のファイルは、Prefab や別のコピーなどがまだ使っているため残しました。", "เก็บไฟล์ใน {0} ไว้ เพราะยังมีอย่างอื่นใช้อยู่ เช่น Prefab หรือสำเนาตัวอื่น", "{0}의 파일은 Prefab이나 다른 복사본 등이 아직 쓰고 있어 남겨 두었습니다.", "{0} 中的文件仍被其他内容使用（例如 Prefab 或另一个副本），因此已保留。");
+            Add("log.filesGone", "{0} came back with Undo, but its files are in the recycle bin. It was removed again.", "Undo で {0} が戻りましたが、ファイルはごみ箱にあるため、もう一度削除しました。", "{0} กลับมาด้วย Undo แต่ไฟล์ของมันอยู่ในถังขยะแล้ว จึงถูกลบออกอีกครั้ง", "Undo로 {0}이(가) 돌아왔지만 파일이 휴지통에 있어 다시 삭제했습니다.", "{0} 通过 Undo 恢复了，但文件已在回收站中，因此再次移除。");
             Add("ui.isClone", "This is the optimized clone of \"{0}\".", "これは「{0}」の最適化済みクローンです。", "ตัวนี้คือโคลนของ \"{0}\" ที่ Optimized แล้ว", "\"{0}\"의 최적화된 클론입니다.", "这是“{0}”优化后的克隆体。");
             Add("ui.isLostClone", "This is an optimized clone. Its original is no longer in the scene.", "これは最適化済みクローンです。元のアバターはシーンにありません。", "ตัวนี้คือโคลนที่ Optimized แล้ว แต่ไม่พบต้นฉบับในฉาก", "최적화된 클론입니다. 원본은 씬에 없습니다.", "这是优化后的克隆体，但场景中已找不到原模型。");
             Add("ui.toOriginal", "Go to the original", "元のアバターへ", "ไปที่ตัวต้นฉบับ", "원본으로 이동", "转到原模型");
@@ -271,7 +272,7 @@ namespace PokoOptimizedTool
             Add("ui.fromClone", "Clone", "クローン", "โคลน", "클론", "克隆体");
             Add("ui.fromUpload", "Last upload", "前回のアップロード", "อัปโหลดล่าสุด", "마지막 업로드", "上次上传");
             Add("tip.fromClone", "Shows the result of the clone in the scene.", "シーンにあるクローンの結果を表示します。", "แสดงผลของโคลนที่อยู่ในฉาก", "씬에 있는 클론의 결과를 보여 줍니다.", "显示场景中克隆体的结果。");
-            Add("tip.fromUpload", "Shows what Apply on Upload did during the last upload of this avatar.", "このアバターを前回アップロードしたときに Apply on Upload が行った内容を表示します。", "แสดงสิ่งที่ Apply on Upload ทำ ตอนอัปโหลดอวตารตัวนี้ครั้งล่าสุด", "이 아바타를 마지막으로 업로드할 때 Apply on Upload가 한 일을 보여 줍니다.", "显示上次上传此模型时 Apply on Upload 所做的内容。");
+            Add("tip.fromUpload", "Shows the result of the last upload of this avatar or its clone.", "このアバター、またはそのクローンを前回アップロードしたときの結果を表示します。", "แสดงผลของการอัปโหลดอวตารตัวนี้หรือโคลนของมันครั้งล่าสุด", "이 아바타 또는 클론을 마지막으로 업로드한 결과를 보여 줍니다.", "显示此模型或其克隆体上次上传的结果。");
             Add("ui.noResult", "Nothing here yet. Press the button above to see how much lighter the avatar gets.", "まだ結果がありません。上のボタンを押すと、どれだけ軽くなるかを確認できます。", "ยังไม่มีผล กดปุ่มด้านบนเพื่อดูว่าอวตารเบาลงเท่าไหร่", "아직 결과가 없습니다. 위의 버튼을 누르면 얼마나 가벼워지는지 볼 수 있습니다.", "还没有结果。按上面的按钮即可查看模型能减轻多少。");
             Add("ui.before", "Before", "前", "ก่อน", "전", "优化前");
             Add("ui.after", "After", "後", "หลัง", "후", "优化后");

@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
+using VRC.SDK3.Avatars.Components;
 using VRC.SDKBase.Editor.BuildPipeline;
 using Object = UnityEngine.Object;
 
@@ -32,7 +33,37 @@ namespace PokoOptimizedTool
 
         public static string ReportPath(string avatar) => PokoInfo.Library + "/" + PokoPreview.Safe(avatar) + ".json";
 
-        static string NameOf(GameObject copy) => copy.name.Replace("(Clone)", "").Trim();
+        /// <summary>The SDK builds a copy, and Unity puts this behind its name once.</summary>
+        static string NameOf(GameObject copy) => copy.name.EndsWith("(Clone)", StringComparison.Ordinal) ? copy.name.Substring(0, copy.name.Length - 7).Trim() : copy.name.Trim();
+
+        /// <summary>The avatar in the open scenes that this copy was made from. Null when several could be it.</summary>
+        static GameObject SourceOf(GameObject copy)
+        {
+            var all = Object.FindObjectsByType<VRCAvatarDescriptor>(FindObjectsInactive.Include, FindObjectsSortMode.None).Select(d => d.gameObject).Where(g => !g.transform.IsChildOf(copy.transform)).ToArray();
+            foreach (var name in new[] { NameOf(copy), copy.name.Trim() })
+            {
+                var same = all.Where(g => g.name.Trim() == name).ToArray();
+                foreach (var like in new Func<GameObject, bool>[] { g => IdOf(g) == IdOf(copy), g => g.transform.localPosition == copy.transform.localPosition && g.transform.localRotation == copy.transform.localRotation })
+                    if (same.Length > 1) same = same.Where(like).ToArray();
+                if (same.Length > 0) return same.Length == 1 ? same[0] : null;
+            }
+            return null;
+        }
+
+        /// <summary>The number of the avatar on the server of VRChat, empty before its first upload.</summary>
+        static string IdOf(GameObject avatar)
+        {
+            var c = avatar.GetComponents<Component>().FirstOrDefault(x => PokoUsage.IsType(x, "PipelineManager"));
+            if (!c) return "";
+            using (var so = new SerializedObject(c)) return so.FindProperty("blueprintId")?.stringValue ?? "";
+        }
+
+        /// <summary>The report of the last upload of this avatar or clone, or null.</summary>
+        public static PokoReport LastOf(GameObject avatar)
+        {
+            var report = PokoReport.Load(ReportPath(avatar.name));
+            return report != null && PokoSize.IsOf(report.Id, avatar) ? report : null;
+        }
 
         /// <summary>First stage, before Modular Avatar. An optimized clone has this stage behind it already.</summary>
         public static void Outfit(GameObject root, PokoStore store)
@@ -53,13 +84,16 @@ namespace PokoOptimizedTool
             var clone = component.IsClone;
             var settings = component.Settings.Copy();
             settings.KeptTextures.AddRange(outfits.SelectMany(o => o.Textures));
+            // a clone is compared with the avatar it was made from, as in its own report
+            var first = clone ? PokoPreview.Report(component)?.Before : null;
             Object.DestroyImmediate(component);
             // play mode has to start quickly, so there only the finished clone gets its last steps, unless it was asked for
             if (!clone && (settings.Mode != PokoMode.ApplyOnUpload || EditorApplication.isPlayingOrWillChangePlaymode && !settings.InPlayMode)) return;
             var job = new Job { Settings = settings, Clone = clone, Time = System.Diagnostics.Stopwatch.StartNew() };
-            job.Report = new PokoReport { Avatar = NameOf(root), Date = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), Mode = settings.Mode, Preset = settings.Preset };
+            var source = SourceOf(root);
+            job.Report = new PokoReport { Avatar = source ? source.name : NameOf(root), Id = source ? PokoSize.IdOf(source) : "", Date = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), Mode = settings.Mode, Preset = settings.Preset };
             Jobs[root] = job;
-            job.Report.Before = PokoStats.Measure(root);
+            job.Report.Before = first ?? PokoStats.Measure(root);
             PokoUploadCount.Count(root, out job.PhysBones, out job.Colliders);
             if (adapted.Count > 0) job.Report.Note(PokoZone.Texture, "log.adapted", adapted.Count);
             if (!clone) Run(root, job, () =>
@@ -158,14 +192,14 @@ namespace PokoOptimizedTool
     /// <summary>Used when NDMF is not installed or too old. Runs before Modular Avatar and VRCFury.</summary>
     internal sealed class PokoUploadOutfit : IVRCSDKPreprocessAvatarCallback
     {
-        internal const string Folder = PokoInfo.Generated + "/_Upload";
+        internal static string Folder => PokoInfo.Generated + "/_Upload";
         public int callbackOrder => -12000;
 
         public bool OnPreprocessAvatar(GameObject avatar)
         {
             if (PokoUpload.HandledByNdmf || !avatar.GetComponent<PokoOptimizedAvatar>() && !avatar.GetComponentInChildren<PokoOptimizedOutfit>(true)) return true;
             AssetDatabase.DeleteAsset(Folder);
-            return PokoUploadBaked.Try(() => PokoUpload.Outfit(avatar, PokoStore.InFolder(PokoPreview.EnsureFolder(Folder + "/Outfit"))));
+            return PokoUploadBaked.Try(() => PokoUpload.Outfit(avatar, PokoStore.InFolder(Folder + "/Outfit")));
         }
     }
 
@@ -174,7 +208,7 @@ namespace PokoOptimizedTool
         public int callbackOrder => -1030;
 
         public bool OnPreprocessAvatar(GameObject avatar) =>
-            PokoUpload.HandledByNdmf || Try(() => PokoUpload.Baked(avatar, PokoStore.InFolder(PokoPreview.EnsureFolder(PokoUploadOutfit.Folder + "/Baked"))));
+            PokoUpload.HandledByNdmf || Try(() => PokoUpload.Baked(avatar, PokoStore.InFolder(PokoUploadOutfit.Folder + "/Baked")));
 
         public void OnPostprocessAvatar() { if (AssetDatabase.IsValidFolder(PokoUploadOutfit.Folder)) AssetDatabase.DeleteAsset(PokoUploadOutfit.Folder); }
 

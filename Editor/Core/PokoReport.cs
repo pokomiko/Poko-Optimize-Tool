@@ -70,6 +70,8 @@ namespace PokoOptimizedTool
     {
         public string Version = PokoInfo.Version;
         public string Avatar, Date;
+        /// <summary>The avatar in its scene, because two can have the same name. Empty when it could not be told for sure.</summary>
+        public string Id = "";
         public PokoMode Mode;
         public PokoPreset Preset;
         public PokoStats Before, After;

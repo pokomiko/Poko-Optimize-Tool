@@ -98,7 +98,7 @@ namespace PokoOptimizedTool
         static void Prune()
         {
             if (!Directory.Exists(Home)) return;
-            foreach (var d in Directory.GetDirectories(Home)) if (!Directory.Exists(PokoInfo.Generated + "/" + Path.GetFileName(d))) Directory.Delete(d, true);
+            foreach (var d in Directory.GetDirectories(Home)) if (!PokoInfo.Places.Any(p => Directory.Exists(p + "/" + Path.GetFileName(d)))) Directory.Delete(d, true);
         }
 
         // ---------------------------------------------------------------- showing

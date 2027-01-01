@@ -33,6 +33,8 @@ namespace PokoOptimizedTool
     [Serializable]
     internal sealed class PokoBenchResult
     {
+        /// <summary>The avatar, because two can have the same name.</summary>
+        public string Id = "";
         public string Version = PokoInfo.Version, Date = "", Of = "", Device = "", Error = "";
         public PokoMeasured Cpu = new PokoMeasured(), Animator = new PokoMeasured(), Render = new PokoMeasured(), Gpu = new PokoMeasured(), Texture = new PokoMeasured();
         public int Rounds;
@@ -91,16 +93,18 @@ namespace PokoOptimizedTool
         {
             if (!avatar) return null;
             var path = PathOf(avatar.name);
-            if (Known.TryGetValue(path, out var r)) return r;
+            if (Known.TryGetValue(path, out var r)) return r != null && PokoSize.IsOf(r.Id, avatar) ? r : null;
             try { r = File.Exists(path) ? JsonUtility.FromJson<PokoBenchResult>(File.ReadAllText(path)) : null; }
             catch (Exception e) when (e is IOException || e is ArgumentException || e is UnauthorizedAccessException) { r = null; }
-            return Known[path] = r;
+            Known[path] = r;
+            return r != null && PokoSize.IsOf(r.Id, avatar) ? r : null;
         }
 
         static void Remember(GameObject avatar, PokoBenchResult r)
         {
             if (!avatar) return;
             var path = PathOf(avatar.name);
+            r.Id = PokoSize.IdOf(avatar);
             Known[path] = r;
             if (r.Error.Length > 0) return;
             try { Directory.CreateDirectory(PokoInfo.Library); File.WriteAllText(path, JsonUtility.ToJson(r, true)); }
@@ -110,7 +114,7 @@ namespace PokoOptimizedTool
         /// <summary>Says with which avatar or which settings a result was made.</summary>
         public static string Mark(PokoSettings s, GameObject after)
         {
-            if (!after) return JsonUtility.ToJson(s.Options) + s.CheckLook + s.KeepMmd + s.Excluded.Count(g => g) + "," + s.KeptTextures.Count(t => t);
+            if (!after) return PokoPreview.Choices(s);
             if (after.TryGetComponent<PokoOptimizedAvatar>(out var c) && c.IsClone) return c.Folder;
             var way = after.name;
             for (var t = after.transform.parent; t; t = t.parent) way = t.name + "/" + way;

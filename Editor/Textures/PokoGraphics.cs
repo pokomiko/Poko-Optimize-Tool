@@ -427,15 +427,17 @@ namespace PokoOptimizedTool
         }
 
         /// <summary>
-        /// Marks every pixel that the given places show, with one pixel more around them. Null when a place shows the texture so often that everything counts.
+        /// Marks every pixel that the given places show, with one pixel more around them, also of triangles that are too thin to be drawn. Null when a place shows the texture so often that everything counts.
         /// The caller releases the result.
         /// </summary>
         public RenderTexture Mask(int w, int h, bool clampU, bool clampV, IEnumerable<(PokoSurface.Slot slot, Vector4 st)> uses)
         {
             var draws = new List<(Mesh shape, Vector4 move)>();
+            var placed = new List<(PokoSurface.Slot slot, Vector4 st)>();
             foreach (var (slot, st) in uses)
             {
                 if (!slot.Shape) continue;
+                placed.Add((slot, st));
                 var box = slot.Shape.bounds;
                 float ua = box.min.x * st.x + st.z, ub = box.max.x * st.x + st.z, va = box.min.y * st.y + st.w, vb = box.max.y * st.y + st.w;
                 float u0 = Mathf.Min(ua, ub), u1 = Mathf.Max(ua, ub), v0 = Mathf.Min(va, vb), v1 = Mathf.Max(va, vb);
@@ -460,6 +462,17 @@ namespace PokoOptimizedTool
                 _work.SetVector("_Size", new Vector4(w, h, 1f / w, 1f / h));
                 SetClamp(clampU, clampV);
                 Graphics.Blit(null, grown, _work, Grow);
+                // these already have the pixel around them
+                Graphics.SetRenderTarget(grown);
+                foreach (var (slot, st) in placed)
+                {
+                    var thin = slot.Thin(st, w, h, clampU, clampV);
+                    if (!thin) continue;
+                    _work.SetVector("_Move", new Vector4(1, 1, 0, 0));
+                    _work.SetPass(Draw);
+                    Graphics.DrawMeshNow(thin, Matrix4x4.identity);
+                    Object.DestroyImmediate(thin);
+                }
                 return grown;
             }
             finally

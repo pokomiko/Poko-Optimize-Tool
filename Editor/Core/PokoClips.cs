@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
@@ -14,6 +15,8 @@ namespace PokoOptimizedTool
         public readonly HashSet<Material> Materials = new HashSet<Material>();
         /// <summary>What clips change on the object that has the animator itself, without the movements of the body.</summary>
         public readonly HashSet<string> Own = new HashSet<string>();
+        /// <summary>The largest scale that the clips give an object, by its path.</summary>
+        public readonly Dictionary<string, Vector3> Scales = new Dictionary<string, Vector3>();
         static readonly HashSet<string> None = new HashSet<string>();
 
         public PokoClips(GameObject root) : this(All(root)) { }
@@ -22,7 +25,7 @@ namespace PokoOptimizedTool
         {
             foreach (var clip in clips)
             {
-                foreach (var b in AnimationUtility.GetCurveBindings(clip)) Add(b);
+                foreach (var b in AnimationUtility.GetCurveBindings(clip)) { Add(b); if (b.propertyName.StartsWith("m_LocalScale.", StringComparison.Ordinal)) Scale(clip, b); }
                 foreach (var b in AnimationUtility.GetObjectReferenceCurveBindings(clip))
                 {
                     Add(b);
@@ -74,6 +77,31 @@ namespace PokoOptimizedTool
                 }
             }
             return clips;
+        }
+
+        void Scale(AnimationClip clip, EditorCurveBinding b)
+        {
+            var curve = AnimationUtility.GetEditorCurve(clip, b);
+            if (curve == null || curve.length == 0) return;
+            Scales.TryGetValue(b.path, out var most);
+            var axis = b.propertyName[b.propertyName.Length - 1] - 'x';
+            if (axis < 0 || axis > 2) return;
+            most[axis] = Mathf.Max(most[axis], curve.keys.Max(k => Mathf.Abs(k.value)));
+            Scales[b.path] = most;
+        }
+
+        /// <summary>The path can end like the one in a clip, see <see cref="Properties"/>.</summary>
+        public Vector3 LargestScale(string path)
+        {
+            var most = Vector3.zero;
+            for (var p = path; p.Length > 0;)
+            {
+                if (Scales.TryGetValue(p, out var s)) most = Vector3.Max(most, s);
+                var i = p.IndexOf('/');
+                if (i < 0) break;
+                p = p.Substring(i + 1);
+            }
+            return most;
         }
 
         void Add(EditorCurveBinding b)

@@ -37,6 +37,63 @@ namespace PokoOptimizedTool
                 }
             }
             public void Dispose() { if (Shape) Object.DestroyImmediate(Shape); }
+
+            /// <summary>
+            /// The graphics card only draws a triangle where it covers the middle of a pixel. All corners of a button can lie on the same point of a
+            /// palette, and that one would not be drawn at all. So the triangles that may be missed come as rectangles around them, already on the texture.
+            /// They have all pixels in them that the filter mixes there.
+            /// Null when there are none. The caller destroys the result.
+            /// </summary>
+            public Mesh Thin(Vector4 st, int w, int h, bool clampU, bool clampV)
+            {
+                // from the middle of a pixel to its corner: a circle of this size always has the middle of a pixel in it
+                const float reach = .7072f;
+                Vector2 At(int i)
+                {
+                    var p = new Vector2((Uv[Triangles[i]].x * st.x + st.z) * w, (Uv[Triangles[i]].y * st.y + st.w) * h);
+                    if (clampU) p.x = Mathf.Clamp(p.x, 0, w);
+                    if (clampV) p.y = Mathf.Clamp(p.y, 0, h);
+                    return p;
+                }
+                var thin = new bool[Triangles.Length / 3];
+                Parallel.For(0, thin.Length, t =>
+                {
+                    Vector2 a = At(t * 3), ab = At(t * 3 + 1) - a, ac = At(t * 3 + 2) - a;
+                    // what is no number is not thin
+                    thin[t] = Mathf.Abs(ab.x * ac.y - ab.y * ac.x) <= reach * (ab.magnitude + ac.magnitude + (ac - ab).magnitude);
+                });
+                var points = new List<Vector3>(); var index = new List<int>();
+                for (var t = 0; t < thin.Length; t++)
+                {
+                    if (!thin[t]) continue;
+                    Vector2 a = At(t * 3), b = At(t * 3 + 1), c = At(t * 3 + 2), along = b - a;
+                    if ((c - b).sqrMagnitude > along.sqrMagnitude) along = c - b;
+                    if ((a - c).sqrMagnitude > along.sqrMagnitude) along = a - c;
+                    along = along.sqrMagnitude > 1e-12f ? along.normalized : Vector2.right;
+                    var up = new Vector2(-along.y, along.x);
+                    // the filter mixes pixels that are up to one pixel away in each direction
+                    float Around(Vector2 d) => Mathf.Abs(d.x) + Mathf.Abs(d.y);
+                    float Min(Vector2 d) => Mathf.Min(Vector2.Dot(a, d), Mathf.Min(Vector2.Dot(b, d), Vector2.Dot(c, d))) - Around(d);
+                    float Max(Vector2 d) => Mathf.Max(Vector2.Dot(a, d), Mathf.Max(Vector2.Dot(b, d), Vector2.Dot(c, d))) + Around(d);
+                    float x0 = Min(along), x1 = Max(along), y0 = Min(up), y1 = Max(up);
+                    // a texture that repeats shows the triangle on every tile it touches
+                    int u0 = clampU ? 0 : Mathf.FloorToInt(Min(Vector2.right) / w), u1 = clampU ? 0 : Mathf.FloorToInt(Max(Vector2.right) / w);
+                    int v0 = clampV ? 0 : Mathf.FloorToInt(Min(Vector2.up) / h), v1 = clampV ? 0 : Mathf.FloorToInt(Max(Vector2.up) / h);
+                    for (var v = v0; v <= v1; v++)
+                        for (var u = u0; u <= u1; u++)
+                        {
+                            var n = points.Count;
+                            void Corner(float x, float y) { var p = along * x + up * y; points.Add(new Vector3(p.x / w - u, p.y / h - v)); }
+                            Corner(x0, y0); Corner(x1, y0); Corner(x1, y1); Corner(x0, y1);
+                            index.Add(n); index.Add(n + 1); index.Add(n + 2); index.Add(n); index.Add(n + 2); index.Add(n + 3);
+                        }
+                }
+                if (points.Count == 0) return null;
+                var m = new Mesh { hideFlags = HideFlags.HideAndDontSave, indexFormat = IndexFormat.UInt32 };
+                m.SetVertices(points);
+                m.SetIndices(index, MeshTopology.Triangles, 0, true);
+                return m;
+            }
         }
 
         /// <param name="uses">Every place the texture is used, with the tiling that applies there.</param>
@@ -115,8 +172,12 @@ namespace PokoOptimizedTool
 
         // ---------------------------------------------------------------- size on the avatar
 
+        /// <summary>What an animation can make larger only counts from here on: less than this share of the pixels for one metre that are there now.</summary>
+        const float Grown = .67f;
+
         /// <summary>
         /// The slots of one renderer. The size of every triangle is taken with its present blendshapes and without any; the larger one counts.
+        /// Something that is small now and that a blendshape or an animated scale makes much larger counts with that size.
         /// Something that is hidden by a scale of zero counts with the size it has in its mesh.
         /// </summary>
         /// <param name="places">Where everything is on the avatar.</param>
@@ -126,26 +187,59 @@ namespace PokoOptimizedTool
             var mesh = part.Mesh;
             var uv = mesh.uv;
             var own = mesh.vertices;
-            var shapes = r is SkinnedMeshRenderer s ? Skinned(s, mesh, places) : new[] { Placed((Vector3[])own.Clone(), Places.Even(places.Of(r.transform))) };
             var slots = new Slot[mesh.subMeshCount];
+            var all = Enumerable.Range(0, slots.Length).Select(i => mesh.GetTopology(i) != MeshTopology.Triangles || uv.Length == 0 ? new int[0] : mesh.GetIndices(i)).ToArray();
+            float[][] New(float value) => all.Select(x => Enumerable.Repeat(value, x.Length / 3).ToArray()).ToArray();
+            float[][] us = New(-1), vs = New(-1), largeU = null, largeV = null;
+
+            void Measure(Vector3[] p, float[][] toU, float[][] toV, bool[] moved)
+            {
+                for (var i = 0; i < all.Length; i++)
+                {
+                    int[] of = all[i]; float[] u = toU[i], v = toV[i];
+                    Parallel.For(0, u.Length, t =>
+                    {
+                        int a = of[t * 3], b = of[t * 3 + 1], c = of[t * 3 + 2];
+                        if (moved == null || moved[a] || moved[b] || moved[c]) Change(p, uv, a, b, c, ref u[t], ref v[t]);
+                    });
+                }
+            }
+            void MeasureLarge(Vector3[] p, bool[] moved) { if (largeU == null) { largeU = New(-1); largeV = New(-1); } Measure(p, largeU, largeV, moved); }
+
+            var skin = r as SkinnedMeshRenderer;
+            var pose = new Pose(r, mesh, places);
+            var placed = pose.Put(own);
+            Measure(placed, us, vs, null);
+            var shown = skin ? Shown(skin, mesh, own) : null;
+            if (shown != null) Measure(pose.Put(shown), us, vs, null);
+            if (places.Large != null && pose.Objects.Any(places.Large.Grows)) MeasureLarge(new Pose(r, mesh, places.Large).Put(shown ?? own), null);
+            if (skin && mesh.blendShapeCount > 0 && uv.Length > 0)
+            {
+                var delta = new Vector3[own.Length]; var moved = new bool[own.Length]; var now = (Vector3[])placed.Clone();
+                for (var i = 0; i < mesh.blendShapeCount; i++)
+                {
+                    mesh.GetBlendShapeFrameVertices(i, mesh.GetBlendShapeFrameCount(i) - 1, delta, null, null);
+                    Parallel.For(0, own.Length, v => { moved[v] = delta[v].sqrMagnitude > 1e-12f; now[v] = moved[v] ? pose.Put(v, own[v] + delta[v]) : placed[v]; });
+                    MeasureLarge(now, moved);
+                }
+            }
+
             for (var i = 0; i < slots.Length; i++)
             {
-                if (mesh.GetTopology(i) != MeshTopology.Triangles || uv.Length == 0) continue;
-                var all = mesh.GetIndices(i);
-                var count = all.Length / 3;
-                float[] us = new float[count], vs = new float[count];
-                Parallel.For(0, count, t =>
+                int[] of = all[i]; float[] u = us[i], v = vs[i];
+                Parallel.For(0, u.Length, t =>
                 {
-                    int a = all[t * 3], b = all[t * 3 + 1], c = all[t * 3 + 2];
-                    float u = -1, v = -1;
-                    foreach (var p in shapes) Change(p, uv, a, b, c, ref u, ref v);
-                    if (u < 0) Change(own, uv, a, b, c, ref u, ref v);
-                    us[t] = u; vs[t] = v;
+                    if (largeU != null && largeU[i][t] >= 0)
+                    {
+                        if (u[t] < 0 || largeU[i][t] < u[t] * Grown) u[t] = largeU[i][t];
+                        if (v[t] < 0 || largeV[i][t] < v[t] * Grown) v[t] = largeV[i][t];
+                    }
+                    if (u[t] < 0) Change(own, uv, of[t * 3], of[t * 3 + 1], of[t * 3 + 2], ref u[t], ref v[t]);
                 });
-                var seen = Enumerable.Range(0, count).Where(t => us[t] >= 0).ToArray();
+                var seen = Enumerable.Range(0, u.Length).Where(t => u[t] >= 0).ToArray();
                 if (seen.Length == 0) continue;
-                var slot = slots[i] = new Slot { Uv = uv, PerMetreU = seen.Select(t => us[t]).ToArray(), PerMetreV = seen.Select(t => vs[t]).ToArray(), Triangles = new int[seen.Length * 3] };
-                for (var t = 0; t < seen.Length; t++) Array.Copy(all, seen[t] * 3, slot.Triangles, t * 3, 3);
+                var slot = slots[i] = new Slot { Uv = uv, PerMetreU = seen.Select(t => u[t]).ToArray(), PerMetreV = seen.Select(t => v[t]).ToArray(), Triangles = new int[seen.Length * 3] };
+                for (var t = 0; t < seen.Length; t++) Array.Copy(of, seen[t] * 3, slot.Triangles, t * 3, 3);
                 slot.Shape = Flatten(slot);
             }
             return slots;
@@ -192,6 +286,15 @@ namespace PokoOptimizedTool
         {
             readonly Transform _root;
             readonly Dictionary<Transform, Matrix4x4> _known = new Dictionary<Transform, Matrix4x4>();
+            readonly Dictionary<Transform, bool> _grows = new Dictionary<Transform, bool>();
+            /// <summary>The largest scale that an animation gives an object. Null when the present one counts.</summary>
+            readonly Func<Transform, Vector3> _most;
+            /// <summary>The same with everything as large as the animations can make it.</summary>
+            public readonly Places Large;
+
+            public Places(Transform root, Func<Transform, Vector3> most) : this(root) { Large = new Places(root, most, true); }
+            Places(Transform root, Func<Transform, Vector3> most, bool large) : this(root) { _most = most; }
+
             public Places(Transform root)
             {
                 _root = root;
@@ -201,11 +304,29 @@ namespace PokoOptimizedTool
                 _known[root] = Matrix4x4.Scale(scale);
             }
 
+            static Vector3 Abs(Vector3 v) => new Vector3(Mathf.Abs(v.x), Mathf.Abs(v.y), Mathf.Abs(v.z));
+
+            /// <summary>True when an animation makes this object, or one above it, much larger than it is now.</summary>
+            public bool Grows(Transform t)
+            {
+                if (!t || t == _root || !t.IsChildOf(_root)) return false;
+                if (_grows.TryGetValue(t, out var known)) return known;
+                Vector3 now = Abs(t.localScale) / Grown, most = _most(t);
+                return _grows[t] = most.x > now.x || most.y > now.y || most.z > now.z || Grows(t.parent);
+            }
+
+            Vector3 Scale(Transform t)
+            {
+                var now = t.localScale;
+                if (_most == null) return now;
+                var most = Vector3.Max(Abs(now), _most(t));
+                return new Vector3(now.x < 0 ? -most.x : most.x, now.y < 0 ? -most.y : most.y, now.z < 0 ? -most.z : most.z);
+            }
 
             public Matrix4x4 Of(Transform t)
             {
                 if (_known.TryGetValue(t, out var m)) return m;
-                m = !t.IsChildOf(_root) ? _known[_root] * _root.worldToLocalMatrix * t.localToWorldMatrix : Of(t.parent) * Matrix4x4.TRS(t.localPosition, t.localRotation, t.localScale);
+                m = !t.IsChildOf(_root) ? _known[_root] * _root.worldToLocalMatrix * t.localToWorldMatrix : Of(t.parent) * Matrix4x4.TRS(t.localPosition, t.localRotation, Scale(t));
                 return _known[t] = m;
             }
 
@@ -222,40 +343,47 @@ namespace PokoOptimizedTool
             }
         }
 
-        static Vector3[] Placed(Vector3[] points, Matrix4x4 m)
+        /// <summary>Puts the vertices of a mesh where its bones have them.</summary>
+        sealed class Pose
         {
-            Parallel.For(0, points.Length, i => points[i] = m.MultiplyPoint3x4(points[i]));
-            return points;
-        }
+            readonly Matrix4x4 _own;
+            readonly Matrix4x4[] _moves;
+            readonly BoneWeight[] _weights;
+            /// <summary>Everything that has an influence on the places.</summary>
+            public readonly Transform[] Objects;
 
-        /// <summary>The mesh in its present pose with all blendshapes at zero, and as it is shown now when that is different.</summary>
-        static Vector3[][] Skinned(SkinnedMeshRenderer s, Mesh mesh, Places places)
-        {
-            var weights = mesh.boneWeights;
-            var bones = s.bones;
-            var poses = mesh.bindposes;
-            var points = mesh.vertices;
-            var own = Places.Even(places.Of(s.transform));
-            // vertices of a missing bone stay where the mesh has them
-            var moves = poses.Select((p, i) => i < bones.Length && bones[i] ? Places.Even(places.Of(bones[i]) * p) : own).ToArray();
-            Matrix4x4 Move(int bone) => bone < moves.Length ? moves[bone] : own;
-            var shown = Shown(s, mesh, points);
-            Vector3[] Put(Vector3[] all)
+            public Pose(Renderer r, Mesh mesh, Places places)
             {
-                if (weights.Length != all.Length) return Placed(all, own);
-                Parallel.For(0, all.Length, i =>
-                {
-                    var w = weights[i]; var p = all[i];
-                    var to = Vector3.zero;
-                    if (w.weight0 > 0) to += Move(w.boneIndex0).MultiplyPoint3x4(p) * w.weight0;
-                    if (w.weight1 > 0) to += Move(w.boneIndex1).MultiplyPoint3x4(p) * w.weight1;
-                    if (w.weight2 > 0) to += Move(w.boneIndex2).MultiplyPoint3x4(p) * w.weight2;
-                    if (w.weight3 > 0) to += Move(w.boneIndex3).MultiplyPoint3x4(p) * w.weight3;
-                    all[i] = to;
-                });
+                _own = Places.Even(places.Of(r.transform));
+                Objects = new[] { r.transform };
+                if (!(r is SkinnedMeshRenderer s)) return;
+                _weights = mesh.boneWeights;
+                if (_weights.Length != mesh.vertexCount) { _weights = null; return; }
+                var bones = s.bones;
+                // vertices of a missing bone stay where the mesh has them
+                _moves = mesh.bindposes.Select((p, i) => i < bones.Length && bones[i] ? Places.Even(places.Of(bones[i]) * p) : _own).ToArray();
+                Objects = bones.Where(b => b).ToArray();
+            }
+
+            public Vector3 Put(int i, Vector3 p)
+            {
+                if (_weights == null) return _own.MultiplyPoint3x4(p);
+                Matrix4x4 Move(int bone) => bone < _moves.Length ? _moves[bone] : _own;
+                var w = _weights[i];
+                var to = Vector3.zero;
+                if (w.weight0 > 0) to += Move(w.boneIndex0).MultiplyPoint3x4(p) * w.weight0;
+                if (w.weight1 > 0) to += Move(w.boneIndex1).MultiplyPoint3x4(p) * w.weight1;
+                if (w.weight2 > 0) to += Move(w.boneIndex2).MultiplyPoint3x4(p) * w.weight2;
+                if (w.weight3 > 0) to += Move(w.boneIndex3).MultiplyPoint3x4(p) * w.weight3;
+                return to;
+            }
+
+            public Vector3[] Put(Vector3[] points)
+            {
+                var all = new Vector3[points.Length];
+                Parallel.For(0, all.Length, i => all[i] = Put(i, points[i]));
                 return all;
             }
-            return shown == null ? new[] { Put(points) } : new[] { Put(points), Put(shown) };
         }
 
         /// <summary>The vertices with the present blendshapes, or null when there are none.</summary>

@@ -6,6 +6,7 @@ using System.Linq;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using VRC.SDK3.Avatars.Components;
 using Object = UnityEngine.Object;
 
 namespace PokoOptimizedTool
@@ -104,7 +105,7 @@ namespace PokoOptimizedTool
 
         internal static void DeleteFolder(string folder)
         {
-            if (!string.IsNullOrEmpty(folder) && folder.StartsWith(PokoInfo.Generated + "/", StringComparison.Ordinal) && !folder.Contains("..")) AssetDatabase.DeleteAsset(folder);
+            if (PokoInfo.PlaceOf(folder) != null && !folder.Contains("..")) AssetDatabase.DeleteAsset(folder);
         }
 
         public static void Show(GameObject source, bool visible)
@@ -116,6 +117,20 @@ namespace PokoOptimizedTool
         public static bool IsShown(GameObject source) => source && !SceneVisibilityManager.instance.IsHidden(source, false);
 
         // ---------------------------------------------------------------- helpers
+
+        /// <summary>Equal for settings that do the same. Excluded objects are named by their place, because a clone has others than its original.</summary>
+        internal static string Choices(PokoSettings s)
+        {
+            string Way(GameObject g)
+            {
+                var avatar = g.GetComponentInParent<VRCAvatarDescriptor>(true);
+                return avatar ? AnimationUtility.CalculateTransformPath(g.transform, avatar.transform) : g.name;
+            }
+            var excluded = s.Excluded.Where(g => g).Select(Way).Distinct().OrderBy(x => x, StringComparer.Ordinal);
+            // the finished textures of single outfits are added by the tool itself
+            var kept = s.KeptTextures.Where(t => t).Select(t => (name: t.name, path: AssetDatabase.GetAssetPath(t))).Where(t => PokoInfo.PlaceOf(t.path) == null).Select(t => t.path + ":" + t.name).Distinct().OrderBy(x => x, StringComparer.Ordinal);
+            return JsonUtility.ToJson(s.Options) + s.CheckLook + s.KeepMmd + "|" + string.Join("|", excluded) + "||" + string.Join("|", kept);
+        }
 
         /// <summary>The same object inside the copy. The copy has the same order of children, so the way down from the root is the same.</summary>
         internal static GameObject Twin(GameObject g, Transform from, Transform to)

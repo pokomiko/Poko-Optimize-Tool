@@ -99,7 +99,9 @@ namespace PokoOptimizedTool
             var plan = new Plan { Key = key };
             var here = Counted(avatar);
             _working = true;
-            Count(avatar, out plan.Before, out plan.CollidersBefore);
+            // when the SDK itself can not count, the next question has to be answered again
+            try { Count(avatar, out plan.Before, out plan.CollidersBefore); }
+            catch { _working = false; throw; }
             plan.After = plan.Before; plan.CollidersAfter = plan.CollidersBefore;
             var scene = EditorSceneManager.NewPreviewScene();
             var store = PokoStore.InBuild(o => { }, null);

@@ -763,7 +763,7 @@ namespace PokoOptimizedTool
             _unusedOf = null;
             if (now.Length == 0) return;
             const int most = 12;
-            var names = string.Join("\n", now.Take(most).Select(f => f.Substring(PokoInfo.Generated.Length + 1))) + (now.Length > most ? "\n+" + (now.Length - most) : "");
+            var names = string.Join("\n", now.Take(most).Select(f => f.Substring(f.LastIndexOf('/') + 1))) + (now.Length > most ? "\n+" + (now.Length - most) : "");
             if (EditorUtility.DisplayDialog(PokoInfo.Title, PokoText.Format("ui.leftover.ask", names), T("ui.leftover.clean"), T("ui.cancel"))) PokoFiles.Clean(now);
         }
 

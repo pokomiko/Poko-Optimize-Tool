@@ -99,7 +99,7 @@ namespace PokoOptimizedTool
                 var at = _o.Detail.Whole(t);
                 var format = _o.Detail.FormatFor(t);
                 _o.Detail.ForgetDecided(new[] { t });
-                if (at == Vector2Int.zero && format == PokoPixels.Plain(t)) continue;
+                if (at == Vector2Int.zero && format == (PokoPixels.Plain(t) ?? PokoPixels.WithoutCrunch(t.format))) continue;
                 var copy = Copy(t, at, format);
                 long was = PokoPixels.Bytes(t), now = PokoPixels.Bytes(copy);
                 if (now >= was) { _o.Store.Drop(copy); continue; }
@@ -163,7 +163,7 @@ namespace PokoOptimizedTool
             }
             var key = default(Hash128);
             // blocks that are only taken over are there in a moment
-            if (again && (key = _o.Detail.Id(t)).isValid) { key.Append("copy"); key.Append(new[] { w, h, (int)format, PokoPixels.IsNormalMap(t) ? 1 : 0 }); key.Append(Application.unityVersion); }
+            if (again && (key = _o.Detail.Id(t)).isValid) { key.Append("copy"); key.Append(new[] { w, h, (int)format, PokoPixels.IsNormalMap(t) ? 1 : 0 }); key.Append(Application.unityVersion); key.Append(PokoMemory.Rules); }
             var copy = _o.Detail.Vault.Of(key, w, h, format, mips, !srgb, Make);
             copy.Apply(false, false);
             // larger pixels would show more of the other side of a texture that repeats, also where no surface goes on behind its border

@@ -26,7 +26,16 @@ namespace PokoOptimizedTool
         public long Download, Unpacked;
 
         static string PathOf(string avatar, bool mobile) => PokoInfo.Library + "/" + PokoPreview.Safe(avatar) + (mobile ? ".quest" : ".pc") + ".size.json";
-        static string IdOf(GameObject avatar) => GlobalObjectId.GetGlobalObjectIdSlow(avatar).ToString();
+        internal static string IdOf(GameObject avatar) => GlobalObjectId.GetGlobalObjectIdSlow(avatar).ToString();
+
+        /// <summary>False when something was stored for another avatar. One that was not saved in its scene yet has no number, and then only the name counts.</summary>
+        internal static bool IsOf(string id, GameObject avatar)
+        {
+            bool Known(GlobalObjectId x) => x.targetObjectId != 0;
+            if (string.IsNullOrEmpty(id) || !GlobalObjectId.TryParse(id, out var stored) || !Known(stored)) return true;
+            var own = GlobalObjectId.GetGlobalObjectIdSlow(avatar);
+            return !Known(own) || own.Equals(stored);
+        }
 
         /// <summary>The last build of this avatar for this platform, or null.</summary>
         public static PokoSize Of(GameObject avatar, bool mobile)

@@ -254,6 +254,17 @@ namespace PokoOptimizedTool
             return false;
         }
 
+        /// <summary>The largest scale that an animation gives this object, zero when there is none.</summary>
+        public Vector3 LargestScale(Transform t)
+        {
+            if (_clips.Scales.Count == 0) return Vector3.zero;
+            var most = _clips.LargestScale(Path(t));
+            if (_starts.Contains(t) && _clips.Scales.TryGetValue("", out var own)) most = Vector3.Max(most, own);
+            for (var p = t; p && p != Root.transform; p = p.parent)
+                if (_replaces.TryGetValue(p, out var old)) most = Vector3.Max(most, _clips.LargestScale(Path(old) + Path(t).Substring(Path(p).Length)));
+            return most;
+        }
+
         static readonly HashSet<string> Movers = new HashSet<string> { "ModularAvatarBoneProxy", "ModularAvatarReplaceObject", "ModularAvatarWorldFixedObject", "ModularAvatarVisibleHeadAccessory", "ModularAvatarMergeArmature", "VRCFury" };
 
         /// <summary>False for the second of two objects with the same path: animations only find the first one.</summary>

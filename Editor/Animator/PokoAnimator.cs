@@ -664,6 +664,18 @@ namespace PokoOptimizedTool
                 return m is AnimationClip clip && copies.TryGetValue(clip, out var copy) ? copy : m;
             }
             Apart(own, layers => { foreach (var s in layers.SelectMany(l => States(l.stateMachine)).Distinct().ToArray()) s.motion = Swap(s.motion); });
+            // a synced layer has the states of another one and plays its own clips in them
+            var all = own.layers; var changed = false;
+            foreach (var l in all.Where(l => l.syncedLayerIndex >= 0 && l.syncedLayerIndex < all.Length))
+                foreach (var s in States(all[l.syncedLayerIndex].stateMachine).Distinct().ToArray())
+                {
+                    var old = l.GetOverrideMotion(s);
+                    if (!old) continue;
+                    var now = Swap(old);
+                    if (now == old) continue;
+                    l.SetOverrideMotion(s, now); changed = true;
+                }
+            if (changed) own.layers = all;
         }
 
         /// <summary>Takes away curves for things the avatar does not have, and parameters that nothing in the controller reads.</summary>
