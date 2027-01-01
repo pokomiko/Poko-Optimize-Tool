@@ -17,9 +17,19 @@ How much lighter an avatar gets depends on what is on it. Measured before and af
 | PhysBones | **29 %** fewer | Test avatars where about a quarter of the PhysBones is off for good |
 | Texture memory | **23 %** and **13 %** less | Two real avatars with AudioLink on all lilToon materials, Medium |
 | One opaque texture | **50 %** less | Only textures that look the same as DXT1, one of six in the test |
-| Creating a clone again | **7 %** faster | A large real avatar, Medium |
 
 An avatar with none of these stays about as light as with 1.2.3.
+
+Creating a clone again is also faster:
+
+| | 1.2.3 | 1.2.4 | Faster by |
+|---|---:|---:|---:|
+| Best case | 14,060 ms | 13,039 ms | **1,021 ms** |
+| p90 | 14,910 ms | 13,955 ms | **955 ms** |
+| p99 | 15,128 ms | 14,042 ms | **1,086 ms** |
+| Worst case | 15,128 ms | 14,042 ms | **1,086 ms** |
+
+Measured with one large real avatar, Medium, 20 rounds per version on one computer. Best and worst case are the fastest and the slowest of these rounds. p90 is the time that 90 % of the rounds stayed within. With 20 rounds, p99 is the same as the worst case.
 
 - Fixed: **Merge accessories without bones too** left out accessories on the skeleton, below a bone that a mesh, a PhysBone or a PhysBone collider points at. They are now merged as well and still follow their bone. Accessories that can be switched on and off on their own stay separate.
 - New: during an upload, objects that nothing can switch on are also removed after Modular Avatar and VRCFury have done their work, and **Merge accessories without bones too** works there as well. Avatars with many accessories can end up with fewer meshes and material slots than before.
