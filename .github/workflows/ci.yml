@@ -17,7 +17,8 @@ concurrency:
 jobs:
   offline-checks:
     name: Offline Validation, Build, and Tests
-    runs-on: ubuntu-latest
+    # Pull requests from forks stay on GitHub's runner: they run code nobody has reviewed
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'self-hosted' }}
     timeout-minutes: 15
 
     steps:
@@ -30,6 +31,8 @@ jobs:
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: '8.0.x'
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet # the default needs root
 
       - name: Set up Python 3.11
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
