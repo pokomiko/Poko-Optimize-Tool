@@ -47,6 +47,7 @@ namespace UnityEditor
         public void Focus() => throw new NotSupportedException();
     }
 
+#if !POKO_FUNCTIONAL
     public static class EditorApplication
     {
         public static bool isPlaying => throw new NotSupportedException();
@@ -60,6 +61,7 @@ namespace UnityEditor
         public static void QueuePlayerLoopUpdate() => throw new NotSupportedException();
         public static Action delayCall;
     }
+#endif
 
     public static class AssemblyReloadEvents
     {
@@ -92,6 +94,7 @@ namespace UnityEditor
         public void ShowAsContext() => throw new NotSupportedException();
     }
 
+#if !POKO_FUNCTIONAL
     public static class EditorUserBuildSettings { public static BuildTarget activeBuildTarget => throw new NotSupportedException(); }
     public static class EditorPrefs
     {
@@ -113,7 +116,9 @@ namespace UnityEditor
         public static bool GetBool(string key, bool defaultValue) => throw new NotSupportedException();
         public static void SetBool(string key, bool value) => throw new NotSupportedException();
     }
+#endif
 
+#if !POKO_FUNCTIONAL
     public struct EditorCurveBinding
     {
         public string path;
@@ -188,7 +193,9 @@ namespace UnityEditor
         public static bool TryParse(string stringValue, out GlobalObjectId id) => throw new NotSupportedException();
         public override string ToString() => throw new NotSupportedException();
     }
+#endif
 
+#if !POKO_FUNCTIONAL
     public sealed class SerializedProperty : IDisposable
     {
         public string name => throw new NotSupportedException();
@@ -240,6 +247,7 @@ namespace UnityEditor
         public static int GetDirtyCount(Object target) => throw new NotSupportedException();
         public static void SetDirty(Object target) => throw new NotSupportedException();
     }
+#endif
 
     public static class Undo
     {
@@ -347,6 +355,7 @@ namespace UnityEditor
     }
 }
 
+#if !POKO_FUNCTIONAL
 namespace UnityEditor.Compilation
 {
     public static class CompilationPipeline
@@ -354,6 +363,7 @@ namespace UnityEditor.Compilation
         public static string GetAssemblyDefinitionFilePathFromAssemblyName(string assemblyName) => throw new NotSupportedException();
     }
 }
+#endif
 
 namespace UnityEditor.SceneManagement
 {
@@ -368,12 +378,14 @@ namespace UnityEditor.SceneManagement
         public static PrefabStage GetCurrentPrefabStage() => throw new NotSupportedException();
     }
 
+#if !POKO_FUNCTIONAL
     public static class EditorSceneManager
     {
         public static Scene NewPreviewScene() => throw new NotSupportedException();
         public static void ClosePreviewScene(Scene scene) => throw new NotSupportedException();
         public static bool MarkSceneDirty(Scene scene) => throw new NotSupportedException();
     }
+#endif
 }
 
 namespace UnityEditor.PackageManager
@@ -396,6 +408,7 @@ namespace UnityEditorInternal
     }
 }
 
+#if !POKO_FUNCTIONAL
 namespace UnityEditor.Animations
 {
     public enum AnimatorLayerBlendingMode { Override = 0, Additive = 1 }
@@ -481,3 +494,4 @@ namespace UnityEditor.Animations
         public AnimatorControllerParameter[] parameters { get; set; }
     }
 }
+#endif

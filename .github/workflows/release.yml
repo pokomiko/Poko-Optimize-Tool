@@ -90,6 +90,13 @@ jobs:
             --json test-results/offline-tests.json \
             --junit test-results/offline-tests.xml
 
+      - name: Run functional tests of the optimizer (C#)
+        run: |
+          mkdir -p test-results
+          dotnet run --project Tests~/Functional/PokoOptimizedTool.FunctionalTests.csproj -c Release -- \
+            --json test-results/functional-tests.json \
+            --junit test-results/functional-tests.xml
+
       - name: Run VPM listing and release automation tests (Python)
         run: |
           mkdir -p test-results
@@ -170,6 +177,7 @@ jobs:
             --tag "$TAG" \
             --commit-sha "$COMMIT_SHA" \
             --results test-results/offline-tests.json \
+            --functional-results test-results/functional-tests.json \
             --vpm-results test-results/vpm-tests.json \
             --checksums dist/SHA256SUMS.txt \
             --dist-dir dist \

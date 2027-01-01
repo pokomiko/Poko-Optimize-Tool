@@ -56,7 +56,7 @@ namespace PokoOptimizedTool.OfflineTests
             }
 
             var tests = TestRunner.Discover(Assembly.GetExecutingAssembly());
-            Console.WriteLine("Poko Optimized Tool v" + PokoInfo.Version + " - offline test suite");
+            Console.WriteLine("Poko Optimized Tool v" + PokoInfo.Version + " - " + Assembly.GetExecutingAssembly().GetName().Name);
             Console.WriteLine("Runtime: " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
             Console.WriteLine("Discovered " + tests.Count.ToString(CultureInfo.InvariantCulture) + " test(s).");
             Console.WriteLine();

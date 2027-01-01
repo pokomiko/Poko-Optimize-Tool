@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
 
+#if !POKO_FUNCTIONAL
 namespace Unity.Collections
 {
     public enum Allocator { Invalid = 0, None = 1, Temp = 2, TempJob = 3, Persistent = 4 }
@@ -27,6 +28,7 @@ namespace Unity.Collections
         IEnumerator IEnumerable.GetEnumerator() => throw new NotSupportedException();
     }
 }
+#endif
 
 namespace UnityEngine
 {
@@ -76,6 +78,7 @@ namespace UnityEngine
     public enum FindObjectsSortMode { None = 0, InstanceID = 1 }
     public enum Space { World = 0, Self = 1 }
 
+#if !POKO_FUNCTIONAL
     public class Object
     {
         public string name { get; set; }
@@ -485,6 +488,7 @@ namespace UnityEngine
         public bool Reinitialize(int width, int height) => throw new NotSupportedException();
         public void Apply(bool updateMipmaps = true, bool makeNoLongerReadable = false) => throw new NotSupportedException();
     }
+#endif
 
     public static class ImageConversion
     {
@@ -511,6 +515,7 @@ namespace UnityEngine
     public sealed class Texture3D : Texture { public int depth => throw new NotSupportedException(); }
     public sealed class Cubemap : Texture { }
 
+#if !POKO_FUNCTIONAL
     public sealed class Shader : Object
     {
         public bool isSupported => throw new NotSupportedException();
@@ -568,9 +573,11 @@ namespace UnityEngine
         public bool SetPass(int pass) => throw new NotSupportedException();
         public int passCount => throw new NotSupportedException();
     }
+#endif
 
     public enum MaterialGlobalIlluminationFlags { None = 0, RealtimeEmissive = 1, BakedEmissive = 2, AnyEmissive = 3, EmissiveIsBlack = 4 }
 
+#if !POKO_FUNCTIONAL
     public sealed class Mesh : Object
     {
         public bool isReadable => throw new NotSupportedException();
@@ -703,6 +710,7 @@ namespace UnityEngine
         public bool defaultBool { get; set; }
     }
     public class StateMachineBehaviour : ScriptableObject { }
+#endif
 
     public sealed class Camera : Behaviour
     {
@@ -738,6 +746,7 @@ namespace UnityEngine
     public sealed class LineRenderer : Renderer { }
     public sealed class Font : Object { }
 
+#if !POKO_FUNCTIONAL
     public static class Debug
     {
         public static void Log(object message) => throw new NotSupportedException();
@@ -769,6 +778,7 @@ namespace UnityEngine
         public static bool SupportsTextureFormat(TextureFormat format) => throw new NotSupportedException();
         public static bool SupportsRenderTextureFormat(RenderTextureFormat format) => throw new NotSupportedException();
     }
+#endif
 
     public static class QualitySettings
     {
@@ -798,6 +808,7 @@ namespace UnityEngine
         public static void Clear(bool clearDepth, bool clearColor, Color backgroundColor) => throw new NotSupportedException();
     }
 
+#if !POKO_FUNCTIONAL
     public static class JsonUtility
     {
         public static string ToJson(object obj) => throw new NotSupportedException();
@@ -805,6 +816,7 @@ namespace UnityEngine
         public static T FromJson<T>(string json) => throw new NotSupportedException();
         public static void FromJsonOverwrite(string json, object objectToOverwrite) => throw new NotSupportedException();
     }
+#endif
 
     public class GUIContent
     {
@@ -949,7 +961,9 @@ namespace UnityEngine
 namespace UnityEngine.Animations { public interface IConstraint { } }
 namespace UnityEngine.Profiling
 {
+#if !POKO_FUNCTIONAL
     public static class Profiler { public static long GetTotalAllocatedMemoryLong() => throw new NotSupportedException(); }
+#endif
     public sealed class CustomSampler
     {
         public static CustomSampler Create(string name, bool collectGpuData = false) => throw new NotSupportedException();
@@ -979,7 +993,9 @@ namespace UnityEngine.Rendering
     public enum GraphicsDeviceType { Direct3D11 = 2, Metal = 16, OpenGLCore = 17, Direct3D12 = 18, Vulkan = 21 }
     public enum ShaderPropertyType { Color = 0, Vector = 1, Float = 2, Range = 3, Texture = 4, Int = 5 }
     [Flags] public enum ShaderPropertyFlags { None = 0, HideInInspector = 1, PerRendererData = 2, NoScaleOffset = 4, Normal = 8, HDR = 16, Gamma = 32, NonModifiableTextureData = 64, MainTexture = 128, MainColor = 256 }
+#if !POKO_FUNCTIONAL
     public struct ShaderTagId { public static readonly ShaderTagId none = default; public string name => throw new NotSupportedException(); public ShaderTagId(string name) { } public static bool operator ==(ShaderTagId a, ShaderTagId b) => throw new NotSupportedException(); public static bool operator !=(ShaderTagId a, ShaderTagId b) => throw new NotSupportedException(); public override bool Equals(object o) => throw new NotSupportedException(); public override int GetHashCode() => throw new NotSupportedException(); }
+#endif
     public struct AsyncGPUReadbackRequest { public void WaitForCompletion() => throw new NotSupportedException(); }
     public static class AsyncGPUReadback
     {
@@ -998,6 +1014,7 @@ namespace UnityEngine.Rendering
 namespace UnityEngine.Experimental.Rendering
 {
     [Flags] public enum TextureCreationFlags { None = 0, MipChain = 1, DontInitializePixels = 4, DontUploadUponCreate = 64 }
+#if !POKO_FUNCTIONAL
     public enum GraphicsFormat { None = 0, R8_UNorm = 1, R8G8B8A8_SRGB = 37, R8G8B8A8_UNorm = 39, R32G32_SFloat = 53, R32G32B32A32_SFloat = 59, RGBA_DXT1_SRGB = 96, RGBA_DXT1_UNorm = 97, RGBA_DXT5_SRGB = 100, RGBA_DXT5_UNorm = 101, R_BC4_UNorm = 102, RG_BC5_UNorm = 104, RGBA_BC7_SRGB = 109, RGBA_BC7_UNorm = 110 }
     public static class GraphicsFormatUtility
     {
@@ -1011,6 +1028,7 @@ namespace UnityEngine.Experimental.Rendering
         public static uint GetBlockWidth(GraphicsFormat format) => throw new NotSupportedException();
         public static uint GetBlockHeight(GraphicsFormat format) => throw new NotSupportedException();
     }
+#endif
 }
 
 namespace UnityEngine.Networking
@@ -1029,6 +1047,7 @@ namespace UnityEngine.Networking
     }
 }
 
+#if !POKO_FUNCTIONAL
 namespace UnityEngine.SceneManagement
 {
     public struct Scene
@@ -1051,3 +1070,4 @@ namespace UnityEngine.SceneManagement
         public static void MoveGameObjectToScene(GameObject go, Scene scene) => throw new NotSupportedException();
     }
 }
+#endif

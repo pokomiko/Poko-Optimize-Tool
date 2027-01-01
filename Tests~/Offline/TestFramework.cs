@@ -327,13 +327,15 @@ namespace PokoOptimizedTool.OfflineTests
             return summary;
         }
 
+        private static string Suite => typeof(TestRunner).Assembly.GetName().Name;
+
         public static void WriteJson(string path, TestRunSummary summary, string suiteVersion)
         {
             var dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             var sb = new StringBuilder();
             sb.Append("{\n");
-            sb.Append("  \"suite\": \"PokoOptimizedTool.OfflineTests\",\n");
+            sb.Append("  \"suite\": " + JsonStr(Suite) + ",\n");
             sb.Append("  \"version\": ").Append(JsonStr(suiteVersion)).Append(",\n");
             sb.Append("  \"runtime\": ").Append(JsonStr(System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription)).Append(",\n");
             sb.Append("  \"discovered\": ").Append(summary.Discovered).Append(",\n");
@@ -379,7 +381,7 @@ namespace PokoOptimizedTool.OfflineTests
             var sb = new StringBuilder();
             sb.Append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
             var executed = summary.Passed + summary.Failed + summary.Skipped;
-            sb.Append($"<testsuite name=\"PokoOptimizedTool.OfflineTests\" tests=\"{executed}\" failures=\"{summary.Failed}\" skipped=\"{summary.Skipped}\" time=\"{(summary.TotalMs / 1000.0).ToString("0.000", CultureInfo.InvariantCulture)}\">\n");
+            sb.Append($"<testsuite name=\"{Suite}\" tests=\"{executed}\" failures=\"{summary.Failed}\" skipped=\"{summary.Skipped}\" time=\"{(summary.TotalMs / 1000.0).ToString("0.000", CultureInfo.InvariantCulture)}\">\n");
             foreach (var o in summary.Outcomes)
             {
                 var cls = SecurityElement.Escape(o.Case.Group + "." + o.Case.DeclaringType.Name);
