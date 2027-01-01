@@ -2,6 +2,13 @@
 
 Small changes and fixes raise the last number (1.0.0 to 1.0.1), many new functions raise the middle one (1.0.0 to 1.1.0). The number is shown at the top right of the window.
 
+## 1.2.3 - 2027-01-01
+
+**What's Changed**
+
+- Faster: the first clone of a large avatar with many textures takes about 10 % less time. The graphics card now prepares textures before they are compressed, which one core had to do alone, and large image files no longer hold up the others. The clone looks exactly the same, with the same size and number of material slots. Small avatars and clones that were already measured take as long as before.
+- Fixed: in Thai, a tone mark above a letter with a tail and a vowel below it was drawn on top of the tail. Thanks to awakenginexe.
+
 ## 1.2.2 - 2027-01-01
 
 **What's Changed**
