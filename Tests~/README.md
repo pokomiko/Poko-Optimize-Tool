@@ -60,8 +60,6 @@ Limits:
 
 To add a test, build a `TestAvatar`, call `Outfit("SomeOption")` or `Baked("SomeOption")`, and check what is left. When production code starts to use another Unity type, exclude it from the stubs with `#if !POKO_FUNCTIONAL` and implement it here with the same signatures.
 
-`MeshTests.LeavesAccessoriesBelowRootBone` records present behavior that may not be intended: a static accessory that hangs on the skeleton is not merged by `MergeStaticMeshes`, because `PokoUsage` counts the root bone of a mesh as a reference.
-
 ## Adding a Regression Test
 
 1. Identify the real production C# file in `Runtime/` or `Editor/`. If it is not yet linked in `Tests~/Offline/PokoOptimizedTool.OfflineTests.csproj`, add a `<Compile Include="../../..." Link="..." />` entry instead of copying the code.
