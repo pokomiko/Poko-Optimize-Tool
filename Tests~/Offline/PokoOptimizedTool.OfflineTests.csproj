@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Standalone offline + regression test suite for Poko Optimized Tool.
+    Zero NuGet dependencies, zero Unity installation required.
+    Links real production C# files directly via <Compile Include> so tests exercise the
+    actual repository implementation rather than copied algorithms.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>PokoOptimizedTool.OfflineTests</AssemblyName>
+    <RootNamespace>PokoOptimizedTool.OfflineTests</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+    <NoWarn>CS0067;CS0169;CS0649;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="*.cs" />
+    <Compile Include="..\Regression\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Real production source files linked directly from the repository. -->
+    <Compile Include="..\..\Runtime\PokoSettings.cs" Link="Prod\Runtime\PokoSettings.cs" />
+    <Compile Include="..\..\Editor\Core\PokoInfo.cs" Link="Prod\Core\PokoInfo.cs" />
+    <Compile Include="..\..\Editor\Core\PokoLimit.cs" Link="Prod\Core\PokoLimit.cs" />
+    <Compile Include="..\..\Editor\Core\PokoMemory.cs" Link="Prod\Core\PokoMemory.cs" />
+    <Compile Include="..\..\Editor\Core\PokoUpdate.cs" Link="Prod\Core\PokoUpdate.cs" />
+    <Compile Include="..\..\Editor\Core\PokoFury.cs" Link="Prod\Core\PokoFury.cs" />
+    <Compile Include="..\..\Editor\Core\PokoSize.cs" Link="Prod\Core\PokoSize.cs" />
+    <Compile Include="..\..\Editor\Core\PokoGauge.cs" Link="Prod\Core\PokoGauge.cs" />
+    <Compile Include="..\..\Editor\Core\PokoReport.cs" Link="Prod\Core\PokoReport.cs" />
+    <Compile Include="..\..\Editor\Core\PokoClips.cs" Link="Prod\Core\PokoClips.cs" />
+    <Compile Include="..\..\Editor\Core\PokoParameters.cs" Link="Prod\Core\PokoParameters.cs" />
+    <Compile Include="..\..\Editor\Core\PokoRanks.cs" Link="Prod\Core\PokoRanks.cs" />
+    <Compile Include="..\..\Editor\Core\PokoStats.cs" Link="Prod\Core\PokoStats.cs" />
+    <Compile Include="..\..\Editor\Core\PokoForeign.cs" Link="Prod\Core\PokoForeign.cs" />
+    <Compile Include="..\..\Editor\Textures\PokoStep.cs" Link="Prod\Textures\PokoStep.cs" />
+    <Compile Include="..\..\Editor\Textures\PokoPixels.cs" Link="Prod\Textures\PokoPixels.cs" />
+    <Compile Include="..\..\Editor\Textures\PokoAdapt.cs" Link="Prod\Textures\PokoAdapt.cs" />
+    <Compile Include="..\..\Editor\Textures\PokoAhead.cs" Link="Prod\Textures\PokoAhead.cs" />
+    <Compile Include="..\..\Editor\Textures\PokoSurface.cs" Link="Prod\Textures\PokoSurface.cs" />
+    <Compile Include="..\..\Editor\Textures\PokoRelief.cs" Link="Prod\Textures\PokoRelief.cs" />
+    <Compile Include="..\..\Editor\Textures\PokoShaders.cs" Link="Prod\Textures\PokoShaders.cs" />
+    <Compile Include="..\..\Editor\Textures\PokoMoreShaders.cs" Link="Prod\Textures\PokoMoreShaders.cs" />
+    <Compile Include="..\..\Editor\UI\PokoText.cs" Link="Prod\UI\PokoText.cs" />
+    <Compile Include="..\..\Editor\UI\PokoText.Bench.cs" Link="Prod\UI\PokoText.Bench.cs" />
+    <Compile Include="..\..\Editor\UI\PokoText.Interface.cs" Link="Prod\UI\PokoText.Interface.cs" />
+    <Compile Include="..\..\Editor\UI\PokoText.Options.cs" Link="Prod\UI\PokoText.Options.cs" />
+    <Compile Include="..\..\Editor\UI\PokoText.Outfit.cs" Link="Prod\UI\PokoText.Outfit.cs" />
+    <Compile Include="..\..\Editor\UI\PokoText.Parts.cs" Link="Prod\UI\PokoText.Parts.cs" />
+    <Compile Include="..\..\Editor\UI\PokoText.Rank.cs" Link="Prod\UI\PokoText.Rank.cs" />
+    <Compile Include="..\..\Editor\UI\PokoText.Report.cs" Link="Prod\UI\PokoText.Report.cs" />
+    <Compile Include="..\..\Editor\UI\PokoText.Simple.cs" Link="Prod\UI\PokoText.Simple.cs" />
+    <Compile Include="..\..\Editor\UI\PokoText.Traditional.cs" Link="Prod\UI\PokoText.Traditional.cs" />
+    <Compile Include="..\..\Editor\UI\PokoThai.cs" Link="Prod\UI\PokoThai.cs" />
+    <Compile Include="..\..\Editor\Steps\PokoMeshBuilder.cs" Link="Prod\Steps\PokoMeshBuilder.cs" />
+  </ItemGroup>
+</Project>
