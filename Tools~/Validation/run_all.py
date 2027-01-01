@@ -49,6 +49,15 @@ def main():
             ],
         ),
         (
+            "Functional test suite",
+            [
+                "dotnet", "run", "--project", "Tests~/Functional/PokoOptimizedTool.FunctionalTests.csproj",
+                "-c", "Release", *nr, "--",
+                "--json", os.path.join(args.results_dir, "functional-tests.json"),
+                "--junit", os.path.join(args.results_dir, "functional-tests.xml"),
+            ],
+        ),
+        (
             "VPM listing & release automation tests",
             [
                 py, "Tests~/Offline/test_vpm_listing.py",
