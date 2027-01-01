@@ -58,8 +58,14 @@ namespace PokoOptimizedTool
             if (renderers > 0) _o.Report.Done(PokoZone.Avatar, "log.renderers", renderers);
 
             // switched off, and nothing on the avatar can switch it on
-            var bones = new HashSet<Transform>();
-            foreach (var r in _o.Root.GetComponentsInChildren<SkinnedMeshRenderer>(true)) foreach (var b in r.bones) if (b) bones.Add(b);
+            var bones = new Dictionary<Transform, HashSet<Transform>>();
+            foreach (var r in _o.Root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                foreach (var b in r.bones)
+                {
+                    if (!b) continue;
+                    if (!bones.TryGetValue(b, out var users)) bones[b] = users = new HashSet<Transform>();
+                    users.Add(r.transform);
+                }
             var hidden = new List<Transform>();
             FindHidden(root, bones, hidden);
             foreach (var t in hidden)
@@ -76,14 +82,15 @@ namespace PokoOptimizedTool
             bool Empty(Transform t)
             {
                 foreach (var c in t.Cast<Transform>().ToArray()) Empty(c);
-                if (t == root || t.childCount > 0 || t.GetComponents<Component>().Length > 1 || bones.Contains(t) || PokoStats.EditorOnly(t, root) || IsUsed(t) || IsChain(t) || Usage.HidesTwin(t)) return false;
+                if (t == root || t.childCount > 0 || t.GetComponents<Component>().Length > 1 || bones.ContainsKey(t) || PokoStats.EditorOnly(t, root) || IsUsed(t) || IsChain(t) || Usage.HidesTwin(t)) return false;
                 Object.DestroyImmediate(t.gameObject);
                 empty++;
                 return true;
             }
         }
 
-        void FindHidden(Transform t, HashSet<Transform> bones, List<Transform> found)
+        /// <param name="bones">The meshes that have each bone in their list.</param>
+        void FindHidden(Transform t, Dictionary<Transform, HashSet<Transform>> bones, List<Transform> found)
         {
             foreach (Transform c in t)
             {
@@ -93,11 +100,10 @@ namespace PokoOptimizedTool
             }
         }
 
-        bool CanGo(Transform t, HashSet<Transform> bones)
+        bool CanGo(Transform t, Dictionary<Transform, HashSet<Transform>> bones)
         {
             if (Usage.AnimatedProperties(t).Contains("m_IsActive") || Usage.IsNamedInComponent(t.name)) return false;
             var family = new HashSet<Transform>(t.GetComponentsInChildren<Transform>(true));
-            var inside = new HashSet<Transform>(t.GetComponentsInChildren<SkinnedMeshRenderer>(true).SelectMany(r => r.bones).Where(b => b));
             foreach (var x in family)
             {
                 if (_o.IsExcluded(x) || _o.MayBeSearched(x) || Usage.IsHumanoid(x) || Usage.HasCounterpart(x, false)) return false;
@@ -105,13 +111,10 @@ namespace PokoOptimizedTool
                 if (Usage.HasTwin(x) && (Usage.IsAnimated(x) || Usage.IsReachedByPath(x))) return false;
                 foreach (var c in x.GetComponents<Component>()) if (!c || !IsPassive(c)) return false;
                 if (Usage.ReferencesTo(x).Any(c => !family.Contains(c.transform))) return false;
-                if (bones.Contains(x) && (!inside.Contains(x) || UsedOutside(x, family))) return false;
+                if (bones.TryGetValue(x, out var users) && !users.IsSubsetOf(family)) return false;
             }
             return true;
         }
-
-        bool UsedOutside(Transform bone, HashSet<Transform> family) =>
-            _o.Root.GetComponentsInChildren<SkinnedMeshRenderer>(true).Any(r => !family.Contains(r.transform) && r.bones.Contains(bone));
 
         HashSet<Transform> _chains;
 

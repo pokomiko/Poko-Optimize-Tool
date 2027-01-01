@@ -58,9 +58,17 @@ namespace PokoOptimizedTool
             return made;
         }
 
+        /// <param name="opaque">Only asked when the answer matters, because it has to read the texture.</param>
+        internal static TextureFormat Format(float bits, bool mobile, bool normal, Func<bool> opaque)
+        {
+            if (mobile) return bits > 5.2f ? TextureFormat.ASTC_4x4 : TextureFormat.ASTC_5x5;
+            // a texture that got few bits for the phone does not need the larger format on the PC either
+            return normal ? TextureFormat.BC5 : bits <= 5.2f && opaque() ? TextureFormat.DXT1 : TextureFormat.BC7;
+        }
+
         internal static Texture2D Convert(Texture2D t, bool mobile, bool normal)
         {
-            var format = !mobile ? normal ? TextureFormat.BC5 : TextureFormat.BC7 : PokoPixels.BitsPerPixel(t) > 5.2f ? TextureFormat.ASTC_4x4 : TextureFormat.ASTC_5x5;
+            var format = Format(PokoPixels.BitsPerPixel(t), mobile, normal, () => Array.TrueForAll(PokoPixels.Decode(t, 0), p => p.a == 255));
             var now = PokoPixels.Compress(t.width, t.height, format, t.mipmapCount > 1, !PokoPixels.IsSrgb(t), m =>
             {
                 var px = PokoPixels.Decode(t, Math.Min(m, t.mipmapCount - 1));

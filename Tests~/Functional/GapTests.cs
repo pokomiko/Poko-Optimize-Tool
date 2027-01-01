@@ -14,7 +14,7 @@ using VRC.SDK3.Dynamics.PhysBone.Components;
 namespace VF.Model
 {
     /// <summary>The optimizer knows VRCFury by the names of its types and fields.</summary>
-    [Managed] public sealed class ArmatureLink { public GameObject propBone; }
+    [Managed] public sealed class ArmatureLink { public GameObject propBone; public string removeBoneSuffix = ""; }
     public sealed class VRCFury : MonoBehaviour { public ArmatureLink content = new ArmatureLink(); }
 }
 
@@ -78,7 +78,7 @@ namespace PokoOptimizedTool.FunctionalTests
         [Test("An Armature Link only holds back PhysBones with names that it can join")]
         public void ArmatureLinkOnlyBlocksItsOwnBones()
         {
-            foreach (var linked in new[] { false, true })
+            foreach (var (linked, suffix) in new[] { (false, ""), (true, ""), (true, "_Hat"), (false, "_Hat") })
             {
                 var a = new TestAvatar();
                 var ribbons = new[] { .1f, .2f }.Select((x, i) => TestAvatar.Chain("Ribbon" + i, a.Chest, 3, x)).ToArray();
@@ -86,9 +86,10 @@ namespace PokoOptimizedTool.FunctionalTests
                 foreach (var r in ribbons) TestAvatar.PhysBone(r[0]);
                 // the same names a second time, somewhere else on the avatar
                 var other = TestAvatar.Bone("Other", a.Root.transform);
-                TestAvatar.Chain("Ribbon0", other, 1); TestAvatar.Chain("Ribbon1", other, 1);
+                TestAvatar.Chain("Ribbon0" + suffix, other, 1); TestAvatar.Chain("Ribbon1" + suffix, other, 1);
                 var hat = TestAvatar.Bone("HatArmature", a.Root.transform);
-                hat.gameObject.AddComponent<VF.Model.VRCFury>().content.propBone = linked ? other.gameObject : hat.gameObject;
+                var link = hat.gameObject.AddComponent<VF.Model.VRCFury>().content;
+                link.propBone = linked ? other.gameObject : hat.gameObject; link.removeBoneSuffix = suffix;
                 a.Outfit("MergePhysBones");
                 Assert.AreEqual(linked ? 2 : 1, a.Count<VRCPhysBone>(), linked ? "these bones get joined by name" : "the link has nothing to do with them");
             }
@@ -132,6 +133,80 @@ namespace PokoOptimizedTool.FunctionalTests
             a.Outfit("MergeMeshes", "MergeStaticMeshes");
             var bounds = ((SkinnedMeshRenderer)a.Only).localBounds;
             foreach (var side in new[] { Vector3.up, Vector3.right, Vector3.forward }) Assert.IsTrue(Vector3.Dot(bounds.max, side) >= far && Vector3.Dot(bounds.min, side) <= -far, "room towards " + side);
+        }
+
+        static Shader Lil(params string[] settings) { var s = new Shader { name = "lilToon" }.With("_MainTex", ShaderPropertyType.Texture).With("_Color", ShaderPropertyType.Color, 0, Vector4.one).With("_IDMaskFrom", ShaderPropertyType.Int, 8); foreach (var n in settings) s.With(n, ShaderPropertyType.Int); return s; }
+
+        [Test("A mesh whose shader knows vertices by their number is never built again, others are")]
+        public void KeepsVertexNumbers()
+        {
+            foreach (var from in new[] { 8, 0 })
+                foreach (var option in new[] { "RemoveBlendShapes", "MergeSlots" })
+                    foreach (var last in new[] { false, true })
+                    {
+                        if (last && option == "MergeSlots") continue;
+                        var a = new TestAvatar();
+                        var mask = TestAvatar.Material("Mask", null, Lil("_IDMaskCompile", "_IDMask1"));
+                        mask.SetInteger("_IDMaskCompile", 1); mask.SetInteger("_IDMask1", 1); mask.SetInteger("_IDMaskFrom", from);
+                        var blue = TestAvatar.Material("Blue");
+                        var mesh = a.Skinned("Body", mask, blue, blue).sharedMesh;
+                        TestAvatar.Shape((SkinnedMeshRenderer)a.Only, "Unused", Vector3.up);
+                        if (last) a.Baked(option); else a.Outfit(option);
+                        Assert.AreEqual(from == 8, ((SkinnedMeshRenderer)a.Only).sharedMesh == mesh, option + (last ? " at the end" : "") + ", mask from " + from);
+                    }
+        }
+
+        [Test("A mesh with a shader that deforms it stays alone in both stages")]
+        public void KeepsDeformingShadersApart()
+        {
+            var baked = new Shader { name = "Some/Toon" }.With("_MainTex", ShaderPropertyType.Texture).With("_Color", ShaderPropertyType.Color, 0, Vector4.one).With("_SPS_Bake", ShaderPropertyType.Texture);
+            foreach (var on in new[] { true, false })
+                foreach (var last in new[] { false, true })
+                {
+                    var a = new TestAvatar();
+                    var special = TestAvatar.Material("Special", null, baked);
+                    if (on) special.SetTexture("_SPS_Bake", TestAvatar.Texture("bake"));
+                    a.Skinned("Shirt", Red); a.Skinned("Special", special);
+                    if (last) a.Baked("MergeMeshes"); else a.Outfit("MergeMeshes");
+                    Assert.AreEqual(on ? 2 : 1, a.Count<Renderer>(), (on ? "with" : "without") + " its picture" + (last ? " at the end" : ""));
+                }
+        }
+
+        [Test("An accessory with an effect that measures from its own place stays alone")]
+        public void KeepsEffectsByPlace()
+        {
+            foreach (var mode in new[] { 5, 1 })
+                foreach (var last in new[] { false, true })
+                {
+                    var a = new TestAvatar();
+                    var glow = TestAvatar.Material("Glow", null, Lil("_UseEmission", "_UseAudioLink", "_AudioLink2Emission", "_AudioLinkUVMode"));
+                    foreach (var n in new[] { "_UseEmission", "_UseAudioLink", "_AudioLink2Emission" }) glow.SetInteger(n, 1);
+                    glow.SetInteger("_AudioLinkUVMode", mode);
+                    a.Skinned("Shirt", Red); TestAvatar.Static("Hat", a.Chest, glow);
+                    if (last) a.Baked("MergeMeshes", "MergeStaticMeshes"); else a.Outfit("MergeMeshes", "MergeStaticMeshes");
+                    Assert.AreEqual(mode == 5 ? 2 : 1, a.Count<Renderer>(), "mode " + mode + (last ? " at the end" : ""));
+                }
+        }
+
+        [Test("One mesh that looks different when it is joined does not keep the others apart")]
+        public void JoinsAroundAMisfit()
+        {
+            for (var odd = -1; odd < 8; odd++)
+            {
+                var a = new TestAvatar();
+                var set = Enumerable.Range(0, 6).Select(i => (Renderer)a.Skinned("Mesh" + i, TestAvatar.Material("m" + i))).Concat(Enumerable.Range(6, 2).Select(i => (Renderer)TestAvatar.Static("Mesh" + i, a.Chest, TestAvatar.Material("m" + i)))).ToList();
+                var alone = set.Take(6).ToList();
+                var joined = new List<List<Renderer>>();
+                var tries = 0;
+                Assert.IsTrue(PokoFinish.JoinParts(set, (part, keep) => { tries++; if (odd >= 0 && part.Contains(set[odd])) return false; if (keep) joined.Add(part.ToList()); return true; }, alone), "something is joined");
+                var all = joined.SelectMany(j => j).ToList();
+                Assert.AreEqual(all.Count, all.Distinct().Count(), "nothing is joined twice");
+                Assert.IsTrue(joined.All(j => j.Count > 1 && j.Any(r => r is SkinnedMeshRenderer)), "only real merges");
+                Assert.IsFalse(alone.Any(all.Contains), "what was joined is not built again");
+                Assert.AreEqual(1, joined.Count, "the others become one mesh");
+                Assert.AreEqual(odd < 0 ? 8 : 7, all.Count, "joined without " + odd);
+                Assert.IsTrue(tries <= 6, "pictures without " + odd + ": " + tries);
+            }
         }
 
         [Test("New slots and UVs on a mesh of this tool give the same mesh as building it again")]
@@ -242,6 +317,87 @@ namespace PokoOptimizedTool.FunctionalTests
             Assert.IsFalse(PokoMaterials.Same(on, off, new HashSet<string>()), "with and without AudioLink are different");
         }
 
+        [Test("lilToon: materials with and without an ID mask or UDIM discard are different")]
+        public void ComparesMasks()
+        {
+            var shader = Lil("_IDMaskCompile", "_IDMask1", "_UDIMDiscardCompile", "_UDIMDiscardRow0_0");
+            bool Same(params string[] on)
+            {
+                Material a = new Material(shader), b = new Material(shader);
+                foreach (var n in on) a.SetInteger(n, 1);
+                return PokoMaterials.Same(a, b, new HashSet<string>());
+            }
+            Assert.IsFalse(Same("_IDMaskCompile", "_IDMask1"), "ID mask");
+            Assert.IsFalse(Same("_UDIMDiscardCompile", "_UDIMDiscardRow0_0"), "UDIM discard");
+            Assert.IsTrue(Same("_IDMask1", "_UDIMDiscardRow0_0"), "settings of something that is off");
+        }
+
+        [Test("MergeMaterials: copies of one picture become one texture, and then equal materials become one")]
+        public void SharesEqualTextures()
+        {
+            var real = PokoMaterials.SamePicture;
+            try
+            {
+                foreach (var how in new[] { "equal", "other pixels", "other filter", "kept" })
+                {
+                    PokoMaterials.SamePicture = (x, y) => how != "other pixels";
+                    var a = new TestAvatar();
+                    Texture2D Picture() { var t = TestAvatar.Texture("picture"); var h = new Hash128(); h.Append("picture"); t.imageContentsHash = h; return t; }
+                    Texture2D one = Picture(), two = Picture();
+                    if (how == "other filter") two.filterMode = FilterMode.Point;
+                    if (how == "kept") a.Settings.KeptTextures.Add(two);
+                    a.Skinned("Shirt", TestAvatar.Material("First", one)); a.Skinned("Shoes", TestAvatar.Material("Second", two));
+                    a.Outfit("MergeMaterials");
+                    Assert.AreEqual(how == "equal" ? 1 : 2, a.Root.GetComponentsInChildren<Renderer>(true).Select(r => r.sharedMaterial.GetTexture("_MainTex")).Distinct().Count(), "textures, " + how);
+                    Assert.AreEqual(how == "equal" ? 1 : 2, a.Root.GetComponentsInChildren<Renderer>(true).Select(r => r.sharedMaterial).Distinct().Count(), "materials, " + how);
+                }
+            }
+            finally { PokoMaterials.SamePicture = real; }
+        }
+
+        [Test("A Quest clone that is uploaded for the PC gets small opaque textures")]
+        public void AdaptsOpaqueTextures()
+        {
+            Assert.AreEqual(TextureFormat.DXT1, PokoAdapt.Format(5.12f, false, false, () => true), "opaque");
+            Assert.AreEqual(TextureFormat.BC7, PokoAdapt.Format(5.12f, false, false, () => false), "see-through");
+            Assert.AreEqual(TextureFormat.BC7, PokoAdapt.Format(8, false, false, () => true), "chosen for its quality");
+            Assert.AreEqual(TextureFormat.BC5, PokoAdapt.Format(5.12f, false, true, () => true), "normal map");
+            Assert.AreEqual(TextureFormat.ASTC_5x5, PokoAdapt.Format(4, true, false, () => true), "the other way");
+        }
+
+        [Test("Steps of the animator say whether they changed something")]
+        public void AnimatorStepsReportChanges()
+        {
+            foreach (var change in new[] { true, false })
+            {
+                var a = Reactive(1);
+                if (!change) a.Fx.layers = a.Fx.layers.Take(2).ToArray();
+                a.Settings.Options.MergeToggleLayers = true;
+                PokoClips before = null; var same = false;
+                PokoOptimizer now = null;
+                PokoOptimizer.Failing = step => { if (step == "scan") return; if (before == null) before = now.Clips; else same = now.Clips == before; };
+                try { a.Run(o => { now = o; o.Settings.Options.RemoveUnusedPhysBones = true; o.Baked(); same = o.Clips == before; }); }
+                finally { PokoOptimizer.Failing = null; }
+                Assert.AreEqual(!change, same, change ? "read again" : "nothing to read again");
+            }
+        }
+
+        [Test("An outfit that is switched off stays while a visible mesh needs one of its bones")]
+        public void KeepsHiddenOutfitsWithSharedBones()
+        {
+            foreach (var shared in new[] { true, false })
+            {
+                var a = new TestAvatar();
+                var outfit = TestAvatar.Bone("Outfit", a.Root.transform);
+                var bone = TestAvatar.Bone("Sleeve", outfit);
+                a.Skinned("Inside", outfit, new[] { bone }, Red);
+                a.Skinned("Shirt", a.Root.transform, shared ? new[] { a.Hips, bone } : new[] { a.Hips }, TestAvatar.Material("Blue"));
+                outfit.gameObject.SetActive(false);
+                a.Outfit("RemoveUnusedObjects");
+                Assert.AreEqual(shared, (bool)a.Find("Outfit"), shared ? "its bone is needed" : "nothing needs it");
+            }
+        }
+
         [Test("Parts on an Atlas get the same places as when every position is tried one by one")]
         public void PacksLikeOneByOne()
         {
@@ -317,6 +473,16 @@ namespace PokoOptimizedTool.FunctionalTests
             Assert.AreEqual(before, Key(), "nothing changed");
             a.Find("Shirt").gameObject.SetActive(false);
             Assert.IsTrue(before != Key(), "switched off");
+            before = Key();
+            a.Skinned("Shoes", Red);
+            Assert.IsTrue(before != Key(), "another mesh");
+            before = Key();
+            a.Fx.layers = new AnimatorControllerLayer[0];
+            a.Toggle("Shirt", null, TestAvatar.Clip("on", ("Shirt", typeof(GameObject), "m_IsActive", 1)));
+            Assert.IsTrue(before != Key(), "a new animation");
+            before = Key();
+            a.Find("Shirt").gameObject.AddComponent<nadena.dev.modular_avatar.core.ModularAvatarObjectToggle>();
+            Assert.IsTrue(before != Key(), "a menu of another tool");
         }
     }
 }

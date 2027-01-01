@@ -29,7 +29,7 @@ namespace PokoOptimizedTool
         Dictionary<string, int> _nameCount;
         /// <summary>How many armatures VRCFury puts onto other bones, and which ones, as far as they are known.</summary>
         int _armatureLinks;
-        readonly List<Transform> _linked = new List<Transform>();
+        readonly List<(Transform bone, string suffix)> _linked = new List<(Transform, string)>();
         List<HashSet<Transform>> _byLink;
         public readonly List<ShapeEntry> ShapeEntries = new List<ShapeEntry>();
         /// <summary>Materials used by an animation or by a single (non list) field: these must stay the same asset.</summary>
@@ -105,7 +105,7 @@ namespace PokoOptimizedTool
                     {
                         if (!it.managedReferenceFullTypename.EndsWith("ArmatureLink")) continue;
                         _armatureLinks++;
-                        if (it.FindPropertyRelative("propBone")?.objectReferenceValue is GameObject bone && bone && bone.transform.IsChildOf(Root.transform)) _linked.Add(bone.transform);
+                        if (it.FindPropertyRelative("propBone")?.objectReferenceValue is GameObject bone && bone && bone.transform.IsChildOf(Root.transform)) _linked.Add((bone.transform, it.FindPropertyRelative("removeBoneSuffix")?.stringValue ?? ""));
                     }
                     else if (type == SerializedPropertyType.ObjectReference)
                     {
@@ -334,22 +334,22 @@ namespace PokoOptimizedTool
         {
             if (_mergedInto.Contains(t) || (!baseSideOnly && _mergedFrom.Contains(t))) return true;
             if (_armatureLinks == 0) return false;
-            if (_linked.Count == _armatureLinks)
+            // a link only joins bones of its own armature with bones outside of it
+            if (_byLink == null)
             {
-                // a link only joins bones of its own armature with bones outside of it
-                if (_byLink == null)
+                var all = Root.GetComponentsInChildren<Transform>(true);
+                _byLink = _linked.Distinct().Select(link =>
                 {
-                    var all = Root.GetComponentsInChildren<Transform>(true);
-                    _byLink = _linked.Distinct().Select(link =>
-                    {
-                        var inside = new HashSet<Transform>(link.GetComponentsInChildren<Transform>(true));
-                        var names = new HashSet<string>(inside.Select(x => x.name));
-                        names.IntersectWith(all.Where(x => !inside.Contains(x)).Select(x => x.name));
-                        return new HashSet<Transform>(all.Where(x => names.Contains(x.name)));
-                    }).ToList();
-                }
-                return _byLink.Any(l => l.Contains(t));
+                    var inside = new HashSet<Transform>(link.bone.GetComponentsInChildren<Transform>(true));
+                    // the bones of a prop can have an addition to their names that VRCFury takes away
+                    string[] Names(Transform x) => !inside.Contains(x) || link.suffix.Length == 0 ? new[] { x.name } : new[] { x.name, x.name.Replace(link.suffix, "") };
+                    var names = new HashSet<string>(inside.SelectMany(Names));
+                    names.IntersectWith(all.Where(x => !inside.Contains(x)).Select(x => x.name));
+                    return new HashSet<Transform>(all.Where(x => Names(x).Any(names.Contains)));
+                }).ToList();
             }
+            if (_byLink.Any(l => l.Contains(t))) return true;
+            if (_linked.Count == _armatureLinks) return false;
             // not all of them could be read, so every name that occurs twice may be one of theirs
             if (_nameCount == null) _nameCount = Root.GetComponentsInChildren<Transform>(true).GroupBy(x => x.name).ToDictionary(g => g.Key, g => g.Count());
             return _nameCount.TryGetValue(t.name, out var n) && n > 1;

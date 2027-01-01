@@ -59,6 +59,8 @@ namespace PokoOptimizedTool
         PokoOptimizedAvatar[] _clones = new PokoOptimizedAvatar[0];
         PokoReport _upload;
         PokoUploadCount.Plan _plan;
+        /// <summary>The numbers of the forecast are from before the last change. Read before the layout, so that one frame always shows the same.</summary>
+        bool _planWaits;
         List<PokoFury.Issue> _issues = new List<PokoFury.Issue>();
         List<PokoOthers.Found> _others = new List<PokoOthers.Found>();
         List<PokoHint> _hints = new List<PokoHint>(), _questHints = new List<PokoHint>();
@@ -97,6 +99,7 @@ namespace PokoOptimizedTool
             if (_slow && !_simple) RefreshLeftovers();
             if (_slow) RefreshPictures();
             RefreshPlan(now);
+            _planWaits = _plan != null && _plan.Waits;
             RefreshIssues();
             if (!_slow) return;
             // the avatar itself or its clone, whichever was uploaded last

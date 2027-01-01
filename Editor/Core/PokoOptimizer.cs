@@ -192,8 +192,8 @@ namespace PokoOptimizedTool
                 animator = new PokoAnimator(this);
             }
             if (others.OptimizesFx) Report.Note(PokoZone.Animator, "log.fxOther", others.Names);
-            else if (Options.MergeToggleLayers || Options.RemoveUselessLayers) { Step("animator", .3f, nameof(PokoOptions.MergeToggleLayers), nameof(PokoOptions.RemoveUselessLayers)); changed |= animator.Run(animator.Layers); }
-            if (Options.StopHiddenPhysBones && !others.StopsPhysBones) { Step("physbones", .6f, nameof(PokoOptions.StopHiddenPhysBones)); changed |= animator.Run(animator.StopHiddenPhysBones); }
+            else if (Options.MergeToggleLayers || Options.RemoveUselessLayers) { Step("animator", .3f, nameof(PokoOptions.MergeToggleLayers), nameof(PokoOptions.RemoveUselessLayers)); changed |= animator.Change(animator.Layers); }
+            if (Options.StopHiddenPhysBones && !others.StopsPhysBones) { Step("physbones", .6f, nameof(PokoOptions.StopHiddenPhysBones)); changed |= animator.Change(animator.StopHiddenPhysBones); }
             if (changed) { Clips = new PokoClips(PokoClips.Finished(Root), CurvesOf); Refresh(); }
             if (Options.RemoveUnusedPhysBones) { Step("physbones", .63f, nameof(PokoOptions.RemoveUnusedPhysBones)); if (new PokoPhysBones(this).RemoveUnused()) Refresh(); }
             if (others.Names.Length == 0 && (Options.MergeMeshes || Options.RemoveBlendShapes || Options.MergeSameShapes || Options.RemoveBones))
@@ -202,7 +202,7 @@ namespace PokoOptimizedTool
                 using (Look = Settings.CheckLook && Options.MergeMeshes ? new PokoLook() : null) new PokoFinish(this, animator ?? new PokoAnimator(this)).Run();
                 Look = null;
             }
-            if (Options.RemoveUselessLayers && !others.OptimizesFx) { Step("animator", .75f, nameof(PokoOptions.RemoveUselessLayers)); if (animator.Run(animator.Leftovers)) { Clips = new PokoClips(PokoClips.Finished(Root), CurvesOf); Refresh(); } }
+            if (Options.RemoveUselessLayers && !others.OptimizesFx) { Step("animator", .75f, nameof(PokoOptions.RemoveUselessLayers)); if (animator.Change(animator.Leftovers)) { Clips = new PokoClips(PokoClips.Finished(Root), CurvesOf); Refresh(); } }
             if (Options.RemoveBones) { Step("bones", .8f, nameof(PokoOptions.RemoveBones)); new PokoCleaner(this).RemoveUnusedBones(); }
             Report.Step(null);
         }

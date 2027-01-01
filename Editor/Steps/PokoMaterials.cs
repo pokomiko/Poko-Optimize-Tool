@@ -59,9 +59,49 @@ namespace PokoOptimizedTool
 
         public static bool Same(Material a, Material b, ISet<string> animated) => a == b || Differences(a, b, animated, true) is List<string> d && d.Count == 0;
 
+        /// <summary>For testing: compares two pictures without a graphics card.</summary>
+        internal static Func<Texture2D, Texture2D, bool> SamePicture = (a, b) =>
+        {
+            try { return PokoPixels.Blocks(a, 0) is byte[] x ? PokoPixels.Blocks(b, 0) is byte[] y && x.SequenceEqual(y) : PokoPixels.Decode(a, 0).SequenceEqual(PokoPixels.Decode(b, 0)); }
+            // what can not be read stays
+            catch (Exception) { return false; }
+        };
+
+        /// <summary>Outfits often bring their own copy of the same matcap or mask. Everything uses the first one then, and the others need no memory any more.</summary>
+        void ShareTextures()
+        {
+            var all = PokoFormats.Materials(_o, out var stay);
+            stay.UnionWith(all.Keys.Where(_o.Usage.KeepsToItself));
+            var kept = new HashSet<Texture>(_o.Settings.KeptTextures.Where(t => t));
+            IEnumerable<Texture2D> Of(Material m) => m.GetTexturePropertyNames().Where(n => m.HasProperty(n)).Select(m.GetTexture).OfType<Texture2D>().Where(t => t && !kept.Contains(t) && t.imageContentsHash.isValid);
+            var map = new Dictionary<Texture2D, Texture2D>();
+            // those that have to stay come first, so that it is the other ones that go
+            foreach (var same in stay.SelectMany(Of).Concat(all.Keys.SelectMany(Of)).Distinct().GroupBy(t => (t.imageContentsHash, t.width, t.height, t.graphicsFormat, t.mipmapCount, t.wrapModeU, t.wrapModeV, t.filterMode, t.anisoLevel, t.mipMapBias)).Where(g => g.Count() > 1))
+            {
+                var firsts = new List<Texture2D>();
+                foreach (var t in same)
+                {
+                    var first = firsts.Find(f => PokoPixels.IsNormalMap(f) == PokoPixels.IsNormalMap(t) && SamePicture(f, t));
+                    if (first) map[t] = first; else firsts.Add(t);
+                }
+            }
+            if (map.Count == 0) return;
+            var needed = new HashSet<Texture2D>(stay.SelectMany(Of));
+            var own = new Dictionary<Material, Material>();
+            foreach (var m in all.Keys.Where(m => !stay.Contains(m) && Of(m).Any(map.ContainsKey)).ToArray())
+            {
+                var copy = _o.Store.Made(m) ? m : own[m] = _o.Store.Add(Copy(m), m.name);
+                foreach (var n in m.GetTexturePropertyNames()) if (m.HasProperty(n) && m.GetTexture(n) is Texture2D t && t && map.TryGetValue(t, out var first)) copy.SetTexture(n, first);
+            }
+            var gone = map.Keys.Where(t => !needed.Contains(t)).ToArray();
+            Replace(own);
+            if (gone.Length > 0) _o.Report.Done(PokoZone.Texture, "log.sameTextures", gone.Length, (gone.Sum(PokoPixels.Bytes) / 1048576f).ToString("0.0"));
+        }
+
         /// <summary>Materials that draw exactly the same become one material, also across meshes.</summary>
         public void Unite()
         {
+            ShareTextures();
             var animated = new HashSet<string>();
             var users = new Dictionary<Material, List<Renderer>>();
             foreach (var r in _o.Root.GetComponentsInChildren<Renderer>(true))
