@@ -246,7 +246,7 @@ jobs:
             --checksums-file dist/SHA256SUMS.txt \
             --summary-out release-summary.json \
             "${EXTRA_ARGS[@]}"
-          SUMMARY_ARTIFACT_NAME="release-summary-${VERSION}-${RUN_ID}-${RUN_ATTEMPT}"
+          export SUMMARY_ARTIFACT_NAME="release-summary-${VERSION}-${RUN_ID}-${RUN_ATTEMPT}"
           python3 -c 'import json, os; d = json.load(open("release-summary.json", encoding="utf-8")); f = open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8"); [f.write(k + "=" + str(d[v]) + "\n") for k, v in (("release_status", "status"), ("release_url", "html_url"), ("zip_asset_url", "zip_asset_url"))]; f.write("summary_artifact_name=" + os.environ["SUMMARY_ARTIFACT_NAME"] + "\n"); f.close()'
 
       - name: Upload release summary artifact
