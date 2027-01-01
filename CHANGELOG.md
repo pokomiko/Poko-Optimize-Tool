@@ -2,6 +2,25 @@
 
 Small changes and fixes raise the last number (1.0.0 to 1.0.1), many new functions raise the middle one (1.0.0 to 1.1.0). The number is shown at the top right of the window.
 
+## 1.2.2 - 2027-01-01
+
+**What's Changed**
+
+- Changed: the tool is now in `Assets/pokomiko/Poko Optimized Tool`, and new clones get their files there. Updating with the Unity package keeps the folder you have, and clones with files in `Assets/Poko Optimized Tool/Generated` still work.
+- Fixed: faces whose UV lies on a single point or a thin line of a texture, as on colour palettes, could get a wrong colour after the texture was made smaller or packed.
+- Fixed: a part that a blendshape or an animated scale makes much larger could look blurred then, because only its present size was measured. Some textures can be a little larger than with 1.2.1 because of this and the fix above.
+- Fixed: with **Merge accessories without bones too** on and **Merge meshes** off, the step for meshes stopped with an error and was left out.
+- Fixed: toggles in a synced FX layer could stop working after meshes were merged.
+- Fixed: after **Clean up**, Undo and Redo could bring back a clone without its meshes and textures. It is now removed again.
+- Fixed: the numbers in the window stayed the same when a material got another shader or other textures, when the size of a texture was changed, or when the parameters or an animator were edited.
+- Fixed: an entry in **Excluded** whose object was deleted could stop the tool with an error.
+- Fixed: what went wrong while a clone was uploaded was not shown in the window.
+- Fixed: the Result did not notice when an excluded object or texture was exchanged for another one.
+- Fixed: two avatars with the same name showed each other's upload result and benchmark.
+- Fixed: when the VRChat SDK could not count an avatar once, the preview of the upload numbers stayed empty until Unity was restarted.
+- Fixed: on Quest and phones, textures that were already in the best format could be compressed once more.
+- Fixed: an upload without NDMF left an empty `Generated` folder although there was nothing to do.
+
 ## 1.2.1 - 2027-01-01
 
 **What's Changed**

@@ -918,7 +918,7 @@ ALCOM can use the same link.<br>ALCOM でも同じリンクを使えます。
 2. Open your avatar project in Unity and drag the file into the **Project** window.<br>Unity でアバターのプロジェクトを開き、ファイルを **Project** ウィンドウにドラッグします。
 3. Press **Import**, then open the tool from **Tools > Poko Optimized Tool**.<br>**Import** を押し、**Tools > Poko Optimized Tool** から開きます。
 
-**Update:** import the newer `.unitypackage` over the old version. Your clones in `Generated` stay.<br>**更新：** 新しい `.unitypackage` を上書きでインポートします。`Generated` 内のクローンは残ります。
+**Update:** import the newer `.unitypackage` over the old version. Your clones in `Generated` stay. The tool also stays in the folder it is in now.<br>**更新：** 新しい `.unitypackage` を上書きでインポートします。`Generated` 内のクローンは残ります。ツールも今のフォルダーに残ります。
 
 The window tells you when there is a newer version. While it is open, it reads the public version list of this tool on GitHub at most once a day. Nothing about you, your project or your avatar is sent.<br>新しいバージョンが出ると画面に表示されます。画面を開いている間、GitHub の公開バージョン一覧を1日に1回まで読み込みます。あなたやプロジェクト、アバターの情報は送信しません。
 
@@ -926,7 +926,7 @@ The window tells you when there is a newer version. While it is open, it reads t
 
 ### Changing from the Unity package to VCC · Unity パッケージから VCC への切り替え
 
-Do not keep both in one project, or Unity shows errors. Close Unity and delete everything in `Assets/Poko Optimized Tool` **except** the folder `Generated` and `Generated.meta`, then add the tool in VCC. `Generated` holds the meshes and textures of your clones.<br>1つのプロジェクトに両方を入れると、Unity でエラーが出ます。Unity を閉じ、`Generated` フォルダーと `Generated.meta` **以外**の `Assets/Poko Optimized Tool` の中身をすべて削除してから、VCC で追加してください。`Generated` にはクローンのメッシュとテクスチャが入っています。
+Do not keep both in one project, or Unity shows errors. Close Unity and delete everything in `Assets/pokomiko/Poko Optimized Tool` (up to 1.2.1: `Assets/Poko Optimized Tool`) **except** the folder `Generated` and `Generated.meta`, then add the tool in VCC. `Generated` holds the meshes and textures of your clones.<br>1つのプロジェクトに両方を入れると、Unity でエラーが出ます。Unity を閉じ、`Generated` フォルダーと `Generated.meta` **以外**の `Assets/pokomiko/Poko Optimized Tool`（1.2.1 以前は `Assets/Poko Optimized Tool`）の中身をすべて削除してから、VCC で追加してください。`Generated` にはクローンのメッシュとテクスチャが入っています。
 
 <a name="manual-installation"></a>
 
@@ -935,13 +935,13 @@ Do not keep both in one project, or Unity shows errors. Close Unity and delete e
 Use this if you want to install from the source code.<br>ソースコードからインストールする場合の方法です。
 
 1. Press **Code > Download ZIP** on this page and unpack it, or clone the repository.<br>このページの **Code > Download ZIP** を押して展開するか、リポジトリをクローンします。
-2. Create the folder `Assets/Poko Optimized Tool` in your Unity project.<br>Unity プロジェクトに `Assets/Poko Optimized Tool` フォルダーを作ります。
-3. Copy everything into it, including the `.meta` files, so that `package.json` is at `Assets/Poko Optimized Tool/package.json`.<br>`.meta` ファイルも含めてすべてコピーし、`package.json` が `Assets/Poko Optimized Tool/package.json` にあるようにします。
+2. Create the folder `Assets/pokomiko/Poko Optimized Tool` in your Unity project.<br>Unity プロジェクトに `Assets/pokomiko/Poko Optimized Tool` フォルダーを作ります。
+3. Copy everything into it, including the `.meta` files, so that `package.json` is at `Assets/pokomiko/Poko Optimized Tool/package.json`.<br>`.meta` ファイルも含めてすべてコピーし、`package.json` が `Assets/pokomiko/Poko Optimized Tool/package.json` にあるようにします。
 4. Go back to Unity and wait until it has compiled.<br>Unity に戻り、コンパイルが終わるまで待ちます。
 
-Keep exactly this folder name and place. The tool stores the files of your clones in `Assets/Poko Optimized Tool/Generated`, also when it was installed with VCC.<br>フォルダーの名前と場所は変えないでください。VCC でインストールした場合も、クローンのファイルは `Assets/Poko Optimized Tool/Generated` に保存されます。
+Keep exactly this folder name and place. The tool stores the files of your clones in `Assets/pokomiko/Poko Optimized Tool/Generated`, also when it was installed with VCC. Clones made with 1.2.1 or older keep their files in `Assets/Poko Optimized Tool/Generated` and still work.<br>フォルダーの名前と場所は変えないでください。VCC でインストールした場合も、クローンのファイルは `Assets/pokomiko/Poko Optimized Tool/Generated` に保存されます。1.2.1 以前で作ったクローンのファイルは `Assets/Poko Optimized Tool/Generated` に残り、そのまま使えます。
 
-**Uninstall:** first press **Revert** on every avatar and outfit that uses the tool. Then remove the package in VCC, if you installed it there, and delete the folder `Assets/Poko Optimized Tool`. Clones and outfit copies lose their meshes and textures when `Generated` is deleted.<br>**アンインストール：** 先に、このツールを使ったすべてのアバターと衣装で **Revert** を押します。次に、VCC で入れた場合は VCC でパッケージを削除し、`Assets/Poko Optimized Tool` フォルダーを削除します。`Generated` を削除すると、クローンと衣装のコピーはメッシュとテクスチャを失います。
+**Uninstall:** first press **Revert** on every avatar and outfit that uses the tool. Then remove the package in VCC, if you installed it there, and delete the folder `Assets/pokomiko/Poko Optimized Tool`, and `Assets/Poko Optimized Tool` if you have it. Clones and outfit copies lose their meshes and textures when `Generated` is deleted.<br>**アンインストール：** 先に、このツールを使ったすべてのアバターと衣装で **Revert** を押します。次に、VCC で入れた場合は VCC でパッケージを削除し、`Assets/pokomiko/Poko Optimized Tool` フォルダーと、あれば `Assets/Poko Optimized Tool` フォルダーを削除します。`Generated` を削除すると、クローンと衣装のコピーはメッシュとテクスチャを失います。
 
 <a name="usage"></a>
 
