@@ -84,18 +84,27 @@ namespace PokoOptimizedTool.OfflineTests
             }
         }
 
-        [Test("Tools~/ApiCheck covers all 79 production C# files across exact assembly boundaries")]
+        [Test("Tools~/ApiCheck covers all production C# files across exact disjoint assembly boundaries")]
         public static void ApiCheckCoversAllProductionSources()
         {
             var root = RepoLayout.Root;
-            var rt = Directory.GetFiles(Path.Combine(root, "Runtime"), "*.cs", SearchOption.AllDirectories);
-            var edAll = Directory.GetFiles(Path.Combine(root, "Editor"), "*.cs", SearchOption.AllDirectories);
-            var ndmf = Directory.GetFiles(Path.Combine(root, "Editor", "Ndmf"), "*.cs", SearchOption.AllDirectories);
-            var ed = edAll.Where(p => !p.StartsWith(Path.Combine(root, "Editor", "Ndmf") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)).ToArray();
+            var ndmfDir = Path.Combine(root, "Editor", "Ndmf") + Path.DirectorySeparatorChar;
+            var rt = Directory.GetFiles(Path.Combine(root, "Runtime"), "*.cs", SearchOption.AllDirectories)
+                .Select(p => Path.GetFullPath(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var edAll = Directory.GetFiles(Path.Combine(root, "Editor"), "*.cs", SearchOption.AllDirectories)
+                .Select(p => Path.GetFullPath(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var ndmf = Directory.GetFiles(Path.Combine(root, "Editor", "Ndmf"), "*.cs", SearchOption.AllDirectories)
+                .Select(p => Path.GetFullPath(p)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var ed = edAll.Where(p => !p.StartsWith(ndmfDir, StringComparison.OrdinalIgnoreCase))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-            Assert.AreEqual(3, rt.Length, "Runtime has 3 .cs files");
-            Assert.AreEqual(75, ed.Length, "Editor (excluding Ndmf) has 75 .cs files");
-            Assert.AreEqual(1, ndmf.Length, "Ndmf has 1 .cs file");
+            Assert.IsGreater(0, rt.Count, "Runtime has at least one .cs file");
+            Assert.IsGreater(0, ed.Count, "Editor (excluding Ndmf) has at least one .cs file");
+            Assert.IsGreater(0, ndmf.Count, "Editor/Ndmf has at least one .cs file");
+            Assert.IsFalse(rt.Overlaps(ed), "Runtime and Editor sets are disjoint");
+            Assert.IsFalse(rt.Overlaps(ndmf), "Runtime and Ndmf sets are disjoint");
+            Assert.IsFalse(ed.Overlaps(ndmf), "Editor and Ndmf sets are disjoint");
+            Assert.AreEqual(rt.Count + edAll.Count, rt.Union(ed).Union(ndmf).Count(), "union covers every Runtime and Editor .cs file");
 
             var rtProj = File.ReadAllText(Path.Combine(root, "Tools~", "ApiCheck", "PokoApiCheck.Runtime.csproj"));
             var edProj = File.ReadAllText(Path.Combine(root, "Tools~", "ApiCheck", "PokoApiCheck.Editor.csproj"));

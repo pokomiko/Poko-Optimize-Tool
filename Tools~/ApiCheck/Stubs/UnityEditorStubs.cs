@@ -67,7 +67,6 @@ namespace UnityEditor
         public static event Action afterAssemblyReload;
     }
 
-    public enum ColorSpace { Gamma = 0, Linear = 1 }
     public static class PlayerSettings { public static ColorSpace colorSpace => throw new NotSupportedException(); }
 
     public sealed class SceneView : EditorWindow
@@ -346,8 +345,6 @@ namespace UnityEditor
         public static GUIStyle foldout => throw new NotSupportedException();
         public static GUIStyle toolbarSearchField => throw new NotSupportedException();
     }
-
-    public static class Handles { }
 }
 
 namespace UnityEditor.Compilation

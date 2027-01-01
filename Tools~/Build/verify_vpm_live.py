@@ -122,6 +122,16 @@ def _trigger_and_wait_pages(
     build_type = pages_info.get("build_type", "")
     source = pages_info.get("source") or {}
     source_branch = source.get("branch", "")
+    if build_type and build_type != "legacy":
+        return {
+            "status": "failed",
+            "build_type": build_type,
+            "source_branch": source_branch,
+            "detail": (
+                f"GitHub Pages build_type is '{build_type}'; "
+                f"POST /pages/builds only supports branch-based ('legacy') Pages"
+            ),
+        }
     if build_type == "legacy" and source_branch and expected_branch and source_branch != expected_branch:
         return {
             "status": "failed",

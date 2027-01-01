@@ -126,7 +126,6 @@ namespace UnityEngine
     public enum TextClipping { Overflow = 0, Clip = 1 }
     public enum FontStyle { Normal = 0, Bold = 1, Italic = 2, BoldAndItalic = 3 }
     public enum SkinQuality { Auto = 0, Bone1 = 1, Bone2 = 2, Bone4 = 4 }
-    public enum ShadowCastingMode { Off = 0, On = 1, TwoSided = 2, ShadowsOnly = 3 }
     public enum WrapMode { Default = 0, Once = 1, Loop = 2, PingPong = 4, ClampForever = 8 }
     public enum MaterialGlobalIlluminationFlags { None = 0, RealtimeEmissive = 1, BakedEmissive = 2, AnyEmissive = 3, EmissiveIsBlack = 4 }
     public enum FindObjectsInactive { Exclude = 0, Include = 1 }
@@ -668,7 +667,8 @@ namespace UnityEngine
         public void SetUVs(int c, List<Vector2> v) { }
         public void SetUVs(int c, List<Vector3> v) { }
         public void SetUVs(int c, List<Vector4> v) { }
-        public void SetIndices(IEnumerable<int> indices, MeshTopology t, int s, bool calc = true) { }
+        public void SetIndices(int[] indices, MeshTopology t, int s, bool calc = true, int baseVertex = 0) { }
+        public void SetIndices(List<int> indices, MeshTopology t, int s, bool calc = true, int baseVertex = 0) { }
         public void SetBoneWeights(Unity.Collections.NativeArray<byte> a, Unity.Collections.NativeArray<BoneWeight1> b) { }
         public void RecalculateBounds() { }
         public void RecalculateUVDistributionMetrics() { }
@@ -728,6 +728,7 @@ namespace UnityEngine.Profiling
 namespace UnityEngine.Rendering
 {
     public enum IndexFormat { UInt16 = 0, UInt32 = 1 }
+    public enum ShadowCastingMode { Off = 0, On = 1, TwoSided = 2, ShadowsOnly = 3 }
     public enum VertexAttribute { Position = 0, Normal = 1, Tangent = 2, Color = 3, TexCoord0 = 4, TexCoord1 = 5, TexCoord2 = 6, TexCoord3 = 7, TexCoord4 = 8, TexCoord5 = 9, TexCoord6 = 10, TexCoord7 = 11 }
     public enum VertexAttributeFormat { Float32 = 0, Float16 = 1, UNorm8 = 2 }
 }

@@ -65,13 +65,13 @@ namespace UnityEngine
     public enum FocusType { Keyboard = 1, Passive = 2 }
     public enum SkinQuality { Auto = 0, Bone1 = 1, Bone2 = 2, Bone4 = 4 }
     public enum RuntimePlatform { WindowsEditor = 7, OSXEditor = 0, LinuxEditor = 16 }
-    public enum ShadowCastingMode { Off = 0, On = 1, TwoSided = 2, ShadowsOnly = 3 }
     public enum CameraClearFlags { Skybox = 1, SolidColor = 2, Depth = 3, Nothing = 4 }
     public enum ColorWriteMask { Alpha = 1, Blue = 2, Green = 4, Red = 8, All = 15 }
     public enum WrapMode { Default = 0, Once = 1, Loop = 2, PingPong = 4, ClampForever = 8 }
     public enum AnimatorControllerParameterType { Float = 1, Int = 3, Bool = 4, Trigger = 9 }
     public enum AnimatorUpdateMode { Normal = 0, AnimatePhysics = 1, UnscaledTime = 2 }
     public enum AnimatorCullingMode { AlwaysAnimate = 0, CullUpdateTransforms = 1, CullCompletely = 2 }
+    public enum ColorSpace { Uninitialized = -1, Gamma = 0, Linear = 1 }
     public enum FindObjectsInactive { Exclude = 0, Include = 1 }
     public enum FindObjectsSortMode { None = 0, InstanceID = 1 }
     public enum Space { World = 0, Self = 1 }
@@ -419,28 +419,28 @@ namespace UnityEngine
         public const float Deg2Rad = 0.0174532924f;
         public const float Rad2Deg = 57.29578f;
         public const float PI = 3.14159274f;
-        public static float Abs(float f) => Math.Abs(f);
-        public static int Abs(int v) => Math.Abs(v);
-        public static float Min(float a, float b) => a < b ? a : b;
-        public static int Min(int a, int b) => a < b ? a : b;
-        public static float Max(float a, float b) => a > b ? a : b;
-        public static int Max(int a, int b) => a > b ? a : b;
+        public static float Abs(float f) => throw new NotSupportedException();
+        public static int Abs(int v) => throw new NotSupportedException();
+        public static float Min(float a, float b) => throw new NotSupportedException();
+        public static int Min(int a, int b) => throw new NotSupportedException();
+        public static float Max(float a, float b) => throw new NotSupportedException();
+        public static int Max(int a, int b) => throw new NotSupportedException();
         public static float Clamp(float value, float min, float max) => throw new NotSupportedException();
         public static int Clamp(int value, int min, int max) => throw new NotSupportedException();
         public static float Clamp01(float value) => throw new NotSupportedException();
-        public static float Sqrt(float f) => (float)Math.Sqrt(f);
-        public static float Pow(float f, float p) => (float)Math.Pow(f, p);
-        public static float Log(float f, float p) => (float)Math.Log(f, p);
-        public static float Log(float f) => (float)Math.Log(f);
-        public static float Tan(float f) => (float)Math.Tan(f);
-        public static float Sin(float f) => (float)Math.Sin(f);
-        public static float Cos(float f) => (float)Math.Cos(f);
-        public static float Floor(float f) => (float)Math.Floor(f);
-        public static float Ceil(float f) => (float)Math.Ceiling(f);
-        public static float Round(float f) => (float)Math.Round(f);
-        public static int FloorToInt(float f) => (int)Math.Floor(f);
-        public static int CeilToInt(float f) => (int)Math.Ceiling(f);
-        public static int RoundToInt(float f) => (int)Math.Round(f);
+        public static float Sqrt(float f) => throw new NotSupportedException();
+        public static float Pow(float f, float p) => throw new NotSupportedException();
+        public static float Log(float f, float p) => throw new NotSupportedException();
+        public static float Log(float f) => throw new NotSupportedException();
+        public static float Tan(float f) => throw new NotSupportedException();
+        public static float Sin(float f) => throw new NotSupportedException();
+        public static float Cos(float f) => throw new NotSupportedException();
+        public static float Floor(float f) => throw new NotSupportedException();
+        public static float Ceil(float f) => throw new NotSupportedException();
+        public static float Round(float f) => throw new NotSupportedException();
+        public static int FloorToInt(float f) => throw new NotSupportedException();
+        public static int CeilToInt(float f) => throw new NotSupportedException();
+        public static int RoundToInt(float f) => throw new NotSupportedException();
         public static float Lerp(float a, float b, float t) => throw new NotSupportedException();
         public static float GammaToLinearSpace(float value) => throw new NotSupportedException();
         public static float LinearToGammaSpace(float value) => throw new NotSupportedException();
@@ -615,7 +615,8 @@ namespace UnityEngine
         public void SetUVs(int channel, List<Vector3> uvs) => throw new NotSupportedException();
         public void SetUVs(int channel, List<Vector4> uvs) => throw new NotSupportedException();
         public void GetUVs(int channel, List<Vector4> uvs) => throw new NotSupportedException();
-        public void SetIndices(IEnumerable<int> indices, MeshTopology topology, int submesh, bool calculateBounds = true) => throw new NotSupportedException();
+        public void SetIndices(int[] indices, MeshTopology topology, int submesh, bool calculateBounds = true, int baseVertex = 0) => throw new NotSupportedException();
+        public void SetIndices(List<int> indices, MeshTopology topology, int submesh, bool calculateBounds = true, int baseVertex = 0) => throw new NotSupportedException();
         public void SetBoneWeights(Unity.Collections.NativeArray<byte> bonesPerVertex, Unity.Collections.NativeArray<BoneWeight1> weights) => throw new NotSupportedException();
         public void RecalculateBounds() => throw new NotSupportedException();
         public void RecalculateUVDistributionMetrics() => throw new NotSupportedException();
@@ -927,6 +928,11 @@ namespace UnityEngine
         public void Use() => throw new NotSupportedException();
     }
 
+    public class AsyncOperation
+    {
+        public event Action<AsyncOperation> completed;
+    }
+
     public static class GUIUtility
     {
         public static string systemCopyBuffer { get; set; }
@@ -965,6 +971,7 @@ namespace UnityEngine.Profiling
 namespace UnityEngine.Rendering
 {
     public enum IndexFormat { UInt16 = 0, UInt32 = 1 }
+    public enum ShadowCastingMode { Off = 0, On = 1, TwoSided = 2, ShadowsOnly = 3 }
     public enum VertexAttribute { Position = 0, Normal = 1, Tangent = 2, Color = 3, TexCoord0 = 4, TexCoord1 = 5, TexCoord2 = 6, TexCoord3 = 7, TexCoord4 = 8, TexCoord5 = 9, TexCoord6 = 10, TexCoord7 = 11 }
     public enum VertexAttributeFormat { Float32 = 0, Float16 = 1, UNorm8 = 2 }
     public enum LightProbeUsage { Off = 0, BlendProbes = 1, UseProxyVolume = 2, CustomProvided = 4 }
@@ -1009,7 +1016,7 @@ namespace UnityEngine.Experimental.Rendering
 namespace UnityEngine.Networking
 {
     public sealed class DownloadHandler { public string text => throw new NotSupportedException(); }
-    public sealed class UnityWebRequestAsyncOperation { public event Action<UnityWebRequestAsyncOperation> completed; }
+    public sealed class UnityWebRequestAsyncOperation : AsyncOperation { }
     public sealed class UnityWebRequest : IDisposable
     {
         public enum Result { InProgress = 0, Success = 1, ConnectionError = 2, ProtocolError = 3, DataProcessingError = 4 }

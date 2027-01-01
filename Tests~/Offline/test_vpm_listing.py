@@ -627,6 +627,7 @@ class VpmLiveAndApiTests(unittest.TestCase):
             ("503_then_201", "built", "verified"),
             ("errored", "failed", "failed"),
             ("403_forbidden", "failed", "failed"),
+            ("workflow_build_type", "failed", "failed"),
         ):
             with self.subTest(mode=mode):
                 state = {"post": 0, "poll": 0}
@@ -640,7 +641,11 @@ class VpmLiveAndApiTests(unittest.TestCase):
                         if path == "/api/repos/pokomiko/Poko-Optimize-Tool/pages":
                             self.send_response(200)
                             self.end_headers()
-                            self.wfile.write(json.dumps({"build_type": "legacy", "source": {"branch": "gh-pages"}}).encode())
+                            if mode == "workflow_build_type":
+                                payload = {"build_type": "workflow", "source": {"branch": "gh-pages"}}
+                            else:
+                                payload = {"build_type": "legacy", "source": {"branch": "gh-pages"}}
+                            self.wfile.write(json.dumps(payload).encode())
                         elif path == "/api/repos/pokomiko/Poko-Optimize-Tool/pages/builds/latest":
                             state["poll"] += 1
                             if mode == "errored":
@@ -683,6 +688,9 @@ class VpmLiveAndApiTests(unittest.TestCase):
                 res = self._run_live_against(ApiHandler, trigger_pages=True, expected_commit="abc123")
                 self.assertEqual(res["pages_deployment"]["status"], expected_pages)
                 self.assertEqual(res["overall_status"], expected_overall)
+                if mode == "workflow_build_type":
+                    self.assertEqual(state["post"], 0)
+                    self.assertIn("legacy", res["pages_deployment"]["detail"])
 
     def test_ensure_release_create_reuse_missing_asset_and_conflict(self):
         dist = os.path.join(self.root, "dist")
