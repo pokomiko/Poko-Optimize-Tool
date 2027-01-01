@@ -880,20 +880,24 @@ namespace PokoOptimizedTool
             var e = Of(t);
             if (e.Judged) return e.Compact;
             e.Judged = true;
-            var format = Smaller(e);
-            return e.Compact = format != null && !_memory.Of(Key(e, new[] { All(t) }, 3, (int)format.Value), 1, () => new[] { Keeps(t, All(t), format.Value, false, true) })[0] ? null : format;
+            foreach (var format in Smaller(e))
+                if (_memory.Of(Key(e, new[] { All(t) }, 3, (int)format), 1, () => new[] { Keeps(t, All(t), format, false, true) })[0]) return e.Compact = format;
+            return e.Compact = null;
         }
 
-        TextureFormat? Smaller(Entry e)
+        /// <summary>Formats to try, the smallest first.</summary>
+        IEnumerable<TextureFormat> Smaller(Entry e)
         {
             var t = e.Tex;
-            if (!_o.Options.CompactFormats || PokoPixels.Mobile || !Free(t)) return null;
+            if (!_o.Options.CompactFormats || PokoPixels.Mobile || !Free(t)) yield break;
             var bits = PokoPixels.BitsPerPixel(t);
-            if (e.Reads.Any(r => r.sheet.Normal)) return bits > 8 && e.Reads.All(r => r.sheet.Normal) ? TextureFormat.BC5 : (TextureFormat?)null;
-            if (PokoPixels.BlockOf(t) == PokoPixels.Block.Bc3 && (!e.Unsure && e.Reads.All(r => !r.alpha) || IsOpaque(e))) return TextureFormat.DXT1;
-            if (e.Unsure) return null;
-            if (bits >= 8 && e.Reads.All(r => r.sheet.Read == "r")) return TextureFormat.BC4;
-            return bits > 8 ? TextureFormat.BC7 : (TextureFormat?)null;
+            if (e.Reads.Any(r => r.sheet.Normal)) { if (bits > 8 && e.Reads.All(r => r.sheet.Normal)) yield return TextureFormat.BC5; yield break; }
+            if (PokoPixels.BlockOf(t) == PokoPixels.Block.Bc3 && (!e.Unsure && e.Reads.All(r => !r.alpha) || IsOpaque(e))) { yield return TextureFormat.DXT1; yield break; }
+            if (e.Unsure) yield break;
+            if (bits >= 8 && e.Reads.All(r => r.sheet.Read == "r")) { yield return TextureFormat.BC4; yield break; }
+            // half of BC7. Smooth colors will not look the same, but that is measured
+            if (bits >= 8 && PokoPixels.BlockOf(t) != PokoPixels.Block.Bc3 && (e.Reads.All(r => !r.alpha) || IsOpaque(e))) yield return TextureFormat.DXT1;
+            if (bits > 8) yield return TextureFormat.BC7;
         }
 
         /// <summary>The format of the version in the size of <see cref="Whole"/>.</summary>

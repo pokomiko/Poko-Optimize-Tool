@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
+using Object = UnityEngine.Object;
 
 namespace PokoOptimizedTool
 {
@@ -116,6 +117,37 @@ namespace PokoOptimizedTool
             // tells mipmap streaming how large the textures are on this mesh
             result.RecalculateUVDistributionMetrics();
             return builder;
+        }
+
+        /// <summary>
+        /// The mesh of this part with other slots and UVs, when its vertices can stay as they are. That leaves out the blendshapes, which take most of the time.
+        /// Null when a vertex needs two places. Only for a mesh that was built here, because in others there can be vertices and bones that nothing uses.
+        /// </summary>
+        public static Mesh Repaint(Part part, int slots)
+        {
+            var mesh = part.Mesh;
+            var moves = new int[mesh.vertexCount];
+            for (var v = 0; v < moves.Length; v++) moves[v] = -2;
+            var indices = Enumerable.Range(0, slots).Select(_ => new List<int>()).ToArray();
+            for (var s = 0; s < mesh.subMeshCount; s++)
+            {
+                var move = part.Move?[s];
+                var corners = mesh.GetIndices(s);
+                foreach (var v in corners)
+                {
+                    var m = move == null ? -1 : move[v];
+                    if (moves[v] == -2) moves[v] = m; else if (moves[v] != m) return null;
+                }
+                indices[part.OutSlot[s]].AddRange(corners);
+            }
+            var result = Object.Instantiate(mesh);
+            if (moves.Any(m => m >= 0)) CopyUvs(new List<Part> { part }, new[] { mesh }, moves.Select((m, v) => (0, v, m)).ToList(), result);
+            result.subMeshCount = slots;
+            for (var s = 0; s < slots; s++) result.SetIndices(indices[s], MeshTopology.Triangles, s, false);
+            result.RecalculateBounds();
+            // tells mipmap streaming how large the textures are on this mesh
+            result.RecalculateUVDistributionMetrics();
+            return result;
         }
 
         /// <summary>Puts the vertices of fur back at the places they had in their mesh, so every strand keeps its direction. The others fill the gaps.</summary>

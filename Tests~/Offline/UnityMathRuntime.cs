@@ -72,6 +72,7 @@ namespace UnityEngine
         public override bool Equals(object o) => ReferenceEquals(this, o);
         public override int GetHashCode() => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(this);
         public static void DestroyImmediate(Object obj) { }
+        public static T Instantiate<T>(T original) where T : Object => throw new NotSupportedException();
     }
 
     public class ScriptableObject : Object { }
@@ -446,6 +447,7 @@ namespace UnityEditor
     {
         public static void CompressTexture(UnityEngine.Texture2D t, UnityEngine.TextureFormat f, TextureCompressionQuality q) { }
         public static UnityEngine.Object[] CollectDependencies(UnityEngine.Object[] roots) => Array.Empty<UnityEngine.Object>();
+        public static int GetDirtyCount(UnityEngine.Object target) => 0;
     }
     public struct GlobalObjectId
     {

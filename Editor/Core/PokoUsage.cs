@@ -27,7 +27,10 @@ namespace PokoOptimizedTool
         readonly HashSet<Transform> _human = new HashSet<Transform>();
         readonly HashSet<Transform> _mergedInto = new HashSet<Transform>(), _mergedFrom = new HashSet<Transform>();
         Dictionary<string, int> _nameCount;
-        bool _hasArmatureLink;
+        /// <summary>How many armatures VRCFury puts onto other bones, and which ones, as far as they are known.</summary>
+        int _armatureLinks;
+        readonly List<Transform> _linked = new List<Transform>();
+        List<HashSet<Transform>> _byLink;
         public readonly List<ShapeEntry> ShapeEntries = new List<ShapeEntry>();
         /// <summary>Materials used by an animation or by a single (non list) field: these must stay the same asset.</summary>
         public readonly HashSet<Material> LockedMaterials;
@@ -98,7 +101,12 @@ namespace PokoOptimizedTool
                         case "m_GameObject": case "m_Script": case "m_CorrespondingSourceObject": case "m_PrefabInstance": case "m_PrefabAsset": enter = false; continue;
                         case "m_Materials": if (c is Renderer) { enter = false; continue; } break;
                     }
-                    if (type == SerializedPropertyType.ManagedReference) { if (it.managedReferenceFullTypename.EndsWith("ArmatureLink")) _hasArmatureLink = true; }
+                    if (type == SerializedPropertyType.ManagedReference) 
+                    {
+                        if (!it.managedReferenceFullTypename.EndsWith("ArmatureLink")) continue;
+                        _armatureLinks++;
+                        if (it.FindPropertyRelative("propBone")?.objectReferenceValue is GameObject bone && bone && bone.transform.IsChildOf(Root.transform)) _linked.Add(bone.transform);
+                    }
                     else if (type == SerializedPropertyType.ObjectReference)
                     {
                         var o = it.objectReferenceValue;
@@ -325,7 +333,24 @@ namespace PokoOptimizedTool
         public bool HasCounterpart(Transform t, bool baseSideOnly)
         {
             if (_mergedInto.Contains(t) || (!baseSideOnly && _mergedFrom.Contains(t))) return true;
-            if (!_hasArmatureLink) return false;
+            if (_armatureLinks == 0) return false;
+            if (_linked.Count == _armatureLinks)
+            {
+                // a link only joins bones of its own armature with bones outside of it
+                if (_byLink == null)
+                {
+                    var all = Root.GetComponentsInChildren<Transform>(true);
+                    _byLink = _linked.Distinct().Select(link =>
+                    {
+                        var inside = new HashSet<Transform>(link.GetComponentsInChildren<Transform>(true));
+                        var names = new HashSet<string>(inside.Select(x => x.name));
+                        names.IntersectWith(all.Where(x => !inside.Contains(x)).Select(x => x.name));
+                        return new HashSet<Transform>(all.Where(x => names.Contains(x.name)));
+                    }).ToList();
+                }
+                return _byLink.Any(l => l.Contains(t));
+            }
+            // not all of them could be read, so every name that occurs twice may be one of theirs
             if (_nameCount == null) _nameCount = Root.GetComponentsInChildren<Transform>(true).GroupBy(x => x.name).ToDictionary(g => g.Key, g => g.Count());
             return _nameCount.TryGetValue(t.name, out var n) && n > 1;
         }

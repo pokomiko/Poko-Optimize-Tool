@@ -58,6 +58,14 @@ namespace PokoOptimizedTool
 
         public void Refresh() => Usage = new PokoUsage(Root, Clips);
 
+        readonly Dictionary<AnimationClip, EditorCurveBinding[]> _bindings = new Dictionary<AnimationClip, EditorCurveBinding[]>();
+        /// <summary>The curves of a clip, read once in a run. Only for reading. Clips that change are new copies, which are finished before anyone asks for their curves.</summary>
+        public EditorCurveBinding[] CurvesOf(AnimationClip clip)
+        {
+            if (!_bindings.TryGetValue(clip, out var all)) _bindings[clip] = all = AnimationUtility.GetCurveBindings(clip);
+            return all;
+        }
+
         string _step;
         string[] _by;
 
@@ -102,13 +110,13 @@ namespace PokoOptimizedTool
         public void Outfit()
         {
             Step("scan", .02f);
-            Clips = new PokoClips(Root);
+            Clips = new PokoClips(Root, CurvesOf);
             Refresh();
             foreach (var g in Settings.Excluded) if (g && IsExcluded(g.transform)) Report.Keep(PokoZone.Avatar, g.name, "why.excluded");
             foreach (var n in _foreign.Names) Report.Keep(PokoZone.Avatar, n, "why.tool");
             using (Look = Settings.CheckLook ? new PokoLook() : null)
             {
-                if (Options.RemoveUnusedObjects) { Step("objects", .05f, nameof(PokoOptions.RemoveUnusedObjects)); new PokoCleaner(this).RemoveUnusedObjects(); Refresh(); }
+                if (Options.RemoveUnusedObjects) { Step("objects", .05f, nameof(PokoOptions.RemoveUnusedObjects)); if (new PokoCleaner(this).RemoveUnusedObjects()) Refresh(); }
                 var meshes = new PokoMeshes(this);
                 if (Options.MergeMeshes || Options.RemoveBlendShapes) { Step("meshes", .1f, nameof(PokoOptions.MergeMeshes), nameof(PokoOptions.MergeStaticMeshes), nameof(PokoOptions.RemoveBlendShapes), nameof(PokoOptions.MergeSameShapes)); meshes.Merge(); Refresh(); }
                 var materials = new PokoMaterials(this);
@@ -118,7 +126,7 @@ namespace PokoOptimizedTool
             }
             Look = null;
             PhysBones();
-            if (Options.RemoveBones) { Step("bones", .92f, nameof(PokoOptions.RemoveBones)); new PokoCleaner(this).RemoveUnusedBones(); Refresh(); }
+            if (Options.RemoveBones) { Step("bones", .92f, nameof(PokoOptions.RemoveBones)); new PokoCleaner(this).RemoveUnusedBones(); }
             Report.Step(null);
         }
 
@@ -127,18 +135,18 @@ namespace PokoOptimizedTool
             if (!(Options.RemoveEndBones || Options.MergePhysBones || Options.RemoveUnusedPhysBones)) return;
             Step("physbones", .82f, nameof(PokoOptions.RemoveUnusedPhysBones), nameof(PokoOptions.RemoveEndBones), nameof(PokoOptions.MergePhysBones));
             var pb = new PokoPhysBones(this);
-            if (Options.RemoveUnusedPhysBones) { Step("physbones", .83f, nameof(PokoOptions.RemoveUnusedPhysBones)); pb.RemoveUnused(); Refresh(); }
-            if (Options.RemoveEndBones) { Step("physbones", .84f, nameof(PokoOptions.RemoveEndBones)); pb.TrimDoubleEnds(); Refresh(); }
-            if (Options.MergePhysBones) { Step("physbones", .86f, nameof(PokoOptions.MergePhysBones)); pb.Merge(); Refresh(); }
-            if (Options.RemoveEndBones) { Step("physbones", .9f, nameof(PokoOptions.RemoveEndBones)); pb.ReplaceEndBones(); Refresh(); }
+            if (Options.RemoveUnusedPhysBones) { Step("physbones", .83f, nameof(PokoOptions.RemoveUnusedPhysBones)); if (pb.RemoveUnused()) Refresh(); }
+            if (Options.RemoveEndBones) { Step("physbones", .84f, nameof(PokoOptions.RemoveEndBones)); if (pb.TrimDoubleEnds()) Refresh(); }
+            if (Options.MergePhysBones) { Step("physbones", .86f, nameof(PokoOptions.MergePhysBones)); if (pb.Merge()) Refresh(); }
+            if (Options.RemoveEndBones) { Step("physbones", .9f, nameof(PokoOptions.RemoveEndBones)); if (pb.ReplaceEndBones()) Refresh(); }
         }
 
         /// <summary>Only what changes the number of PhysBones. Finds out in a moment how many of them an upload will leave.</summary>
         public void PhysBonesOnly()
         {
-            Clips = new PokoClips(Root);
+            Clips = new PokoClips(Root, CurvesOf);
             Refresh();
-            if (Options.RemoveUnusedObjects) { new PokoCleaner(this).RemoveUnusedObjects(); Refresh(); }
+            if (Options.RemoveUnusedObjects && new PokoCleaner(this).RemoveUnusedObjects()) Refresh();
             PhysBones();
         }
 
@@ -172,28 +180,29 @@ namespace PokoOptimizedTool
         {
             Step("scan", .02f);
             var others = PokoOthers.On(Root);
-            Clips = new PokoClips(PokoClips.Finished(Root));
+            Clips = new PokoClips(PokoClips.Finished(Root), CurvesOf);
             Refresh();
+            // the setup components of Modular Avatar and VRCFury are gone, so now it is certain what nothing can switch on
+            if (Options.RemoveUnusedObjects) { Step("objects", .1f, nameof(PokoOptions.RemoveUnusedObjects)); if (new PokoCleaner(this).RemoveUnusedObjects()) Refresh(); }
             PokoAnimator animator = null;
+            var changed = false;
             if (Options.MergeToggleLayers || Options.RemoveUselessLayers || Options.StopHiddenPhysBones)
             {
                 Step("animator", .2f, nameof(PokoOptions.MergeToggleLayers), nameof(PokoOptions.RemoveUselessLayers), nameof(PokoOptions.StopHiddenPhysBones));
                 animator = new PokoAnimator(this);
             }
             if (others.OptimizesFx) Report.Note(PokoZone.Animator, "log.fxOther", others.Names);
-            else if (Options.MergeToggleLayers || Options.RemoveUselessLayers) { Step("animator", .3f, nameof(PokoOptions.MergeToggleLayers), nameof(PokoOptions.RemoveUselessLayers)); animator.Run(animator.Layers); }
-            if (Options.StopHiddenPhysBones && !others.StopsPhysBones) { Step("physbones", .6f, nameof(PokoOptions.StopHiddenPhysBones)); animator.Run(animator.StopHiddenPhysBones); }
-            Clips = new PokoClips(PokoClips.Finished(Root));
-            Refresh();
-            if (Options.RemoveUnusedPhysBones) { Step("physbones", .63f, nameof(PokoOptions.RemoveUnusedPhysBones)); new PokoPhysBones(this).RemoveUnused(); Refresh(); }
+            else if (Options.MergeToggleLayers || Options.RemoveUselessLayers) { Step("animator", .3f, nameof(PokoOptions.MergeToggleLayers), nameof(PokoOptions.RemoveUselessLayers)); changed |= animator.Run(animator.Layers); }
+            if (Options.StopHiddenPhysBones && !others.StopsPhysBones) { Step("physbones", .6f, nameof(PokoOptions.StopHiddenPhysBones)); changed |= animator.Run(animator.StopHiddenPhysBones); }
+            if (changed) { Clips = new PokoClips(PokoClips.Finished(Root), CurvesOf); Refresh(); }
+            if (Options.RemoveUnusedPhysBones) { Step("physbones", .63f, nameof(PokoOptions.RemoveUnusedPhysBones)); if (new PokoPhysBones(this).RemoveUnused()) Refresh(); }
             if (others.Names.Length == 0 && (Options.MergeMeshes || Options.RemoveBlendShapes || Options.MergeSameShapes || Options.RemoveBones))
             {
                 Step("meshes", .65f, nameof(PokoOptions.MergeMeshes), nameof(PokoOptions.RemoveBlendShapes), nameof(PokoOptions.MergeSameShapes), nameof(PokoOptions.RemoveBones));
                 using (Look = Settings.CheckLook && Options.MergeMeshes ? new PokoLook() : null) new PokoFinish(this, animator ?? new PokoAnimator(this)).Run();
                 Look = null;
-                Refresh();
             }
-            if (Options.RemoveUselessLayers && !others.OptimizesFx) { Step("animator", .75f, nameof(PokoOptions.RemoveUselessLayers)); animator.Run(animator.Leftovers); Clips = new PokoClips(PokoClips.Finished(Root)); Refresh(); }
+            if (Options.RemoveUselessLayers && !others.OptimizesFx) { Step("animator", .75f, nameof(PokoOptions.RemoveUselessLayers)); if (animator.Run(animator.Leftovers)) { Clips = new PokoClips(PokoClips.Finished(Root), CurvesOf); Refresh(); } }
             if (Options.RemoveBones) { Step("bones", .8f, nameof(PokoOptions.RemoveBones)); new PokoCleaner(this).RemoveUnusedBones(); }
             Report.Step(null);
         }

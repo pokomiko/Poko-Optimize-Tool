@@ -138,7 +138,7 @@ namespace PokoOptimizedTool
         }
 
         /// <summary>A format for a sheet. A plain one has no colors, only values.</summary>
-        sealed class Kind { public TextureFormat Format; public int Bits; public bool Plain; }
+        sealed class Kind { public TextureFormat Format; public float Bits; public bool Plain; }
 
         sealed class Sheet
         {
@@ -156,7 +156,7 @@ namespace PokoOptimizedTool
             public bool Repeats;
             public bool Srgb => Colors && !Kind.Plain;
             public TextureFormat Format => Kind.Format;
-            public int Bits => Kind.Bits;
+            public float Bits => Kind.Bits;
             public Recipe Neutral;
             public HashSet<Unit> Needs = new HashSet<Unit>();
             public int Rows;                                        // used height in cells, less than the layout when the rest is neutral
@@ -604,7 +604,7 @@ namespace PokoOptimizedTool
             {
                 s.Alpha = s.Alpha && (s.Content.Any(c => c.Value.Tex && (LowestAlpha(c.Key, c.Value.Tex) < 255 || c.Value.Mul.w < 1)) || s.Content.Values.Any(r => !r.Tex && r.Final(r.Const).w < 1));
                 if (used.Length == 0) s.Colors = true;
-                else if (!s.Alpha && blocks.All(b => b == PokoPixels.Block.Bc1 || b == PokoPixels.Block.Bc3)) Add(TextureFormat.DXT1, 4);
+                else if (!s.Alpha) Add(TextureFormat.DXT1, 4);
                 // the older one keeps the alpha apart from the colors, which can be better where a limit makes an edge
                 else if (s.Alpha && (dxt5 && s.Content.Values.All(r => r.Tex) || used.Any(r => _o.Detail.HasLimits(r.Tex)))) Add(TextureFormat.DXT5, 8);
                 Add(TextureFormat.BC7, 8);
@@ -614,10 +614,10 @@ namespace PokoOptimizedTool
                 var most = used.Length == 0 ? 8 : used.Max(r => PokoPixels.BitsPerPixel(r.Tex));
                 var plain = s.Kinds.Any(k => k.Plain) && s.Kinds.Count == 1;
                 s.Kinds.Clear();
-                Add(most > 5.2f ? TextureFormat.ASTC_4x4 : most > 3.6f ? TextureFormat.ASTC_5x5 : TextureFormat.ASTC_6x6, most > 5.2f ? 8 : most > 3.6f ? 5 : 4, plain);
+                Add(most > 5.2f ? TextureFormat.ASTC_4x4 : most > 3.6f ? TextureFormat.ASTC_5x5 : TextureFormat.ASTC_6x6, most > 5.2f ? 8 : 128f / (most > 3.6f ? 25 : 36), plain);
             }
             s.Kind = s.Kinds[0];
-            void Add(TextureFormat format, int bits, bool plain = false) => s.Kinds.Add(new Kind { Format = format, Bits = bits, Plain = plain });
+            void Add(TextureFormat format, float bits, bool plain = false) => s.Kinds.Add(new Kind { Format = format, Bits = bits, Plain = plain });
         }
 
         /// <summary>The older formats are only better while most blocks can be taken over as they are. Everything that is compressed again looks better in the newer formats of the same size.</summary>
@@ -867,6 +867,8 @@ namespace PokoOptimizedTool
             if (widths.Length == 0) widths = new[] { Mathf.Min(maxW, (narrow + step - 1) / step * step) };
             if (widths.Length > 40) widths = widths.Where((w, i) => i % (widths.Length / 40 + 1) == 0).ToArray();
             var shapes = order.Select(c => c.Shape).ToArray();
+            // collected once here, before several threads ask for them
+            foreach (var s in shapes) _ = s.Cells;
             var results = new (Vector2Int[] places, int rows)[widths.Length];
             Parallel.For(0, widths.Length, i => results[i] = Pack(shapes, widths[i], maxH));
             long best = long.MaxValue; var pick = -1;
@@ -922,32 +924,41 @@ namespace PokoOptimizedTool
                 while (full < maxRows && IsFull(full)) full++;
                 var done = false;
                 for (var y = full; y + c.Size.y <= maxRows && !done; y++)
-                    for (var x = 0; x + c.Size.x <= width; x++)
-                    {
-                        if (Hits(used, words, c, x, y)) continue;
-                        Take(used, words, c, x, y);
-                        places[k] = new Vector2Int(x, y);
-                        rows = Math.Max(rows, y + c.Size.y);
-                        done = true;
-                        break;
-                    }
+                {
+                    var x = FirstFree(used, words, c, y, width - c.Size.x);
+                    if (x < 0) continue;
+                    Take(used, words, c, x, y);
+                    places[k] = new Vector2Int(x, y);
+                    rows = Math.Max(rows, y + c.Size.y);
+                    done = true;
+                }
                 if (!done) return (null, -1);
             }
             return (places, rows);
         }
 
-        static bool Hits(ulong[] used, int words, Shape c, int x, int y)
+        /// <summary>The first place in this row where the shape does not cover anything, or -1. Looks at 64 places at once: every cell of the shape rules out some of them.</summary>
+        static int FirstFree(ulong[] used, int words, Shape c, int y, int last)
         {
-            int first = x >> 6, shift = x & 63;
-            for (var r = 0; r < c.Size.y; r++)
-                for (var w = 0; w < c.Words; w++)
+            var cells = c.Cells;
+            for (var start = 0; start <= last; start += 64)
+            {
+                var free = last - start >= 63 ? ulong.MaxValue : ulong.MaxValue >> (63 - (last - start));
+                for (var i = 0; i < cells.Length && free != 0; i++)
                 {
-                    var bits = c.Bits[r * c.Words + w];
-                    if (bits == 0) continue;
-                    var i = (y + r) * words + first + w;
-                    if ((used[i] & bits << shift) != 0 || shift != 0 && first + w + 1 < words && (used[i + 1] & bits >> (64 - shift)) != 0) return true;
+                    int x = start + cells[i].x - c.Min.x, shift = x & 63, at = (y + cells[i].y - c.Min.y) * words, word = x >> 6;
+                    // places behind the end are ruled out already, whatever stands there
+                    if (word >= words) continue;
+                    var taken = used[at + word] >> shift;
+                    if (shift != 0 && word + 1 < words) taken |= used[at + word + 1] << (64 - shift);
+                    free &= ~taken;
                 }
-            return false;
+                if (free == 0) continue;
+                var first = start;
+                while ((free & 1) == 0) { free >>= 1; first++; }
+                return first;
+            }
+            return -1;
         }
 
         static void Take(ulong[] used, int words, Shape c, int x, int y)

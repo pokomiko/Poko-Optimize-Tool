@@ -129,6 +129,9 @@ namespace UnityEditor
         public void Dispose() { }
     }
 
+    /// <summary>Marks a class that a field holds with [SerializeReference] in the real component.</summary>
+    public sealed class ManagedAttribute : Attribute { }
+
     public sealed class SerializedProperty : IDisposable
     {
         readonly SerializedObject _of;
@@ -139,9 +142,9 @@ namespace UnityEditor
         public string propertyPath => _n.Path;
         public bool isArray => _n.IsList || _n.Type == typeof(string);
         public string arrayElementType => _n.IsList ? typeof(Object).IsAssignableFrom(_n.Item) ? "PPtr<$" + _n.Item.Name + ">" : _n.Item.Name : "char";
-        public string managedReferenceFullTypename => "";
+        public string managedReferenceFullTypename => "Assembly " + _n.Type.FullName;
         public SerializedPropertyType propertyType =>
-            _n.IsSize ? SerializedPropertyType.ArraySize : typeof(Object).IsAssignableFrom(_n.Type) ? SerializedPropertyType.ObjectReference : _n.Type.IsEnum ? SerializedPropertyType.Enum : _n.Type == typeof(bool) ? SerializedPropertyType.Boolean
+            _n.IsSize ? SerializedPropertyType.ArraySize : _n.Type.IsDefined(typeof(ManagedAttribute), false) ? SerializedPropertyType.ManagedReference : typeof(Object).IsAssignableFrom(_n.Type) ? SerializedPropertyType.ObjectReference : _n.Type.IsEnum ? SerializedPropertyType.Enum : _n.Type == typeof(bool) ? SerializedPropertyType.Boolean
             : _n.Type == typeof(float) ? SerializedPropertyType.Float : _n.Type == typeof(string) ? SerializedPropertyType.String : _n.Type == typeof(AnimationCurve) ? SerializedPropertyType.AnimationCurve : _n.Type == typeof(Color) ? SerializedPropertyType.Color
             : _n.Type == typeof(Vector2) ? SerializedPropertyType.Vector2 : _n.Type == typeof(Vector3) ? SerializedPropertyType.Vector3 : _n.Type == typeof(Vector4) ? SerializedPropertyType.Vector4 : _n.Type == typeof(Quaternion) ? SerializedPropertyType.Quaternion
             : _n.Type == typeof(Bounds) ? SerializedPropertyType.Bounds : _n.Type.IsPrimitive ? SerializedPropertyType.Integer : SerializedPropertyType.Generic;

@@ -162,7 +162,7 @@ namespace PokoOptimizedTool
         /// <summary>What a clip changes on this avatar. Curves for objects that do not exist have no effect.</summary>
         int[] Live(AnimationClip c)
         {
-            if (!_live.TryGetValue(c, out var l)) _live[c] = l = AnimationUtility.GetCurveBindings(c).Concat(AnimationUtility.GetObjectReferenceCurveBindings(c)).Select(Number).Where(n => _exists[n]).ToArray();
+            if (!_live.TryGetValue(c, out var l)) _live[c] = l = _o.CurvesOf(c).Concat(AnimationUtility.GetObjectReferenceCurveBindings(c)).Select(Number).Where(n => _exists[n]).ToArray();
             return l;
         }
 
@@ -178,7 +178,7 @@ namespace PokoOptimizedTool
         bool IsConstant(AnimationClip c)
         {
             if (_constant.TryGetValue(c, out var known)) return known;
-            return _constant[c] = AnimationUtility.GetObjectReferenceCurveBindings(c).Length == 0 && AnimationUtility.GetCurveBindings(c).All(b =>
+            return _constant[c] = AnimationUtility.GetObjectReferenceCurveBindings(c).Length == 0 && _o.CurvesOf(c).All(b =>
             {
                 var k = AnimationUtility.GetEditorCurve(c, b).keys;
                 return k.Length > 0 && k.All(x => x.value == k[0].value && (k.Length == 1 || Flat(x)));
@@ -222,6 +222,7 @@ namespace PokoOptimizedTool
             if (_o.Options.MergeToggleLayers)
             {
                 var known = Choices(fx);
+                _base = Base(fx, layers, faded, live);
                 var users = new int[_curves.Count];
                 for (var i = 0; i < layers.Length; i++) if (!remove.Contains(i)) foreach (var id in live[i]) users[id]++;
                 // the merged layer is the last one, and an additive layer changes what the layers before it do to things that are on or off
@@ -298,6 +299,9 @@ namespace PokoOptimizedTool
         AnimatorState[] OldStates(Toggle t) => _statesOf[t];
         readonly Dictionary<Toggle, AnimatorState[]> _statesOf = new Dictionary<Toggle, AnimatorState[]>();
 
+        /// <summary>Parameters with decimals that only ever get whole numbers.</summary>
+        readonly HashSet<string> _whole = new HashSet<string>();
+
         T Part<T>(T o) where T : Object { o.hideFlags = HideFlags.HideInHierarchy; return _o.Store.AddPart(o); }
 
         /// <summary>
@@ -308,6 +312,7 @@ namespace PokoOptimizedTool
         {
             var known = new Dictionary<string, HashSet<float>>();
             var numbers = new HashSet<string>();
+            _whole.Clear();
             var synced = new Dictionary<string, VRCExpressionParameters.Parameter>();
             if (_avatar.expressionParameters && _avatar.expressionParameters.parameters != null)
                 foreach (var p in _avatar.expressionParameters.parameters) if (!string.IsNullOrEmpty(p.name)) synced[p.name] = p;
@@ -316,6 +321,8 @@ namespace PokoOptimizedTool
                 synced.TryGetValue(p.name, out var s);
                 if (p.type == AnimatorControllerParameterType.Bool || p.type == AnimatorControllerParameterType.Float && s?.valueType == VRCExpressionParameters.ValueType.Bool) known[p.name] = new HashSet<float> { 0, 1 };
                 else if (p.type == AnimatorControllerParameterType.Int && s?.valueType == VRCExpressionParameters.ValueType.Int && numbers.Add(p.name)) known[p.name] = new HashSet<float> { 0, p.defaultInt, s.defaultValue };
+                // a whole number that the animator gets as one with decimals, as Modular Avatar does it
+                else if (p.type == AnimatorControllerParameterType.Float && s?.valueType == VRCExpressionParameters.ValueType.Int && numbers.Add(p.name)) { known[p.name] = new HashSet<float> { 0, p.defaultFloat, s.defaultValue }; _whole.Add(p.name); }
             }
             foreach (var n in new[] { "Seated", "AFK", "InStation", "Earmuffs", "MuteSelf", "Grounded", "IsOnFriendsList", "IsAnimatorEnabled", "VRCEmote", "Viseme", "GestureLeft", "GestureRight", "TrackingType", "VRMode", "AvatarVersion", "PreviewMode" })
                 // VRChat writes its own switches into numbers as 0 and 1
@@ -360,7 +367,7 @@ namespace PokoOptimizedTool
                         if (s.mirrorParameter != null) known.Remove(s.mirrorParameter);
                         if (s.cycleOffsetParameterActive) known.Remove(s.cycleOffsetParameter);
                         if (s.speedParameterActive) known.Remove(s.speedParameter);
-                        foreach (var clip in Clips(s.motion)) if (seen.Add(clip)) foreach (var b in AnimationUtility.GetCurveBindings(clip)) if (b.type == typeof(Animator)) known.Remove(b.propertyName);
+                        foreach (var clip in Clips(s.motion)) if (seen.Add(clip)) foreach (var b in _o.CurvesOf(clip)) if (b.type == typeof(Animator)) known.Remove(b.propertyName);
                     }
                     foreach (var b in Behaviours(l.stateMachine))
                     {
@@ -414,7 +421,7 @@ namespace PokoOptimizedTool
             if (states.Any(s => !s) || !m.defaultState) return "missing state";
             var bindings = live[number];
             if (bindings.Select(n => _curves[n]).Any(b => b.type == typeof(Animator) || b.type == typeof(Transform) || b.isPPtrCurve)) return "animates bones, parameters or materials";
-            if (bindings.Any(n => users[n] > 1)) return "shares a property with another layer";
+            if (bindings.Any(n => users[n] > 1 && !(users[n] == 2 && Below(n, number).HasValue))) return "shares a property with another layer";
             var transitions = Transitions(m).ToArray();
             if (transitions.Any(t => t.mute || t.solo)) return "muted transition";
             var switchesOnly = bindings.All(n => _curves[n].propertyName == "m_IsActive" || _curves[n].propertyName == "m_Enabled");
@@ -425,7 +432,7 @@ namespace PokoOptimizedTool
             var names = conditions.Select(c => c.parameter).Distinct().ToArray();
             if (names.Length > MaxParameters) return "too many parameters";
             foreach (var n in names) if (!known.ContainsKey(n)) return "parameter " + n;
-            var choices = names.Select(n => new Choice { Name = n, Values = known[n].Concat(conditions.Where(c => c.parameter == n && c.mode == AnimatorConditionMode.Equals).Select(c => c.threshold)).Distinct().OrderBy(v => v).ToArray() }).ToArray();
+            var choices = names.Select(n => new Choice { Name = n, Values = known[n].Concat(conditions.Where(c => c.parameter == n && c.mode == AnimatorConditionMode.Equals).Select(c => c.threshold)).Concat(_whole.Contains(n) ? conditions.Where(c => c.parameter == n).Select(Nearest) : new float[0]).Distinct().OrderBy(v => v).ToArray() }).ToArray();
             var count = choices.Aggregate(1, (a, c) => a * c.Values.Length);
             if (count > MaxResults) return "too many values";
             foreach (var s in states)
@@ -455,13 +462,70 @@ namespace PokoOptimizedTool
                 var complete = s.motion is BlendTree
                     // without write defaults, a tree with gaps gets closer to its other motions in every frame
                     ? ends.Length == 1 && s.writeDefaultValues || Trees(s.motion).All(x => x.children.All(c => c.motion)) && clips.All(c => bindings.SetEquals(Live(c)))
-                    : bindings.SetEquals(clips.SelectMany(Live)) || _defaults && bindings.All(n => Value(n) != null);
+                    : bindings.Except(clips.SelectMany(Live)).All(n => Below(n, number) is float below ? Value(n) is float v && Mathf.Abs(v - below) < 1e-5f : _defaults && Value(n) != null);
                 if (!complete) return "not every state writes every property";
             }
             toggle = new Toggle { Layer = number, Choices = choices, Results = results, Bindings = bindings };
             _statesOf[toggle] = states;
             return null;
         }
+
+        /// <summary>The next whole number for which a comparison with a number in between holds.</summary>
+        static float Nearest(AnimatorCondition c) => c.mode == AnimatorConditionMode.Less ? Mathf.Ceil(c.threshold) - 1 : c.mode == AnimatorConditionMode.Greater ? Mathf.Floor(c.threshold) + 1 : c.threshold;
+
+        /// <summary>
+        /// Values that a layer without any switch writes all the time, with the number of that layer. Modular Avatar keeps the normal value of everything it
+        /// switches in such a layer, and the layers above it only cover this value. The merged layer lies above it as well.
+        /// </summary>
+        Dictionary<int, (int layer, float value)> _base = new Dictionary<int, (int, float)>();
+        float? Below(int n, int layer) => _base.TryGetValue(n, out var b) && b.layer < layer ? b.value : (float?)null;
+
+        Dictionary<int, (int layer, float value)> Base(AnimatorController fx, AnimatorControllerLayer[] layers, HashSet<int> faded, HashSet<int>[] live)
+        {
+            var found = new Dictionary<int, (int, float)>();
+            for (var i = 0; i < layers.Length; i++)
+            {
+                var l = layers[i];
+                if (live[i].Count == 0 || i > 0 && l.defaultWeight != 1 || l.blendingMode != AnimatorLayerBlendingMode.Override || l.avatarMask || l.iKPass || faded.Contains(i)) continue;
+                var states = States(l.stateMachine).ToArray();
+                if (states.Length != 1 || Transitions(l.stateMachine).Any()) continue;
+                AnimationClip[] always;
+                if (states[0].motion is AnimationClip only) always = new[] { only };
+                else if (states[0].motion is BlendTree tree && tree.blendType == BlendTreeType.Direct && states[0].writeDefaultValues && !Normalized(tree))
+                    always = tree.children.Where(c => c.motion is AnimationClip && IsOne(fx, c.directBlendParameter)).Select(c => (AnimationClip)c.motion).ToArray();
+                else continue;
+                // motions of a direct tree are added up, so only what a single one of them writes is a plain value
+                var writers = Clips(states[0].motion).SelectMany(Live).GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count());
+                foreach (var clip in always.Where(IsConstant))
+                    foreach (var n in Live(clip))
+                        if (writers[n] == 1) found[n] = (i, AnimationUtility.GetEditorCurve(clip, _curves[n]).keys[0].value);
+            }
+            return found;
+        }
+
+        static bool Normalized(BlendTree tree) { using (var so = new SerializedObject(tree)) return so.FindProperty("m_NormalizedBlendValues")?.boolValue ?? false; }
+
+        /// <summary>Numbers that VRChat writes by itself.</summary>
+        static readonly HashSet<string> Given = new HashSet<string> { "ScaleFactor", "ScaleFactorInverse", "EyeHeightAsMeters", "EyeHeightAsPercent", "Upright", "GestureLeftWeight", "GestureRightWeight", "Voice", "VelocityX", "VelocityY", "VelocityZ", "VelocityMagnitude", "AngularY" };
+
+        /// <summary>True for a parameter that is one and that nothing ever changes.</summary>
+        bool IsOne(AnimatorController fx, string name)
+        {
+            if (string.IsNullOrEmpty(name) || Given.Contains(name) || !fx.parameters.Any(p => p.name == name && p.type == AnimatorControllerParameterType.Float && p.defaultFloat == 1)) return false;
+            if (_avatar.expressionParameters && _avatar.expressionParameters.parameters != null && _avatar.expressionParameters.parameters.Any(p => p.name == name)) return false;
+            if (_o.Usage.IsNamedInComponent(name) || _o.Root.GetComponentsInChildren<VRCPhysBoneBase>(true).Any(p => !string.IsNullOrEmpty(p.parameter) && name.StartsWith(p.parameter, StringComparison.Ordinal))) return false;
+            if (_writtenParameters == null)
+            {
+                _writtenParameters = new HashSet<string>();
+                foreach (var c in Controllers())
+                {
+                    foreach (var b in c.layers.SelectMany(l => Behaviours(l.stateMachine))) _writtenParameters.UnionWith(Strings(b));
+                    foreach (var clip in c.animationClips.Where(x => x).Distinct()) foreach (var b in _o.CurvesOf(clip)) if (b.type == typeof(Animator)) _writtenParameters.Add(b.propertyName);
+                }
+            }
+            return !_writtenParameters.Contains(name);
+        }
+        HashSet<string> _writtenParameters;
 
         /// <summary>The state a layer ends up in while the parameters stay the same. Null when it never stops changing.</summary>
         static AnimatorState Settle(AnimatorStateMachine m, AnimatorState s, Dictionary<string, float> values)
@@ -581,17 +645,24 @@ namespace PokoOptimizedTool
             {
                 if (m is AnimationClip clip)
                 {
-                    if (!_written.TryGetValue(clip, out var all)) _written[clip] = all = new HashSet<(string, string)>(AnimationUtility.GetCurveBindings(clip).Select(b => (b.path, b.propertyName)));
+                    if (!_written.TryGetValue(clip, out var all)) _written[clip] = all = new HashSet<(string, string)>(_o.CurvesOf(clip).Select(b => (b.path, b.propertyName)));
                     return all.Contains((path, property));
                 }
                 if (!(m is BlendTree tree) || tree.children.Length == 0) return false;
                 return tree.blendType == BlendTreeType.Direct ? tree.children.Any(c => c.directBlendParameter == One && Writes(c.motion)) : tree.children.All(c => Writes(c.motion));
             }
+            if (_alwaysOf == fx) return _always.Any(l => l.All(Writes));
+            _alwaysOf = fx;
             var layers = fx.layers;
             var faded = new HashSet<int>(Controllers().SelectMany(c => c.layers).SelectMany(l => Behaviours(l.stateMachine)).OfType<VRCAnimatorLayerControl>().Where(c => c.playable == VRC.SDKBase.VRC_AnimatorLayerControl.BlendableLayer.FX).Select(c => c.layer));
-            return Enumerable.Range(0, layers.Length).Any(i => (i == 0 || layers[i].defaultWeight == 1) && !faded.Contains(i) && layers[i].blendingMode == AnimatorLayerBlendingMode.Override && !layers[i].avatarMask && layers[i].syncedLayerIndex < 0
-                && States(layers[i].stateMachine).Any() && States(layers[i].stateMachine).All(s => Writes(s.motion)));
+            _always = Enumerable.Range(0, layers.Length).Where(i => (i == 0 || layers[i].defaultWeight == 1) && !faded.Contains(i) && layers[i].blendingMode == AnimatorLayerBlendingMode.Override && !layers[i].avatarMask && layers[i].syncedLayerIndex < 0)
+                .Select(i => States(layers[i].stateMachine).Select(s => s.motion).ToArray()).Where(l => l.Length > 0).ToList();
+            return _always.Any(l => l.All(Writes));
         }
+
+        /// <summary>The motions of every layer that always counts, for the controller they were read from. <see cref="Rename"/> changes them.</summary>
+        List<Motion[]> _always;
+        AnimatorController _alwaysOf;
 
         readonly Dictionary<AnimationClip, HashSet<(string, string)>> _written = new Dictionary<AnimationClip, HashSet<(string, string)>>();
 
@@ -606,7 +677,7 @@ namespace PokoOptimizedTool
         /// </summary>
         public bool CanRename(HashSet<string> paths) => Run(() =>
         {
-            foreach (var c in Controllers()) if (c.animationClips.Where(x => x).Distinct().SelectMany(AnimationUtility.GetCurveBindings).Any(b => b.type != typeof(GameObject) && paths.Contains(b.path))) Own(c);
+            foreach (var c in Controllers()) if (c.animationClips.Where(x => x).Distinct().SelectMany(_o.CurvesOf).Any(b => b.type != typeof(GameObject) && paths.Contains(b.path))) Own(c);
         });
 
         /// <summary>Gives blendshape curves a new path and name, or takes them away (null). Only after <see cref="CanRename"/>.</summary>
@@ -614,6 +685,7 @@ namespace PokoOptimizedTool
         {
             // the meshes have their new names, so there is no way back from here
             _limit = PokoLimit.None;
+            _alwaysOf = null;
             foreach (var c in Controllers()) Edit(c, b => map.TryGetValue((b.path, b.propertyName), out var to) && b.type != typeof(GameObject)
                 ? to == null ? (EditorCurveBinding?)null : EditorCurveBinding.FloatCurve(to.Value.path, b.type, to.Value.property) : b);
         }
@@ -627,7 +699,7 @@ namespace PokoOptimizedTool
             {
                 var targets = new List<EditorCurveBinding>(); var curves = new List<AnimationCurve>();
                 var added = new List<EditorCurveBinding>(); var moved = new List<AnimationCurve>();
-                foreach (var b in AnimationUtility.GetCurveBindings(clip))
+                foreach (var b in _o.CurvesOf(clip))
                 {
                     var to = change(b);
                     if (to.HasValue && to.Value.path == b.path && to.Value.propertyName == b.propertyName) continue;
@@ -720,7 +792,7 @@ namespace PokoOptimizedTool
                         if (t.blendType != BlendTreeType.Direct) { read.Add(t.blendParameter); if (t.blendType != BlendTreeType.Simple1D) read.Add(t.blendParameterY); }
                         else foreach (var x in t.children) read.Add(x.directBlendParameter);
                     }
-                    foreach (var clip in Clips(s.motion)) foreach (var b in AnimationUtility.GetCurveBindings(clip)) if (b.type == typeof(Animator)) read.Add(b.propertyName);
+                    foreach (var clip in Clips(s.motion)) foreach (var b in _o.CurvesOf(clip)) if (b.type == typeof(Animator)) read.Add(b.propertyName);
                 }
             }
             // face tracking and other components send values to parameters they know by name, and tools check at the end that these still exist
@@ -740,7 +812,7 @@ namespace PokoOptimizedTool
             var fx = Fx;
             if (!fx) return;
             var root = _o.Root.transform;
-            HashSet<string> Switched(IEnumerable<AnimationClip> clips) => new HashSet<string>(clips.Distinct().SelectMany(AnimationUtility.GetCurveBindings).Where(b => b.type == typeof(GameObject) && b.propertyName == "m_IsActive").Select(b => b.path));
+            HashSet<string> Switched(IEnumerable<AnimationClip> clips) => new HashSet<string>(clips.Distinct().SelectMany(_o.CurvesOf).Where(b => b.type == typeof(GameObject) && b.propertyName == "m_IsActive").Select(b => b.path));
             var switched = Switched(fx.animationClips);
             switched.ExceptWith(Switched(Controllers().Where(c => c != fx).SelectMany(c => c.animationClips)));
             if (switched.Count == 0) return;
@@ -765,7 +837,9 @@ namespace PokoOptimizedTool
             foreach (var p in _o.Root.GetComponentsInChildren<VRCPhysBoneBase>(true))
             {
                 var t = p.transform;
-                if (!p.enabled || !string.IsNullOrEmpty(p.parameter) || _o.IsExcluded(t) || _o.Usage.IsComponentReferenced(p) || _o.Usage.AnimatedProperties(t).Any(n => n != "m_IsActive") || t.GetComponents<VRCPhysBoneBase>().Length > 1) continue;
+                if (!p.enabled || !string.IsNullOrEmpty(p.parameter) || _o.IsExcluded(t) || _o.Usage.IsComponentReferenced(p) || _o.Usage.AnimatedProperties(t).Any(n => n != "m_IsActive")
+                    // the new curve would find the other object with the same path, and this one would never be switched on again
+                    || !_o.Usage.IsReachedByPath(t) || t.GetComponents<VRCPhysBoneBase>().Length > 1) continue;
                 var family = p.GetRootTransform().GetComponentsInChildren<Transform>(true);
                 if (family.Any(x => _o.Usage.IsHumanoid(x) || x.GetComponents<Component>().Any(c => !(c is Transform || c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase)) || _o.Usage.ReferencesTo(x).Any(c => !(c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase)))) continue;
                 var renderers = family.SelectMany(x => movedBy.TryGetValue(x, out var l) ? l : new List<SkinnedMeshRenderer>()).Distinct().ToArray();
@@ -785,7 +859,7 @@ namespace PokoOptimizedTool
             var copies = new Dictionary<AnimationClip, AnimationClip>();
             foreach (var clip in fx.animationClips.Where(c => c).Distinct())
             {
-                var curves = AnimationUtility.GetCurveBindings(clip).Where(b => b.type == typeof(GameObject) && b.propertyName == "m_IsActive" && stop.ContainsKey(b.path)).ToArray();
+                var curves = _o.CurvesOf(clip).Where(b => b.type == typeof(GameObject) && b.propertyName == "m_IsActive" && stop.ContainsKey(b.path)).ToArray();
                 if (curves.Length == 0) continue;
                 _limit.Check();
                 var add = curves.SelectMany(b => { var curve = AnimationUtility.GetEditorCurve(clip, b); return stop[b.path].Select(target => (target, curve)); }).ToArray();

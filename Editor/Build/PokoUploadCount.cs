@@ -29,12 +29,18 @@ namespace PokoOptimizedTool
             public int Before, After, CollidersBefore, CollidersAfter;
             public bool Fits => After <= Most && CollidersAfter <= Most;
             internal string Key, Options;
+            /// <summary>The avatar has changed since, and as soon as it stays the same for a moment there will be a new plan.</summary>
+            public bool Waits { get; internal set; }
+            internal string Seen;
+            internal double Looked, Pause;
             internal readonly HashSet<int> Gone = new HashSet<int>();
         }
 
         static readonly Dictionary<int, Plan> Plans = new Dictionary<int, Plan>();
         static readonly Dictionary<int, double> Checked = new Dictionary<int, double>();
         static bool _working;
+        /// <summary>Set while the panel counts an avatar for itself, see <see cref="Of"/>.</summary>
+        public static bool Calm;
         /// <summary>A new plan while it is checked with the SDK.</summary>
         static Plan _trial;
 
@@ -60,12 +66,13 @@ namespace PokoOptimizedTool
             if (!(c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase)) return false;
             if (_working) return _trial != null && _trial.Gone.Contains(c.GetInstanceID());
             var avatar = c.GetComponentInParent<VRCAvatarDescriptor>(true);
-            var plan = avatar ? Of(avatar.gameObject) : null;
+            var plan = avatar ? Of(avatar.gameObject, Calm) : null;
             return plan != null && plan.Gone.Contains(c.GetInstanceID());
         }
 
         /// <summary>What will be left of the PhysBones after the next upload. Null when nothing is optimized during the upload.</summary>
-        public static Plan Of(GameObject avatar)
+        /// <param name="calm">For showing it while someone works on the avatar: gives the last plan until the avatar has stayed the same for a moment.</param>
+        public static Plan Of(GameObject avatar, bool calm = false)
         {
             if (_working || EditorApplication.isPlayingOrWillChangePlaymode || EditorUtility.IsPersistent(avatar)) return null;
             if (!avatar.TryGetComponent<PokoOptimizedAvatar>(out var c) || c.IsClone || c.Settings.Mode != PokoMode.ApplyOnUpload) return null;
@@ -76,8 +83,22 @@ namespace PokoOptimizedTool
             var options = JsonUtility.ToJson(o) + c.Settings.Excluded.Count;
             // the SDK asks for every single component
             if (plan != null && plan.Options == options && Checked.TryGetValue(id, out var last) && now - last < 1) return plan;
+            if (calm && plan != null && plan.Options == options && now - plan.Looked < 1) return plan;
             var key = options + Key(avatar, c.Settings);
-            if (plan == null || plan.Key != key) { Plans[id] = plan = Make(avatar, key); plan.Options = options; }
+            if (calm && plan != null && plan.Options == options && plan.Key != key && (plan.Seen != key || now < plan.Pause))
+            {
+                // the SDK must not get this one, so it is not marked as checked
+                plan.Seen = key; plan.Looked = now; plan.Waits = true;
+                return plan;
+            }
+            if (plan == null || plan.Key != key)
+            {
+                Plans[id] = plan = Make(avatar, key); plan.Options = options;
+                // on a large avatar this takes long, so there it is not done as often
+                var end = EditorApplication.timeSinceStartup;
+                plan.Pause = end + (end - now) * 10;
+            }
+            plan.Waits = false;
             Checked[id] = EditorApplication.timeSinceStartup;
             return plan;
         }
@@ -88,7 +109,10 @@ namespace PokoOptimizedTool
             foreach (var g in s.Excluded) if (g) key.Append('|').Append(g.GetInstanceID());
             foreach (var c in avatar.GetComponentsInChildren<Component>(true))
                 if (c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase) key.Append('|').Append(c.GetInstanceID()).Append(':').Append(EditorUtility.GetDirtyCount(c)).Append(PokoStats.EditorOnly(c.transform, avatar.transform) ? "-" : "+").Append(c.transform.parent ? c.transform.parent.GetInstanceID() : 0);
-            return key.Append('|').Append(avatar.GetComponentsInChildren<Transform>(true).Length).Append('|').Append(avatar.GetComponentsInChildren<Renderer>(true).Length).ToString();
+            key.Append('|');
+            // what is switched off can be removed or stays alone
+            foreach (var t in avatar.GetComponentsInChildren<Transform>(true)) key.Append(t.gameObject.activeSelf ? '1' : '0');
+            return key.Append('|').Append(avatar.GetComponentsInChildren<Renderer>(true).Length).ToString();
         }
 
         static Component[] Counted(GameObject root) =>

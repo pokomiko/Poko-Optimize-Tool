@@ -45,7 +45,7 @@ python3 Tests~/Offline/test_vpm_listing.py --json test-results/vpm-tests.json
 
 ## Functional Tests (`Functional/`)
 
-`PokoOptimizedTool.FunctionalTests.csproj` compiles all of `Runtime/` and `Editor/` (without the optional NDMF plugin) and calls `PokoOptimizer.Outfit()` and `PokoOptimizer.Baked()`, the two stages of a real upload. There is at least one test for every field of `PokoOptions`; `EveryOptionHasATest` fails when a new option has none.
+`PokoOptimizedTool.FunctionalTests.csproj` compiles all of `Runtime/` and `Editor/` (without the optional NDMF plugin) and calls `PokoOptimizer.Outfit()` and `PokoOptimizer.Baked()`, the two stages of a real upload. There is at least one test for every field of `PokoOptions`; `EveryOptionHasATest` fails when a new option has none. `GapTests.cs` holds savings that used to be missed, with the cases in which they must not be made.
 
 - `UnityRuntime.cs`, `EditorRuntime.cs`, `VrcRuntime.cs` — a small Unity in memory: scene objects, meshes, materials, serialized objects, animation clips, animator controllers and PhysBones. Everything else comes from `Tools~/ApiCheck/Stubs/` and throws `NotSupportedException`.
 - `AvatarBuilder.cs` — `TestAvatar` builds an avatar and runs the optimizer. Every run also checks that

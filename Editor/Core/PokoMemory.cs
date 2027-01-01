@@ -14,7 +14,7 @@ namespace PokoOptimizedTool
     {
         const int Days = 60, Most = 100000;
         /// <summary>The version that last changed how textures are judged or made. What an older one has found is not used then.</summary>
-        internal const string Rules = "1.2.2b";
+        internal const string Rules = "1.2.3b";
         /// <summary>Null when nothing is kept.</summary>
         internal static string Place = PokoInfo.Library + "/textures.bin";
 
