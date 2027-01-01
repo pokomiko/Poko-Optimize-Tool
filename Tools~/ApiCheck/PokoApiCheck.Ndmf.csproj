@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Offline API compatibility check for PokoOptimizedTool.Ndmf (optional NDMF >= 1.8.0 integration).
+    Defines POKO_NDMF and compiles against minimal NDMF API stubs.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>PokoOptimizedTool.Ndmf</AssemblyName>
+    <RootNamespace>PokoOptimizedTool</RootNamespace>
+    <DefineConstants>$(DefineConstants);POKO_NDMF</DefineConstants>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+    <NoWarn>CS0067;CS0169;CS0649;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="PokoApiCheck.Runtime.csproj" />
+    <ProjectReference Include="PokoApiCheck.Editor.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Stubs\NdmfStubs.cs" />
+    <Compile Include="..\..\Editor\Ndmf\**\*.cs" Link="Editor\Ndmf\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Offline API compatibility check for PokoOptimizedTool.Editor.
+    References PokoApiCheck.Runtime and adds ONLY UnityEditor + VRC.SDKBase.Editor/VRC.SDK3A stubs.
+    No NDMF types exist here, enforcing the Editor asmdef boundary at compile time.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>PokoOptimizedTool.Editor</AssemblyName>
+    <RootNamespace>PokoOptimizedTool</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+    <NoWarn>CS0067;CS0169;CS0649;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="PokoApiCheck.Runtime.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="Stubs\UnityEditorStubs.cs" />
+    <Compile Include="Stubs\VrcSdkAvatarsStubs.cs" />
+    <Compile Include="..\..\Editor\**\*.cs" Exclude="..\..\Editor\Ndmf\**\*.cs" Link="Editor\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

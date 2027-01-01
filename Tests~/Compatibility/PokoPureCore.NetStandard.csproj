@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Proves that completely Unity-free production C# code compiles against .NET Standard 2.1
+    with C# 9.0 (matching Unity 2022.3 LTS) with zero stubs and zero NuGet packages.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>PokoOptimizedTool.PureCore</AssemblyName>
+    <RootNamespace>PokoOptimizedTool</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+    <NoWarn>CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\Editor\Textures\PokoStep.cs" Link="Editor\Textures\PokoStep.cs" />
+  </ItemGroup>
+</Project>
