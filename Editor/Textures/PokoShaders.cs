@@ -267,11 +267,24 @@ namespace PokoOptimizedTool
         // where one of these is off none of its settings count, so this has to be compared on its own
         public override bool SameTags(Material a, Material b) => AudioLinkWorks(a, null) == AudioLinkWorks(b, null) && IdMaskWorks(a, null) == IdMaskWorks(b, null) && UdimWorks(a, null) == UdimWorks(b, null);
 
-        /// <summary>A sound that runs away from a point, for the color or for the vertices, and a dissolve that does the same.</summary>
+        static bool On(Material m, string setting, ISet<string> animated) => F(m, setting) != 0 || Moves(animated, setting);
+        static Vector4 V(Material m, string setting) => m.HasProperty(setting) ? m.GetVector(setting) : Vector4.zero;
+
+        /// <summary>A gem has no switch for its reflection, and the blur behind a surface always goes by its smoothness.</summary>
+        static bool Reflects(Material m, string p) => p.StartsWith("_Smoothness", StringComparison.Ordinal) ? Is(m, "Gem") || Is(m, "RefractionBlur") : (p == "_Reflectance" || p.StartsWith("_ReflectionCube", StringComparison.Ordinal)) && Is(m, "Gem");
+
+        /// <summary>
+        /// A sound that runs away from a point, for the color or for the vertices, and a dissolve that does the same. A shadow for a face, a light with a direction of its own
+        /// and a shadow that is drawn beside the surface turn with the object, and a fade can go by the distance of the object.
+        /// </summary>
         public override bool UsesPlace(Material m, ISet<string> animated) =>
             AudioLinkWorks(m, animated) && (F(m, "_AudioLinkUVMode") == 5 || Moves(animated, "_AudioLinkUVMode")
                 || (F(m, "_AudioLink2Vertex") != 0 || Moves(animated, "_AudioLink2Vertex")) && (F(m, "_AudioLinkVertexUVMode") == 1 || Moves(animated, "_AudioLinkVertexUVMode")))
-            || Dissolves.Any(d => m.HasProperty(d + "Params") && !HasNoEffect(m, d + "Params", animated) && (Mathf.Round(m.GetVector(d + "Params").x) == 3 || Moves(animated, d + "Params")));
+            || Dissolves.Any(d => m.HasProperty(d + "Params") && !HasNoEffect(m, d + "Params", animated) && (Mathf.Round(m.GetVector(d + "Params").x) == 3 || Moves(animated, d + "Params")))
+            || On(m, "_UseShadow", animated) && On(m, "_ShadowMaskType", animated)
+            || V(m, "_LightDirectionOverride").w != 0 || Moves(animated, "_LightDirectionOverride")
+            || On(m, "_DistanceFadeMode", animated) && (V(m, "_DistanceFade").z != 0 || animated != null && animated.Contains("_DistanceFade"))
+            || Is(m, "FakeShadow") && ((Vector3)V(m, "_FakeShadowVector") != Vector3.zero || Moves(animated, "_FakeShadowVector"));
 
         static bool IdMaskWorks(Material m, ISet<string> animated) => Moves(animated, "_IDMask") || F(m, "_IDMaskCompile") != 0 && (F(m, "_IDMaskControlsDissolve") != 0 || Enumerable.Range(1, 8).Any(i => F(m, "_IDMask" + i) != 0));
         static bool UdimWorks(Material m, ISet<string> animated) => Moves(animated, "_UDIMDiscard") || F(m, "_UDIMDiscardCompile") != 0 && Enumerable.Range(0, 16).Any(i => F(m, "_UDIMDiscardRow" + i / 4 + "_" + i % 4) != 0);
@@ -284,10 +297,11 @@ namespace PokoOptimizedTool
                 if (!p.StartsWith(g.prefix, StringComparison.Ordinal) || g.not != null && p.StartsWith(g.not, StringComparison.Ordinal) || p == g.toggle) continue;
                 // the shadow settings of the PCSS versions have names that start the same way but work on their own
                 if (g.toggle == "_UseShadow" && (IsPcss(m) || p.StartsWith("_ShadowColorOverride", StringComparison.Ordinal) || p.StartsWith("_ShadowBias", StringComparison.Ordinal))) continue;
+                if ((g.toggle == "_UseReflection" || g.toggle == "_ApplyReflection") && Reflects(m, p)) continue;
                 if (m.HasProperty(g.toggle) && m.GetFloat(g.toggle) == 0 && (animated == null || !animated.Contains(g.toggle))) return true;
             }
             foreach (var d in Dissolves)
-                if (p.StartsWith(d, StringComparison.Ordinal) && p != d + "Params" && m.HasProperty(d + "Params")) return m.GetVector(d + "Params").x == 0;
+                if (p.StartsWith(d, StringComparison.Ordinal) && p != d + "Params" && m.HasProperty(d + "Params")) return m.GetVector(d + "Params").x == 0 && !Moves(animated, d + "Params");
             if (p.StartsWith("_AudioLink", StringComparison.Ordinal) || p == "_UseAudioLink") return !AudioLinkWorks(m, animated);
             if (p.StartsWith("_IDMask", StringComparison.Ordinal)) return !IdMaskWorks(m, animated);
             if (p.StartsWith("_UDIMDiscard", StringComparison.Ordinal)) return !UdimWorks(m, animated);
@@ -298,8 +312,8 @@ namespace PokoOptimizedTool
             if (p.StartsWith("_Tess", StringComparison.Ordinal)) return !Is(m, "Tess") && !IsMulti(m);
             if (p == "_TransparentMode") return !IsMulti(m);
             if (p.StartsWith("_AlphaMask", StringComparison.Ordinal) || p == "_Cutoff" || p == "_SubpassCutoff" || p.StartsWith("_UseDither", StringComparison.Ordinal)) return IsOpaque(m);
-            if (p.StartsWith("_Shadow2nd", StringComparison.Ordinal) && p != "_Shadow2ndColor" && m.HasProperty("_Shadow2ndColor")) return m.GetColor("_Shadow2ndColor").a == 0;
-            if (p.StartsWith("_Shadow3rd", StringComparison.Ordinal) && p != "_Shadow3rdColor" && m.HasProperty("_Shadow3rdColor")) return m.GetColor("_Shadow3rdColor").a == 0;
+            if (p.StartsWith("_Shadow2nd", StringComparison.Ordinal) && p != "_Shadow2ndColor" && m.HasProperty("_Shadow2ndColor")) return m.GetColor("_Shadow2ndColor").a == 0 && !Moves(animated, "_Shadow2ndColor");
+            if (p.StartsWith("_Shadow3rd", StringComparison.Ordinal) && p != "_Shadow3rdColor" && m.HasProperty("_Shadow3rdColor")) return m.GetColor("_Shadow3rdColor").a == 0 && !Moves(animated, "_Shadow3rdColor");
             return false;
         }
 
@@ -307,8 +321,12 @@ namespace PokoOptimizedTool
         {
             if (new[] { "fur", "gem", "refraction", "fakeshadow", "lite", "overlay", "baker" }.Any(p => Is(m, p)) || IsMulti(m) && F(m, "_TransparentMode") > 2) return "why.shaderSpecial";
             if (F(m, "_UseParallax") != 0 || F(m, "_ShiftBackfaceUV") != 0 || AudioLinkReadsUv(m, animated) || IdMaskWorks(m, animated) || UdimWorks(m, animated)) return "why.uvEffect";
+            // a glow that seems to lie below the surface is moved by a part of the UV, and on an Atlas that part is more of the picture. This works without the switch for parallax
+            foreach (var n in new[] { "_Emission", "_Emission2nd" })
+                if (On(m, n + "ParallaxDepth", animated) && !HasNoEffect(m, n + "Map", animated) && (F(m, n + "Map_UVMode") == 0 || Moves(animated, n + "Map_UVMode"))) return "why.uvEffect";
+            if (Moves(animated, "_ShadowColorType")) return "why.uvEffect";
             foreach (var d in Dissolves)
-                if (m.HasProperty(d + "Params") && m.GetVector(d + "Params").x != 0 && !HasNoEffect(m, d + "Params") && !ByPlace(m, d, animated)) return "why.uvEffect";
+                if (m.HasProperty(d + "Params") && (m.GetVector(d + "Params").x != 0 || Moves(animated, d + "Params")) && !HasNoEffect(m, d + "Params", animated) && !ByPlace(m, d, animated)) return "why.uvEffect";
             return null;
         }
 
@@ -341,7 +359,9 @@ namespace PokoOptimizedTool
             S("_ReceiveMaskTex", "r", UvKind.Own), S("_CastMaskTex", "r", UvKind.Own), S("_ShadowColorOverrideTexture", "rgb", UvKind.Own), S("_ShadowBiasMaskTexture", "b", UvKind.Own), S("_PCSSBakedMask", "rgb", UvKind.Own)
         };
         static Sheet S(string name, string read, UvKind uv, string mode = null) => new Sheet { Name = name, Read = read, Uv = uv, Mode = mode };
-        public override IEnumerable<Sheet> Sheets(Material m) => All;
+        /// <summary>True for the colors of the shadow when they are tables: the color of the surface says where they are read.</summary>
+        static bool IsTable(Material m, string texture) => F(m, "_ShadowColorType") == 1 && (texture == "_ShadowColorTex" || texture == "_Shadow2ndColorTex" || texture == "_Shadow3rdColorTex");
+        public override IEnumerable<Sheet> Sheets(Material m) => All.Where(s => !IsTable(m, s.Name));
 
         public override IEnumerable<Vector4> Elsewhere(Material m, string texture)
         {
@@ -349,6 +369,8 @@ namespace PokoOptimizedTool
             if (texture == "_EmissionBlendMask" || texture == "_Emission2ndBlendMask") yield return St(m, texture);
             // the outline goes by the tiling of its own texture
             if (texture == "_AlphaMask" && HasOutline(m) && m.HasProperty("_OutlineTex")) yield return Then(St(m, "_OutlineTex"), St(m, texture));
+            // a gem ignores the tiling of this one
+            if (texture == "_SmoothnessTex" && Is(m, "Gem") && m.HasProperty("_MainTex")) yield return St(m, "_MainTex");
         }
 
         static readonly HashSet<string> OwnSampler = new HashSet<string> { "_MainTex", "_Main2ndTex", "_Main3rdTex", "_EmissionMap", "_Emission2ndMap", "_OutlineTex", "_AudioLinkMask", "_CastMaskTex", "_ShadowBiasMaskTexture" };
@@ -362,7 +384,7 @@ namespace PokoOptimizedTool
         {
             "_DitherTex", "_MainGradationTex", "_ReflectionCubeTex", "_MatCapTex", "_MatCap2ndTex", "_EmissionGradTex", "_Emission2ndGradTex", "_GlitterShapeTex", "_AudioLinkLocalMap", "_PCSSDistanceGradient", "_EnvLightLevelTexture", "_IgnoreCookieTexture"
         };
-        public override bool FollowsNoUv(Material m, string texture) => NoUv.Contains(texture);
+        public override bool FollowsNoUv(Material m, string texture) => NoUv.Contains(texture) || IsTable(m, texture);
 
         public override IEnumerable<Reroute> Reroutes(Material m, ISet<string> animated)
         {
@@ -823,11 +845,16 @@ namespace PokoOptimizedTool
             !CanChange(m) ? "why.locked" : Special.Any(p => Has(m.shader.name, p)) ? "why.shaderSpecial" : NeedsUv(m, animated) != null ? "why.uvEffect" : null;
 
         /// <summary>The first effect that needs the UV as it is, or null.</summary>
-        static string NeedsUv(Material m, ISet<string> animated)
+        string NeedsUv(Material m, ISet<string> animated)
         {
             var s = Read(m.shader);
             foreach (var p in Moving) if (m.HasProperty(p) && (F(m, p) != 0 || IsAnimated(m, p, animated)) && !IsOff(s, m, p, animated)) return p;
-            if (m.HasProperty("_UVSettingsTiling0") && ((Vector2)m.GetVector("_UVSettingsTiling0") != Vector2.one || (Vector2)m.GetVector("_UVSettingsOffset0") != Vector2.zero || (Vector2)m.GetVector("_UVSettingsPan0") != Vector2.zero)) return "_UVSettingsTiling0";
+            if (m.HasProperty("_UVSettingsTiling0") && ((Vector2)m.GetVector("_UVSettingsTiling0") != Vector2.one || (Vector2)m.GetVector("_UVSettingsOffset0") != Vector2.zero || (Vector2)m.GetVector("_UVSettingsPan0") != Vector2.zero
+                || new[] { "_UVSettingsTiling0", "_UVSettingsOffset0", "_UVSettingsPan0" }.Any(p => IsAnimated(m, p, animated)))) return "_UVSettingsTiling0";
+            // a picture that stands still now can be moved by an animation
+            foreach (var t in Sheets(m).Select(x => x.Name).Where(n => m.GetTexture(n) && !IsOff(s, m, n, animated)))
+                foreach (var ending in new[] { "Pan", "Stochastic" })
+                    if (Setting(m, t, ending) is string p && IsAnimated(m, p, animated)) return p;
             var textures = new HashSet<string>(m.GetTexturePropertyNames().Where(t => !Placed.Any(p => t.StartsWith(p, StringComparison.Ordinal))).Select(t => Setting(m, t, "UV")).Where(c => c != null));
             foreach (var choice in s.Choices.Keys)
                 if (!textures.Contains(choice) && m.HasProperty(choice) && !IsOff(s, m, choice, animated) && Counts(m, choice) && (Chosen(s, m, choice) != From.Elsewhere || IsAnimated(m, choice, animated))) return choice;

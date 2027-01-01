@@ -22,7 +22,8 @@ namespace PokoOptimizedTool
         PokoUsage Usage => _o.Usage;
         public PokoPhysBones(PokoOptimizer o) { _o = o; }
 
-        VRCPhysBone[] All() => _o.Root.GetComponentsInChildren<VRCPhysBone>(true).Where(p => !_o.IsExcluded(p.transform) && !_o.IsExcluded(p.GetRootTransform()) && !PokoStats.EditorOnly(p.transform, _o.Root.transform)).ToArray();
+        /// <summary>A root outside of the avatar belongs to something else in the scene. A trial copy points at it as well, so nothing below it may change.</summary>
+        VRCPhysBone[] All() => _o.Root.GetComponentsInChildren<VRCPhysBone>(true).Where(p => p.GetRootTransform().IsChildOf(_o.Root.transform) && !_o.IsExcluded(p.transform) && !_o.IsExcluded(p.GetRootTransform()) && !PokoStats.EditorOnly(p.transform, _o.Root.transform)).ToArray();
 
         // ---------------------------------------------------------------- comparison
 
@@ -62,7 +63,11 @@ namespace PokoOptimizedTool
             return true;
         }
 
-        bool IsFree(VRCPhysBone p) => !Usage.IsComponentReferenced(p) && !Usage.IsAnimated(p.transform);
+        bool IsFree(VRCPhysBone p) => !Usage.IsComponentReferenced(p) && !Usage.IsAnimated(p.transform) && !IsRequired(p);
+
+        /// <summary>Unity refuses to remove a PhysBone while a component of another tool beside it requires one.</summary>
+        static bool IsRequired(VRCPhysBone p) => p.GetComponents<Component>().Where(c => c).SelectMany(c => c.GetType().GetCustomAttributes(typeof(RequireComponent), true)).Cast<RequireComponent>()
+            .Any(a => new[] { a.m_Type0, a.m_Type1, a.m_Type2 }.Any(typeof(VRCPhysBoneBase).IsAssignableFrom));
 
         // ---------------------------------------------------------------- unused
 
@@ -79,6 +84,13 @@ namespace PokoOptimizedTool
                 var moves = p.bones.Any(b => b.transform && b.transform != root && NeedsMovement(b.transform, weighted)) || NeedsMovement(root, weighted);
                 // one that is switched off moves nothing, and nothing can switch it on
                 if (p.enabled && (moves || root.GetComponentsInChildren<Transform>(true).Any(t => NeedsMovement(t, weighted)))) continue;
+                // a PhysBone further up skips bones that have one of their own. It must not get them now, or the bone where they start would swing in another way
+                foreach (var q in _o.Root.GetComponentsInChildren<VRCPhysBoneBase>(true))
+                {
+                    if (q == p || !root.parent || !root.parent.IsChildOf(q.GetRootTransform())) continue;
+                    q.InitTransforms(true);
+                    if (q.bones.Any(b => b.transform == root.parent) && q.bones.All(b => b.transform != root) && !q.ignoreTransforms.Contains(root)) q.ignoreTransforms = q.ignoreTransforms.Append(root).ToList();
+                }
                 Object.DestroyImmediate(p);
                 removed++;
             }
@@ -118,7 +130,7 @@ namespace PokoOptimizedTool
             var leaves = Enumerable.Range(0, list.Count).Where(i => list[i].childCount == 0).Select(i => list[i]).ToArray();
             if (leaves.Any(l => !l.transform || l.parentIndex < 0 || list[l.parentIndex].childCount != 1)) return null;
             var length = rest = leaves.Aggregate(Vector3.zero, (sum, l) => sum + l.transform.localPosition) / leaves.Length;
-            var near = _o.Options.MergeGrabbable ? .05f : 1e-3f;
+            var near = _o.Options.MergePhysBones && _o.Options.MergeGrabbable ? .05f : 1e-3f;
             if (length.magnitude < 1e-6f || leaves.Any(l => (l.transform.localPosition - length).magnitude > Mathf.Max(1e-6f, length.magnitude * near))) return null;
             var tips = leaves.Select(l => l.transform).ToArray();
             return tips.All(t => IsSpare(t, weighted, owners)) ? tips : null;
@@ -277,7 +289,7 @@ namespace PokoOptimizedTool
                     : !p.enabled || !p.gameObject.activeSelf ? "it is switched off"
                     : !string.IsNullOrEmpty(p.parameter) ? "it sends the parameter " + p.parameter
                     : !IsFree(p) ? "it is animated or used by another component"
-                    : p.ignoreTransforms.Any(t => t) ? "it ignores some bones"
+                    : p.ignoreTransforms.Any(t => t && (t == root || !t.IsChildOf(root))) ? "it ignores bones of something else"
                     : Usage.IsHumanoid(root) || Usage.HasCounterpart(root, false) ? "its first bone belongs to the body"
                     : family.Any(t => Usage.IsAnimated(t) || Usage.IsHumanoid(t) || _o.IsExcluded(t)) ? "its bones are animated, excluded or a part of the body"
                     : Usage.IsFoundByPath(root) ? "another component finds it by its path"
@@ -395,7 +407,7 @@ namespace PokoOptimizedTool
             EditorUtility.CopySerialized(first, merged);
             merged.rootTransform = holder.transform;
             merged.multiChildType = VRCPhysBoneBase.MultiChildType.Ignore;
-            merged.ignoreTransforms = new List<Transform>();
+            merged.ignoreTransforms = set.SelectMany(c => c.P.ignoreTransforms).Where(t => t).ToList();
             // the old components are still there, and this setting would skip every bone that has one
             var skips = SkipOthers(merged, false);
 

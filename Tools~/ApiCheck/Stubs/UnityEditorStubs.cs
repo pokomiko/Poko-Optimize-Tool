@@ -183,6 +183,8 @@ namespace UnityEditor
         public TextureImporterAlphaSource alphaSource { get; set; }
         public bool alphaIsTransparency { get; set; }
         public bool convertToNormalmap { get; set; }
+        public bool mipMapsPreserveCoverage { get; set; }
+        public bool fadeout { get; set; }
         public void GetSourceTextureWidthAndHeight(out int width, out int height) => throw new NotSupportedException();
     }
 
@@ -253,7 +255,7 @@ namespace UnityEditor
     {
         public delegate void UndoRedoCallback();
         public static UndoRedoCallback undoRedoPerformed;
-        public static void ClearUndo(Object identifier) => throw new NotSupportedException();
+        public static void ClearUndo(Object identifier) { }
         public static void RegisterCreatedObjectUndo(Object objectToUndo, string name) => throw new NotSupportedException();
         public static void RecordObject(Object objectToUndo, string name) => throw new NotSupportedException();
         public static T AddComponent<T>(GameObject gameObject) where T : Component => throw new NotSupportedException();
@@ -375,7 +377,7 @@ namespace UnityEditor.SceneManagement
 
     public static class PrefabStageUtility
     {
-        public static PrefabStage GetCurrentPrefabStage() => throw new NotSupportedException();
+        public static PrefabStage GetCurrentPrefabStage() => null;
     }
 
 #if !POKO_FUNCTIONAL
@@ -384,6 +386,8 @@ namespace UnityEditor.SceneManagement
         public static Scene NewPreviewScene() => throw new NotSupportedException();
         public static void ClosePreviewScene(Scene scene) => throw new NotSupportedException();
         public static bool MarkSceneDirty(Scene scene) => throw new NotSupportedException();
+        public delegate void SceneSavedCallback(Scene scene);
+        public static event SceneSavedCallback sceneSaved;
     }
 #endif
 }

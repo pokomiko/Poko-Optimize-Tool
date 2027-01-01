@@ -14,7 +14,7 @@ using VRC.SDK3.Dynamics.PhysBone.Components;
 namespace VF.Model
 {
     /// <summary>The optimizer knows VRCFury by the names of its types and fields.</summary>
-    [Managed] public sealed class ArmatureLink { public GameObject propBone; public string removeBoneSuffix = ""; }
+    [Managed] public class ArmatureLink { public GameObject propBone; public string removeBoneSuffix = ""; }
     public sealed class VRCFury : MonoBehaviour { public ArmatureLink content = new ArmatureLink(); }
 }
 
@@ -458,7 +458,13 @@ namespace PokoOptimizedTool.FunctionalTests
                     }
                 }
             }
-            finally { Directory.Delete(folder, true); }
+            finally
+            {
+                // a file that is no longer wanted can still be open for a moment
+                for (var n = 0; ; n++)
+                    try { Directory.Delete(folder, true); break; }
+                    catch (IOException) when (n < 100) { System.Threading.Thread.Sleep(20); }
+            }
         }
 
         // ---------------------------------------------------------------- forecast

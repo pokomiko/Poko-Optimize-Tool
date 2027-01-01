@@ -45,7 +45,7 @@ namespace PokoOptimizedTool
                 foreach (var n in m.GetTexturePropertyNames())
                 {
                     if (!m.HasProperty(n) || !(m.GetTexture(n) is Texture2D t) || !wrong.Contains(t)) continue;
-                    if (!made.TryGetValue(t, out var now)) made[t] = now = store.Add(Convert(t, mobile, normals.Contains(n)), t.name);
+                    if (!made.TryGetValue(t, out var now)) made[t] = now = store.Add(Convert(t, mobile, IsNormal(normals, n, t)), t.name);
                     copy.SetTexture(n, now);
                 }
             }
@@ -57,6 +57,9 @@ namespace PokoOptimizedTool
             PokoMaterials.ReplaceInLists(root, own);
             return made;
         }
+
+        /// <summary>A detail normal map is not among the sheets, and in the format of its own only X and Y are left. As a color it would reach the phone without Z.</summary>
+        internal static bool IsNormal(ISet<string> normals, string property, Texture2D t) => normals.Contains(property) || PokoPixels.IsNormalMap(t);
 
         /// <param name="opaque">Only asked when the answer matters, because it has to read the texture.</param>
         internal static TextureFormat Format(float bits, bool mobile, bool normal, Func<bool> opaque)

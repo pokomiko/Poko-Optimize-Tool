@@ -182,7 +182,7 @@ namespace VRC.SDKBase.Validation.Performance.Stats
         public AvatarPerformanceStatsLevelPhysBone physBone;
         public AvatarPerformanceStats(bool isMobile) { }
         public VRC.SDKBase.Validation.Performance.PerformanceRating GetPerformanceRatingForCategory(VRC.SDKBase.Validation.Performance.AvatarPerformanceCategory category) => throw new NotSupportedException();
-        public static AvatarPerformanceStatsLevel GetStatLevelForRating(VRC.SDKBase.Validation.Performance.PerformanceRating rating, bool isMobile) => throw new NotSupportedException();
+        public static AvatarPerformanceStatsLevel GetStatLevelForRating(VRC.SDKBase.Validation.Performance.PerformanceRating rating, bool isMobile) => null;
         public static string GetPerformanceCategoryDisplayName(VRC.SDKBase.Validation.Performance.AvatarPerformanceCategory category) => throw new NotSupportedException();
     }
 }

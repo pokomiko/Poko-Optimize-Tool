@@ -502,12 +502,19 @@ namespace PokoOptimizedTool
         /// <summary>Pixels of the page that are kept around every part.</summary>
         static int Padding(Unit u) => Mathf.Max(u.W, u.H) >= 1024 ? 8 : 4;
 
+        /// <summary>The colors of the cells. A plan is made again for every page that is left out, and they stay the same.</summary>
+        readonly Dictionary<(Texture2D, int, int), (Color32[] least, Color32[] most)> _limits = new Dictionary<(Texture2D, int, int), (Color32[], Color32[])>();
+
         /// <summary>Areas with a single color need only one cell, however large they are on the original texture.</summary>
         void FindFlat(Unit u)
         {
             int nx = Cells(u.W), ny = Cells(u.H);
             var textures = u.Textures;
-            foreach (var t in textures) u.Limits[t] = _o.Detail.Limits(t, nx, ny, new Vector2((float)t.width / u.W, (float)t.height / u.H) * Fine);
+            foreach (var t in textures)
+            {
+                if (!_limits.TryGetValue((t, u.W, u.H), out var known)) _limits[(t, u.W, u.H)] = known = _o.Detail.Limits(t, nx, ny, new Vector2((float)t.width / u.W, (float)t.height / u.H) * Fine);
+                u.Limits[t] = known;
+            }
             var same = new Dictionary<string, Cluster>();
             foreach (var c in u.Clusters)
             {
@@ -562,7 +569,9 @@ namespace PokoOptimizedTool
                 var content = plan.Units.Where(u => u.Content.ContainsKey(name)).ToDictionary(u => u, u => u.Content[name]);
                 var normal = info[name][0].sheet.Normal;
                 var main = info[name][0].item.S.MainTexture == name;
-                var tiled = !main && mainEverywhere && info[name].All(x => x.sheet.Uv != PokoShader.UvKind.Main);
+                var tiled = !main && mainEverywhere && info[name].All(x => x.sheet.Uv != PokoShader.UvKind.Main)
+                    // the outline reads the alpha mask with the tiling of its own texture on top
+                    && !(name == "_OutlineTex" && info.TryGetValue("_AlphaMask", out var masks) && info[name].Any(x => masks.Any(y => y.item == x.item)));
                 var sheet = plan.Sheets.FirstOrDefault(s => s.Normal == normal && s.Content.Keys.Any(content.ContainsKey) && content.All(c => !s.Content.TryGetValue(c.Key, out var r) || r.Key == c.Value.Key));
                 if (sheet == null) plan.Sheets.Add(sheet = new Sheet { Normal = normal });
                 foreach (var c in content) sheet.Content[c.Key] = c.Value;

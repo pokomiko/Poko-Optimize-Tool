@@ -205,7 +205,8 @@ namespace PokoOptimizedTool
             {
                 var key = (Usage.Path(t), "m_IsActive");
                 if (_foreign.Properties(key.Item1).Contains("m_IsActive")) return null;
-                if (_curves.ContainsKey(key))
+                // an animation with this path only switches the first object that has it
+                if (_curves.ContainsKey(key) && Usage.IsReachedByPath(t))
                 {
                     var on = Movement(key, t.gameObject.activeSelf ? 1 : 0, true, out _);
                     // off in every clip: nothing ever shows it, so it must not get into a mesh that is always there
@@ -356,6 +357,8 @@ namespace PokoOptimizedTool
             // the shapes that something looks for by name choose their names first
             var home = Usage.Path(host.transform);
             var names = new HashSet<string>(order.SelectMany(k => groups[k]).Where(m => m.Fixed).Select(m => m.Name));
+            // a shape of another mesh must not become one that the dances look for
+            if (IsDanceFace(host)) names.UnionWith(Dance);
             var shapes = new List<PokoMeshBuilder.Shape>();
             foreach (var l in order.Select(k => groups[k]))
             {

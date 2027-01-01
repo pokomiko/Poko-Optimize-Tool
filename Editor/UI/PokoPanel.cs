@@ -117,7 +117,8 @@ namespace PokoOptimizedTool
                 var r = Columns(_simple ? 2 : 3, 30);
                 using (new EditorGUI.DisabledScope(!clone.Source))
                     if (S.Button(r[0], T("ui.toOriginal"), S.Look.Primary, T("tip.toOriginal"))) { var s = clone.Source; Later(() => Select(s)); }
-                if (S.Button(r[1], T("ui.revert"), S.Look.Remove, T("tip.revert"), S.Find("TreeEditor.Trash"))) Later(() => RevertClones(new[] { clone }, clone.Source, null));
+                using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
+                    if (S.Button(r[1], T("ui.revert"), S.Look.Remove, T(EditorApplication.isPlayingOrWillChangePlaymode ? "ui.playMode" : "tip.revert"), S.Find("TreeEditor.Trash"))) Later(() => RevertClones(new[] { clone }, clone.Source, null));
                 if (_simple) return;
                 DebugButton(r[2]);
                 Leftovers();
@@ -133,7 +134,7 @@ namespace PokoOptimizedTool
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode) return "ui.playMode";
             if (PokoOptimizer.IsAvatar(Avatar) && Avatar.scene.IsValid() && !EditorUtility.IsPersistent(Avatar)) return null;
-            return _window ? "ui.noAvatar" : "ui.notRoot";
+            return _window ? "ui.noAvatar" : EditorUtility.IsPersistent(Avatar) && PokoOptimizer.IsAvatar(Avatar) ? "ui.prefabFile" : "ui.notRoot";
         }
 
         /// <summary>Dialogs and long work must not run in the middle of drawing.</summary>
@@ -327,7 +328,8 @@ namespace PokoOptimizedTool
                 if (Look().Quest) { S.Message(T("ui.quest") + (PokoPixels.Mobile ? "" : "\n" + T("ui.quest.platform")), S.Purple, "console.infoicon.sml"); GUILayout.Space(5); }
                 Rank();
                 if (!_simple) Numbers();
-                Limits(Look().Stats, T("ui.limits"), Ranks());
+                // the SDK counts what the upload leaves, and the rank beside it does as well
+                Limits(Look().Stats, T("ui.limits"), Ranks(), _plan?.After);
                 PhysBoneLimit();
                 if (!_simple || TooLarge()) FileSize();
                 if (!_simple) HeavyParts();
@@ -345,7 +347,7 @@ namespace PokoOptimizedTool
                 if (stats.PhysBones > most || stats.Colliders > most) S.Message(PokoText.Format("ui.pbOver", stats.PhysBones, stats.Colliders, most), S.Orange, "console.warnicon.sml");
             }
             else if (!_plan.Fits) S.Message(PokoText.Format("ui.tooManyPb", _plan.After, _plan.CollidersAfter, most) + old, S.Red, "console.erroricon.sml");
-            else if (_plan.After < _plan.Before && !_simple) S.Message(PokoText.Format("ui.sdkCount", _plan.Before, _plan.After, most) + old, S.Green, "console.infoicon.sml");
+            else if (_plan.After < _plan.Before && (!_simple || _plan.Before > most)) S.Message(PokoText.Format("ui.sdkCount", _plan.Before, _plan.After, most) + old, S.Green, "console.infoicon.sml");
         }
 
         /// <summary>The avatar as it is now, in six small fields.</summary>
@@ -680,7 +682,7 @@ namespace PokoOptimizedTool
             var old = PokoPreview.Clones(Avatar);
             if (old.Length > 0)
             {
-                var choice = EditorUtility.DisplayDialogComplex(PokoInfo.Title, PokoText.Format("ui.askReplace", old[0].name), T("ui.replace"), T("ui.cancel"), T("ui.keepBoth"));
+                var choice = EditorUtility.DisplayDialogComplex(PokoInfo.Title, PokoText.Format("ui.askReplace", string.Join(", ", old.Select(c => c.name))), T("ui.replace"), T("ui.cancel"), T("ui.keepBoth"));
                 if (choice == 1) return;
                 if (choice == 2) old = new PokoOptimizedAvatar[0];
             }
@@ -738,7 +740,7 @@ namespace PokoOptimizedTool
         /// <summary>Folders of copies that were deleted by hand or taken back with Undo.</summary>
         void Leftovers()
         {
-            if (_unused.Length == 0) return;
+            if (_unused.Length == 0 || EditorApplication.isPlayingOrWillChangePlaymode) return;
             GUILayout.Space(6);
             var r = GUILayoutUtility.GetRect(0, 24, GUILayout.ExpandWidth(true));
             var text = T("ui.leftover.clean");
@@ -749,20 +751,42 @@ namespace PokoOptimizedTool
             if (S.Button(new Rect(r.xMax - w, r.y + 2, w, 20), text, S.Look.Quiet, T("tip.leftover"))) Later(CleanLeftovers);
         }
 
-        /// <summary>The exact search looks through files, so it only runs when folders or copies have changed.</summary>
-        void RefreshLeftovers()
+        const string FoundUnused = "PokoOptimizedTool.Unused";
+        static string _savedOf;
+
+        /// <summary>Until the scene is saved, its file still uses the folder of a copy that was deleted in it. One more search after that is enough.</summary>
+        [InitializeOnLoadMethod]
+        static void WatchSaves() => UnityEditor.SceneManagement.EditorSceneManager.sceneSaved += s => EditorApplication.delayCall += () =>
+        {
+            if (string.IsNullOrEmpty(_unusedOf) || _savedOf == _unusedOf) return;
+            _savedOf = _unusedOf;
+            _unusedOf = null;
+            SessionState.SetString(FoundUnused, "");
+        };
+
+        /// <summary>The exact search looks through files, so it only runs when folders or copies have changed. The result outlives a reload of the scripts.</summary>
+        static void RefreshLeftovers()
         {
             var of = string.Join("|", PokoFiles.WithoutCopy());
             if (of == _unusedOf) return;
+            var found = SessionState.GetString(FoundUnused, "").Split('\n');
+            if (_unusedOf == null && found.Length == 3 && found[0] == of && long.TryParse(found[2], out _unusedSize))
+            {
+                _unusedOf = of;
+                _unused = found[1].Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries);
+                return;
+            }
             _unusedOf = of;
             _unused = of.Length == 0 ? new string[0] : PokoFiles.Unused();
             _unusedSize = _unused.Sum(PokoFiles.Size);
+            SessionState.SetString(FoundUnused, of + "\n" + string.Join("|", _unused) + "\n" + _unusedSize);
         }
 
         void CleanLeftovers()
         {
             var now = PokoFiles.Unused();
             _unusedOf = null;
+            SessionState.SetString(FoundUnused, "");
             if (now.Length == 0) return;
             const int most = 12;
             var names = string.Join("\n", now.Take(most).Select(f => f.Substring(f.LastIndexOf('/') + 1))) + (now.Length > most ? "\n+" + (now.Length - most) : "");

@@ -110,6 +110,8 @@ namespace PokoOptimizedTool
             void Changed(Object o) => key.Append('|').Append(o ? o.GetInstanceID() : 0).Append(':').Append(o ? EditorUtility.GetDirtyCount(o) : 0);
             foreach (var c in avatar.GetComponentsInChildren<Component>(true))
             {
+                // one that is switched off can be removed, and its bones with it
+                if (c is Renderer r) key.Append(r.enabled ? '+' : '-');
                 if (c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase) key.Append('|').Append(c.GetInstanceID()).Append(':').Append(EditorUtility.GetDirtyCount(c)).Append(PokoStats.EditorOnly(c.transform, avatar.transform) ? "-" : "+").Append(c.transform.parent ? c.transform.parent.GetInstanceID() : 0);
                 // a menu of another tool can need a PhysBone, and a mesh can move with it. The settings of this tool are in the key already
                 else if (c is MonoBehaviour && !(c is PokoOptimizedAvatar)) Changed(c);

@@ -698,7 +698,7 @@ namespace UnityEngine
     {
         public static bool isBatchMode => true;
         public static bool isPlaying => false;
-        public static string dataPath => "Assets";
+        public static string dataPath => System.IO.Path.GetFullPath("Assets").Replace('\\', '/');
         public static string unityVersion => "2022.3.22f1";
         public static SystemLanguage systemLanguage => SystemLanguage.English;
         public static void OpenURL(string url) => throw new NotSupportedException();

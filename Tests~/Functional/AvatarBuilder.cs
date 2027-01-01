@@ -270,7 +270,7 @@ namespace PokoOptimizedTool.FunctionalTests
                 return p.type == AnimatorControllerParameterType.Float ? p.defaultFloat : p.defaultBool ? 1 : 0;
             }
             bool Holds(AnimatorCondition c) => c.mode == AnimatorConditionMode.If ? Value(c.parameter) != 0 : c.mode == AnimatorConditionMode.IfNot ? Value(c.parameter) == 0
-                : c.mode == AnimatorConditionMode.Greater ? Value(c.parameter) > c.threshold : c.mode == AnimatorConditionMode.Less ? Value(c.parameter) < c.threshold : throw new NotSupportedException();
+                : c.mode == AnimatorConditionMode.Greater ? Value(c.parameter) > c.threshold : c.mode == AnimatorConditionMode.Less ? Value(c.parameter) < c.threshold : c.mode == AnimatorConditionMode.Equals ? Value(c.parameter) == c.threshold : throw new NotSupportedException();
             void Move(Motion motion)
             {
                 if (motion is BlendTree tree)

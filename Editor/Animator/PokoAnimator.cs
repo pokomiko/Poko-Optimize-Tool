@@ -351,6 +351,8 @@ namespace PokoOptimizedTool
 
         /// <summary>Parameters with decimals that only ever get whole numbers.</summary>
         readonly HashSet<string> _whole = new HashSet<string>();
+        /// <summary>For every number: zero and the values that a menu or a driver sets. Anything else can only come from outside, for example over OSC.</summary>
+        readonly Dictionary<string, HashSet<float>> _set = new Dictionary<string, HashSet<float>>();
 
         T Part<T>(T o) where T : Object { o.hideFlags = HideFlags.HideInHierarchy; return _o.Store.AddPart(o); }
 
@@ -362,7 +364,7 @@ namespace PokoOptimizedTool
         {
             var known = new Dictionary<string, HashSet<float>>();
             var numbers = new HashSet<string>();
-            _whole.Clear();
+            _whole.Clear(); _set.Clear();
             var synced = new Dictionary<string, VRCExpressionParameters.Parameter>();
             if (_avatar.expressionParameters && _avatar.expressionParameters.parameters != null)
                 foreach (var p in _avatar.expressionParameters.parameters) if (!string.IsNullOrEmpty(p.name)) synced[p.name] = p;
@@ -370,9 +372,9 @@ namespace PokoOptimizedTool
             {
                 synced.TryGetValue(p.name, out var s);
                 if (p.type == AnimatorControllerParameterType.Bool || p.type == AnimatorControllerParameterType.Float && s?.valueType == VRCExpressionParameters.ValueType.Bool) known[p.name] = new HashSet<float> { 0, 1 };
-                else if (p.type == AnimatorControllerParameterType.Int && s?.valueType == VRCExpressionParameters.ValueType.Int && numbers.Add(p.name)) known[p.name] = new HashSet<float> { 0, p.defaultInt, s.defaultValue };
+                else if (p.type == AnimatorControllerParameterType.Int && s?.valueType == VRCExpressionParameters.ValueType.Int && numbers.Add(p.name)) known[p.name] = new HashSet<float> { 0 };
                 // a whole number that the animator gets as one with decimals, as Modular Avatar does it
-                else if (p.type == AnimatorControllerParameterType.Float && s?.valueType == VRCExpressionParameters.ValueType.Int && numbers.Add(p.name)) { known[p.name] = new HashSet<float> { 0, p.defaultFloat, s.defaultValue }; _whole.Add(p.name); }
+                else if (p.type == AnimatorControllerParameterType.Float && s?.valueType == VRCExpressionParameters.ValueType.Int && numbers.Add(p.name)) { known[p.name] = new HashSet<float> { 0 }; _whole.Add(p.name); }
             }
             foreach (var n in new[] { "Seated", "AFK", "InStation", "Earmuffs", "MuteSelf", "Grounded", "IsOnFriendsList", "IsAnimatorEnabled", "VRCEmote", "Viseme", "GestureLeft", "GestureRight", "TrackingType", "VRMode", "AvatarVersion", "PreviewMode" })
                 // VRChat writes its own switches into numbers as 0 and 1
@@ -439,6 +441,12 @@ namespace PokoOptimizedTool
                 again = false;
                 foreach (var (to, from) in copied) if (known.ContainsKey(to) && (numbers.Contains(to) || numbers.Contains(from) || !known.ContainsKey(from))) again |= known.Remove(to);
             }
+            foreach (var p in fx.parameters)
+            {
+                if (!numbers.Contains(p.name) || !known.TryGetValue(p.name, out var all)) continue;
+                _set[p.name] = new HashSet<float>(all);
+                all.Add(p.type == AnimatorControllerParameterType.Int ? p.defaultInt : p.defaultFloat); all.Add(synced[p.name].defaultValue);
+            }
             return known;
         }
 
@@ -483,6 +491,7 @@ namespace PokoOptimizedTool
             if (names.Length > MaxParameters) return "too many parameters";
             foreach (var n in names) if (!known.ContainsKey(n)) return "parameter " + n;
             var choices = names.Select(n => new Choice { Name = n, Values = known[n].Concat(conditions.Where(c => c.parameter == n && c.mode == AnimatorConditionMode.Equals).Select(c => c.threshold)).Concat(_whole.Contains(n) ? conditions.Where(c => c.parameter == n).Select(Nearest) : new float[0]).Distinct().OrderBy(v => v).ToArray() }).ToArray();
+            foreach (var c in conditions) if (_set.TryGetValue(c.parameter, out var set) && !Covers(set, choices.First(x => x.Name == c.parameter).Values, c)) return "parameter " + c.parameter + " gets its numbers from outside";
             var count = choices.Aggregate(1, (a, c) => a * c.Values.Length);
             if (count > MaxResults) return "too many values";
             foreach (var s in states)
@@ -518,6 +527,19 @@ namespace PokoOptimizedTool
             toggle = new Toggle { Layer = number, Choices = choices, Results = results, Bindings = bindings };
             _statesOf[toggle] = states;
             return null;
+        }
+
+        /// <summary>
+        /// A tree blends between the numbers it knows. So both numbers beside the limit of a comparison have to be among them,
+        /// or the avatar itself has to set the numbers on both sides, because then there are no others in between.
+        /// For the first and the last number of a menu there is nothing on the other side, so there it is enough that the menu sets the one at the limit.
+        /// </summary>
+        static bool Covers(HashSet<float> set, float[] values, AnimatorCondition c)
+        {
+            if (c.mode == AnimatorConditionMode.Equals) return set.Count > 1;
+            var over = c.mode == AnimatorConditionMode.Less ? Mathf.Ceil(c.threshold) : Mathf.Floor(c.threshold) + 1;
+            return values.Contains(over - 1) && values.Contains(over) || set.Any(v => v < over) && set.Any(v => v >= over)
+                || set.Count > 1 && (set.Contains(over - 1) || set.Contains(over));
         }
 
         /// <summary>The next whole number for which a comparison with a number in between holds.</summary>
@@ -706,7 +728,8 @@ namespace PokoOptimizedTool
             _alwaysOf = fx;
             var layers = fx.layers;
             var faded = new HashSet<int>(Controllers().SelectMany(c => c.layers).SelectMany(l => Behaviours(l.stateMachine)).OfType<VRCAnimatorLayerControl>().Where(c => c.playable == VRC.SDKBase.VRC_AnimatorLayerControl.BlendableLayer.FX).Select(c => c.layer));
-            _always = Enumerable.Range(0, layers.Length).Where(i => (i == 0 || layers[i].defaultWeight == 1) && !faded.Contains(i) && layers[i].blendingMode == AnimatorLayerBlendingMode.Override && !layers[i].avatarMask && layers[i].syncedLayerIndex < 0)
+            // worlds that play MMD dances switch off the layers 1 and 2
+            _always = Enumerable.Range(0, layers.Length).Where(i => !(_o.Settings.KeepMmd && (i == 1 || i == 2)) && (i == 0 || layers[i].defaultWeight == 1) && !faded.Contains(i) && layers[i].blendingMode == AnimatorLayerBlendingMode.Override && !layers[i].avatarMask && layers[i].syncedLayerIndex < 0)
                 .Select(i => States(layers[i].stateMachine).Select(s => s.motion).ToArray()).Where(l => l.Length > 0).ToList();
             return _always.Any(l => l.All(Writes));
         }

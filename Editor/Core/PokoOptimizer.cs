@@ -39,7 +39,9 @@ namespace PokoOptimizedTool
         /// <param name="only">When given, just this object and what is below it is optimized. The rest is only read, to know what is in use.</param>
         public PokoOptimizer(GameObject root, PokoSettings settings, PokoReport report, PokoStore store, Action<string, float> progress = null, Transform only = null)
         {
-            Root = root; Settings = settings; Report = report; Store = store; _progress = progress;
+            // its own lists, because textures are added here that the user has not chosen. The options stay the same object, see GiveUp
+            Settings = settings.Copy(); Settings.Options = settings.Options;
+            Root = root; Report = report; Store = store; _progress = progress;
             PokoShader.ForgetAll();
             if (only) _excluded.UnionWith(root.GetComponentsInChildren<Transform>(true).Where(t => !t.IsChildOf(only)));
             foreach (var g in settings.Excluded)
@@ -56,7 +58,11 @@ namespace PokoOptimizedTool
         /// <summary>True when this object or anything below it was excluded, so it can not be removed.</summary>
         public bool HoldsExcluded(Transform t) => _excluded.Count > 0 && t.GetComponentsInChildren<Transform>(true).Any(_excluded.Contains);
 
-        public void Refresh() => Usage = new PokoUsage(Root, Clips);
+        public void Refresh()
+        {
+            Usage = new PokoUsage(Root, Clips);
+            Settings.KeptTextures.AddRange(Usage.ChosenTextures.Except(Settings.KeptTextures));
+        }
 
         readonly Dictionary<AnimationClip, EditorCurveBinding[]> _bindings = new Dictionary<AnimationClip, EditorCurveBinding[]>();
         /// <summary>The curves of a clip, read once in a run. Only for reading. Clips that change are new copies, which are finished before anyone asks for their curves.</summary>

@@ -261,6 +261,11 @@ def ensure_release(
         uploaded_missing = False
         for asset in local_assets:
             remote = remote_by_name.get(asset["name"])
+            if remote is not None and remote.get("state") == "starter":
+                # an upload that broke off leaves this empty entry, and GitHub refuses the same name until it is gone
+                req = urllib.request.Request(remote["url"], headers=_api_headers(token), method="DELETE")
+                _request_with_retry(opener, req)
+                remote = None
             if remote is None:
                 _upload_asset(opener, existing["upload_url"], asset, token)
                 uploaded_missing = True

@@ -39,6 +39,8 @@ namespace UnityEditor
         {
             Kids.Clear();
             Value = null;
+            // such a field can hold any class that fits
+            if (value != null && Type.IsDefined(typeof(ManagedAttribute), false)) Type = value.GetType();
             if (typeof(Object).IsAssignableFrom(Type)) Value = value;
             else if (IsLeaf(Type)) Value = value ?? (Type == typeof(string) ? "" : Type == typeof(AnimationCurve) ? new AnimationCurve() : Activator.CreateInstance(Type));
             else if (IsList)
@@ -324,17 +326,22 @@ namespace UnityEditor
         public static string GUIDToAssetPath(string guid) => "";
         public static T LoadAssetAtPath<T>(string assetPath) where T : Object => null;
         public static Object LoadMainAssetAtPath(string assetPath) => null;
-        public static bool IsValidFolder(string path) => throw new NotSupportedException();
-        public static string[] GetSubFolders(string path) => throw new NotSupportedException();
+        /// <summary>What every file of the project uses. Without it the functions for files and folders throw; with it they work in the current folder.</summary>
+        internal static Dictionary<string, string[]> Links;
+        internal static readonly List<string> Deleted = new List<string>(), Trash = new List<string>();
+        static T Files<T>(Func<T> f) => Links == null ? throw new NotSupportedException() : f();
+        static bool Drop(string path, List<string> to) { if (!System.IO.Directory.Exists(path)) return false; System.IO.Directory.Delete(path, true); to.Add(path); return true; }
+        public static bool IsValidFolder(string path) => Files(() => System.IO.Directory.Exists(path));
+        public static string[] GetSubFolders(string path) => Files(() => System.IO.Directory.GetDirectories(path).Select(d => d.Replace('\\', '/')).ToArray());
         public static string CreateFolder(string parentFolder, string newFolderName) => throw new NotSupportedException();
         public static void CreateAsset(Object asset, string path) => throw new NotSupportedException();
         public static void AddObjectToAsset(Object objectToAdd, Object assetObject) => throw new NotSupportedException();
         public static void SaveAssetIfDirty(Object obj) => throw new NotSupportedException();
         public static string GenerateUniqueAssetPath(string path) => path;
-        public static bool DeleteAsset(string path) => throw new NotSupportedException();
-        public static bool MoveAssetToTrash(string path) => throw new NotSupportedException();
+        public static bool DeleteAsset(string path) => Files(() => Drop(path, Deleted));
+        public static bool MoveAssetToTrash(string path) => Files(() => Drop(path, Trash));
         public static void ImportAsset(string path) => throw new NotSupportedException();
-        public static string[] GetDependencies(string pathName, bool recursive) => throw new NotSupportedException();
+        public static string[] GetDependencies(string pathName, bool recursive) => Files(() => Links.TryGetValue(pathName, out var d) ? d : new string[0]);
         public static void StartAssetEditing() { }
         public static void StopAssetEditing() { }
         public static string[] FindAssets(string filter, string[] searchInFolders = null) => new string[0];
@@ -344,13 +351,20 @@ namespace UnityEditor
         public static bool TryGetGUIDAndLocalFileIdentifier(Object obj, out string guid, out long localId) { guid = ""; localId = 0; return false; }
     }
 
-    public class AssetImporter : Object { public static AssetImporter GetAtPath(string path) => null; }
+    public class AssetImporter : Object
+    {
+        /// <summary>The import settings that a test wrote, by path.</summary>
+        internal static readonly Dictionary<string, AssetImporter> Written = new Dictionary<string, AssetImporter>();
+        public static AssetImporter GetAtPath(string path) => Written.TryGetValue(path, out var i) ? i : null;
+    }
     public sealed class TextureImporter : AssetImporter
     {
         public TextureImporterType textureType { get; set; }
         public TextureImporterAlphaSource alphaSource { get; set; }
         public bool alphaIsTransparency { get; set; }
         public bool convertToNormalmap { get; set; }
+        public bool mipMapsPreserveCoverage { get; set; }
+        public bool fadeout { get; set; }
         public void GetSourceTextureWidthAndHeight(out int width, out int height) => throw new NotSupportedException();
     }
 
@@ -365,7 +379,7 @@ namespace UnityEditor
     public static class EditorApplication
     {
         public static bool isPlaying => false;
-        public static bool isPlayingOrWillChangePlaymode => false;
+        public static bool isPlayingOrWillChangePlaymode { get; internal set; }
         public static double timeSinceStartup => Environment.TickCount64 / 1000.0;
 #pragma warning disable 67
         public static event Action update, hierarchyChanged, projectChanged, quitting;
@@ -390,13 +404,14 @@ namespace UnityEditor
 
     public static class SessionState
     {
-        public static string GetString(string key, string defaultValue) => defaultValue;
-        public static void SetString(string key, string value) { }
+        static readonly Dictionary<string, string> Texts = new Dictionary<string, string>();
+        public static string GetString(string key, string defaultValue) => Texts.TryGetValue(key, out var v) ? v : defaultValue;
+        public static void SetString(string key, string value) => Texts[key] = value;
         public static int GetInt(string key, int defaultValue) => defaultValue;
         public static void SetInt(string key, int value) { }
         public static void EraseInt(string key) { }
-        public static bool GetBool(string key, bool defaultValue) => defaultValue;
-        public static void SetBool(string key, bool value) { }
+        public static bool GetBool(string key, bool defaultValue) => Texts.TryGetValue(key, out var v) ? v == "1" : defaultValue;
+        public static void SetBool(string key, bool value) => Texts[key] = value ? "1" : "0";
     }
 }
 
@@ -413,6 +428,8 @@ namespace UnityEditor.SceneManagement
         public static Scene NewPreviewScene() => new Scene { Number = ++_last };
         public static void ClosePreviewScene(Scene scene) { foreach (var g in scene.GetRootGameObjects()) Object.DestroyImmediate(g); }
         public static bool MarkSceneDirty(Scene scene) => true;
+        public static event Action<Scene> sceneSaved;
+        internal static void Save() => sceneSaved?.Invoke(SceneManager.GetSceneAt(0));
     }
 }
 

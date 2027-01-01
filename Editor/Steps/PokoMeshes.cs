@@ -73,15 +73,21 @@ namespace PokoOptimizedTool
                 if (r.transform == _o.Root.transform || r.transform.childCount > 0 || s.bones.Any(b => b && b == r.transform)) return "why.children";
                 if (r.GetComponents<Component>().Any(c => !c || !(c is Transform || c == r || PokoUsage.IsType(c, "ModularAvatarBlendshapeSync") || PokoUsage.IsType(c, "ModularAvatarShapeChanger")))) return "why.component";
             }
-            // the object of a mesh without bones stays as a bone, so other components on it do no harm
-            else if (r.transform == _o.Root.transform || r.GetComponents<Component>().Any(c => !c || Usage.IsComponentReferenced(c))) return "why.component";
+            // the object of a mesh without bones stays as a bone, so other components on it do no harm, unless they work on the mesh or switch it
+            else if (r.transform == _o.Root.transform || r.GetComponents<Component>().Any(c => !c || Usage.IsComponentReferenced(c) || NeedsMesh(c))) return "why.component";
             if (!r.gameObject.activeSelf || !r.enabled) return "why.toggle";
             if (s ? Usage.IsAnimated(r.transform) : Usage.AnimatedProperties(r.transform).Any(p => p == "m_IsActive" || p == "m_Enabled" || p.StartsWith("material.") || p.StartsWith("m_Materials"))) return "why.animated";
-            if (Usage.ReferencesTo(r.transform).Any(c => c.transform != r.transform) || s && PokoFinish.Dances(_o, s)) return "why.referenced";
+            if (Usage.ReferencesTo(r.transform).Any(c => c.transform != r.transform) || s && (PokoFinish.Dances(_o, s) || Usage.IsLinkedByName(r.name))) return "why.referenced";
             if (r.sharedMaterials.Any(m => m && SpecialShader(m))) return "why.shader";
             // without a root bone the merged mesh measures from another place
             return !(s && s.rootBone) && UsesPlace(_o, r) ? "why.shader" : null;
         }
+
+        /// <summary>
+        /// True when a component of another tool can work on its own object: it changes the mesh (Avatar Optimizer, Meshia) or is a toggle for it without naming it (lilycalInventory).
+        /// Those of VRChat only need the object.
+        /// </summary>
+        static bool NeedsMesh(Component c) => c is MonoBehaviour && !(c is PokoOptimizedOutfit) && !(c.GetType().Namespace ?? "").StartsWith("VRC.", StringComparison.Ordinal);
 
         /// <summary>True when a mesh with this material can not be joined with others.</summary>
         internal static bool SpecialShader(Material m) => NeedsNumbers(m) || m.GetTag("DisableBatching", false, "False") == "True";
@@ -451,10 +457,10 @@ namespace PokoOptimizedTool
             return o.Usage.AnimatedProperties(r.transform).Any(p => p.StartsWith("m_Materials")) ? "why.slotsFixed" : null;
         }
 
-        /// <summary>Material settings that an animation changes on this renderer (on all of its slots at once).</summary>
+        /// <summary>Material settings that an animation changes on this renderer (on all of its slots at once), now or when other tools have made theirs.</summary>
         public static HashSet<string> AnimatedSettings(PokoOptimizer o, Renderer r)
         {
-            var set = new HashSet<string>();
+            var set = new HashSet<string>(o.Usage.SettingsToCome(r.transform));
             foreach (var p in o.Usage.AnimatedProperties(r.transform))
             {
                 if (!p.StartsWith("material.")) continue;

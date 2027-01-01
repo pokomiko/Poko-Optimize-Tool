@@ -338,13 +338,13 @@ namespace PokoOptimizedTool
                 var skipped = Skipped(report);
                 if (skipped.Length > 0) S.Message(skipped, S.Orange, "console.warnicon.sml");
                 // what went wrong while uploading must not wait until somebody looks for it
-                if (!showUpload && upload != null && string.CompareOrdinal(upload.Date, report.Date) >= 0)
+                if (!showUpload && IsLater(upload, report))
                 {
                     var failed = !string.IsNullOrEmpty(upload.Error) ? upload.Error : Skipped(upload);
                     if (failed.Length > 0) S.Message(T("ui.fromUpload") + ": " + failed, string.IsNullOrEmpty(upload.Error) ? S.Orange : S.Red, string.IsNullOrEmpty(upload.Error) ? "console.warnicon.sml" : "console.erroricon.sml");
                 }
                 if (!showUpload && _adapts) S.Message(T("ui.otherPlatform"), S.Yellow, "console.warnicon.sml");
-                if (!only && !showUpload && clone && !SameChoices(clone.Settings, Settings)) S.Message(T("ui.changed"), S.Yellow, "console.warnicon.sml");
+                if (!only && !showUpload && clone && !SameChoices(clone.Settings, Settings, !Component || Settings.Mode == PokoMode.CreateClone)) S.Message(T("ui.changed"), S.Yellow, "console.warnicon.sml");
                 if (_others.Count > 0 && report.After != null) S.Message(PokoText.Format("ui.others.result", string.Join(", ", _others.Select(o => o.Name).Distinct())), S.Yellow, "console.warnicon.sml");
                 if (!showUpload && clone) Pictures(clone);
                 Tiles(report, showUpload);
@@ -357,7 +357,18 @@ namespace PokoOptimizedTool
             });
         }
 
-        static bool SameChoices(PokoSettings a, PokoSettings b) => PokoPreview.Choices(a) == PokoPreview.Choices(b);
+        /// <param name="id">Only a clone can keep the avatar ID or lose it. An upload always has the one of the avatar.</param>
+        static bool SameChoices(PokoSettings a, PokoSettings b, bool id) => PokoPreview.Choices(a) == PokoPreview.Choices(b) && (!id || a.KeepAvatarId == b.KeepAvatarId);
+
+        /// <summary>The dates have no seconds, so within the same minute the upload counts as the later one.</summary>
+        static bool IsLater(PokoReport upload, PokoReport own) => upload != null && string.CompareOrdinal(upload.Date, own.Date) >= 0;
+
+        /// <summary>The report for the debug view: what went wrong comes first.</summary>
+        static PokoReport ForDebug(PokoReport last, PokoReport upload, PokoReport own, bool fromUpload)
+        {
+            if (!string.IsNullOrEmpty(last?.Error)) return last;
+            return own == null || upload != null && (fromUpload || !string.IsNullOrEmpty(upload.Error) && IsLater(upload, own)) ? upload : own;
+        }
 
         void Tiles(PokoReport report, bool uploaded)
         {
@@ -566,8 +577,9 @@ namespace PokoOptimizedTool
             var clone = only ? only : _clones.FirstOrDefault();
             PokoReport last = null;
             if (Avatar) Last.TryGetValue(Avatar.GetInstanceID(), out last);
-            var report = last != null && !string.IsNullOrEmpty(last.Error) ? last : _fromUpload && _upload != null ? _upload : ReportOf(clone) ?? _upload;
-            var of = PokoText.Language + "|" + (Avatar ? Avatar.GetInstanceID() : 0) + "|" + PokoPreview.Choices(Settings) + Settings.Mode + "|" + report?.Date + report?.Mode + report?.Seconds;
+            var report = ForDebug(last, _upload, ReportOf(clone), _fromUpload);
+            var bench = BenchForDebug();
+            var of = PokoText.Language + "|" + (Avatar ? Avatar.GetInstanceID() : 0) + "|" + PokoPreview.Choices(Settings) + Settings.Mode + "|" + report?.Date + report?.Mode + report?.Seconds + "|" + bench?.Date + bench?.Seconds + "|" + _scan?.Mark;
             if (_debugLines == null || _debugOf != of) { _debugOf = of; _debugLines = DebugText(report).Replace("\r", "").Split('\n'); _debugScroll = Vector2.zero; }
             Card("debug", T("ui.debug"), null, S.Find("UnityEditor.ConsoleWindow"), S.Grey, T("tip.debug"), true, r =>
             {
@@ -594,6 +606,8 @@ namespace PokoOptimizedTool
             });
         }
 
+        PokoBenchResult BenchForDebug() => PokoBench.Of(Pair(Component && Component.IsClone ? Component : null).first);
+
         /// <summary>Everything needed to find out why something did not work: versions, settings, numbers and the whole report.</summary>
         string DebugText(PokoReport report)
         {
@@ -617,7 +631,7 @@ namespace PokoOptimizedTool
                 sb.AppendLine("  " + string.Join(", ", PokoStats.Rows.Select(r => r.Name + " " + r.Get(scan.Stats).ToString("0.#"))));
                 foreach (var f in scan.Families) sb.AppendLine("  " + f.Name + ": " + f.Materials.Count + " materials, " + f.Materials.Sum(m => m.slots) + " slots (" + f.State + ")");
             }
-            var bench = PokoBench.Of(Pair(Component && Component.IsClone ? Component : null).first);
+            var bench = BenchForDebug();
             if (bench != null) sb.AppendLine().AppendLine("== Benchmark").AppendLine(bench.ToText());
             sb.AppendLine().AppendLine("== Report");
             sb.AppendLine(report == null ? "  none yet" : report.ToText());

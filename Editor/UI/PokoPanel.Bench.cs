@@ -16,13 +16,13 @@ namespace PokoOptimizedTool
 
         // ---------------------------------------------------------------- limits
 
-        void Limits(PokoStats stats, string title, PokoRanks ranks = null)
+        void Limits(PokoStats stats, string title, PokoRanks ranks = null, int? physBones = null)
         {
             var head = GUILayoutUtility.GetRect(0, 20, GUILayout.ExpandWidth(true));
             var side = Platform(new Rect(head.x, head.y, head.width - 4, head.height));
             S.Text(new Rect(head.x, head.y, head.width - side - 10, head.height), title, S.NameBold);
             S.Tip(head, title + "\n\n" + T("tip.limits"));
-            foreach (var g in PokoGauge.Of(stats, Mobile))
+            foreach (var g in PokoGauge.Of(stats, Mobile, physBones))
             {
                 var numbers = Number(g.Name, g.Value) + " / " + Number(g.Name, g.Most, true);
                 // which limit this is

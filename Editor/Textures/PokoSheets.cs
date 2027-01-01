@@ -77,6 +77,7 @@ namespace PokoOptimizedTool
             {
                 _progress?.Invoke((float)g / groups.Count);
                 Work(groups[g]);
+                _limits.Clear();
                 _o.Detail.ForgetDecided(_items.Where(i => i.Why == null && groups[g].Contains(i.Page)).SelectMany(i => i.Tex.Values).Distinct());
             }
             if (_replaced.Count > 0) PokoMaterials.ReplaceInLists(_o.Root, _replaced);
@@ -294,6 +295,8 @@ namespace PokoOptimizedTool
                 if (_o.Options.MergeMaterials && (CanPaint(a, b, n) || CanSwitch(a, b, n))) continue;
                 hard.Add(n);
             }
+            // the same picture, but only one of them can move it to a sheet: the other one reads it with another UV
+            hard.AddRange(a.Tex.Keys.Where(n => !b.Sheets.ContainsKey(n)).Concat(b.Tex.Keys.Where(n => !a.Sheets.ContainsKey(n))).Except(hard).Select(n => n + " (UV)"));
             why = hard.Count == 0 ? null : string.Join(", ", hard.Take(12)) + (hard.Count > 12 ? " and " + (hard.Count - 12) + " more" : "");
             return hard.Count == 0;
         }
@@ -309,6 +312,9 @@ namespace PokoOptimizedTool
             {
                 // the color is applied after the color correction, so both would have to be painted
                 if (f.Sheet == i.S.MainTexture && (i.M.HasProperty("_MainGradationStrength") && i.M.GetFloat("_MainGradationStrength") != 0 || i.Tex.ContainsKey("_MainColorAdjustMask"))) return false;
+                // where light falls on the outline another color takes the place of this one, but the texture stays
+                if (n == "_OutlineColor" && Lit("_OutlineLitApplyTex", m => m.GetFloat("_OutlineLitApplyTex")) && Lit("_OutlineLitColor", m => m.GetColor("_OutlineLitColor").a)) return false;
+                bool Lit(string p, Func<Material, float> value) => i.M.HasProperty(p) && (value(i.M) != 0 || i.Animated.Contains(p));
                 if (i.M.HasProperty("_ColorThemeIndex") && i.M.GetFloat("_ColorThemeIndex") != 0) return false;
                 // the alpha of the texture is replaced before the color is multiplied
                 if (f.Sheet == i.S.MainTexture && i.M.HasProperty("_MainIgnoreTexAlpha") && i.M.GetFloat("_MainIgnoreTexAlpha") != 0 && i.M.GetColor(n).a != 1) return false;

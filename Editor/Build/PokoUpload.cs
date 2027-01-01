@@ -51,7 +51,7 @@ namespace PokoOptimizedTool
         }
 
         /// <summary>The number of the avatar on the server of VRChat, empty before its first upload.</summary>
-        static string IdOf(GameObject avatar)
+        internal static string IdOf(GameObject avatar)
         {
             var c = avatar.GetComponents<Component>().FirstOrDefault(x => PokoUsage.IsType(x, "PipelineManager"));
             if (!c) return "";

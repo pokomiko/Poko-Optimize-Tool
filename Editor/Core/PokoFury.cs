@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
@@ -76,6 +77,41 @@ namespace PokoOptimizedTool
 
         static IEnumerable<MonoBehaviour> Components(GameObject avatar) => !avatar ? Enumerable.Empty<MonoBehaviour>() :
             avatar.GetComponentsInChildren<MonoBehaviour>(true).Where(c => c && c.GetType().FullName == "VF.Model.VRCFury" && !PokoStats.EditorOnly(c.transform, avatar.transform));
+
+        /// <summary>How Full Controllers change the paths in their clips while building. A way gives null for a curve that VRCFury removes.</summary>
+        public static ILookup<AnimationClip, Func<string, string>> Rewrites(GameObject avatar)
+        {
+            var found = new List<(AnimationClip clip, Func<string, string> way)>();
+            foreach (var c in Components(avatar))
+                using (var so = new SerializedObject(c))
+                {
+                    var content = so.FindProperty("content");
+                    if (!Is(content, "FullController") || !(content.FindPropertyRelative("rewriteBindings") is SerializedProperty list) || !(content.FindPropertyRelative("controllers") is SerializedProperty files)) continue;
+                    var rules = Enumerable.Range(0, list.arraySize).Select(i => list.GetArrayElementAtIndex(i)).Select(r => (r.FindPropertyRelative("from")?.stringValue ?? "", r.FindPropertyRelative("to")?.stringValue ?? "", r.FindPropertyRelative("delete")?.boolValue ?? false)).ToArray();
+                    if (rules.Length == 0) continue;
+                    for (var i = 0; i < files.arraySize; i++)
+                        if (files.GetArrayElementAtIndex(i).FindPropertyRelative("controller")?.FindPropertyRelative("objRef")?.objectReferenceValue is RuntimeAnimatorController file && file)
+                            found.AddRange(file.animationClips.Where(x => x).Distinct().Select(x => (x, (Func<string, string>)(path => Rewrite(path, rules)))));
+                }
+            return found.ToLookup(f => f.clip, f => f.way);
+        }
+
+        /// <summary>The same as in VRCFury: every rule gets what the one before has made. A slash at the start means the avatar, and here every path starts there.</summary>
+        internal static string Rewrite(string path, IEnumerable<(string from, string to, bool delete)> rules)
+        {
+            string End(string s) => s.Length > 1 ? s.Substring(0, 1) + s.Substring(1).TrimEnd('/') : s;
+            foreach (var rule in rules)
+            {
+                string from = End(rule.from), to = End(rule.to), rest;
+                if (from == "") rest = path;
+                else if (path.StartsWith(from + "/", StringComparison.Ordinal)) rest = path.Substring(from.Length + 1);
+                else if (path == from) rest = "";
+                else continue;
+                if (rule.delete) return null;
+                path = to == "" || rest.StartsWith("/", StringComparison.Ordinal) ? rest : rest == "" ? to : to == "/" ? "/" + rest : to + "/" + rest;
+            }
+            return path.Trim('/');
+        }
 
         static bool Is(SerializedProperty content, string feature) =>
             content != null && content.propertyType == SerializedPropertyType.ManagedReference && content.managedReferenceFullTypename.EndsWith("." + feature);
