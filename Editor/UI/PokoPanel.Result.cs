@@ -11,14 +11,23 @@ namespace PokoOptimizedTool
 {
     internal sealed partial class PokoPanel
     {
-        /// <summary>What is on the avatar right now. Counted once and again on request, because large avatars take a moment.</summary>
+        /// <summary>What is on the avatar right now. Counted once and again when the avatar changes, because large avatars take a moment.</summary>
         sealed class Scan
         {
+            /// <summary>See <see cref="MarkOf"/>.</summary>
+            public int Mark;
             public GameObject Avatar; public PokoStats Stats; public List<Family> Families = new List<Family>();
             /// <summary>The avatar is made for Quest.</summary>
             public bool Quest;
             /// <summary>VRCFury is on it.</summary>
             public bool Fury;
+            PokoParts _parts;
+            public PokoParts Parts => _parts ?? (_parts = new PokoParts(Avatar));
+            long _estimate = -1, _packed = -1;
+            /// <summary>The size of the file before there was a build, see <see cref="PokoSize"/>.</summary>
+            public long Estimate => _estimate >= 0 ? _estimate : _estimate = Parts.FileBytes;
+            /// <summary>The same for the download.</summary>
+            public long Packed => _packed >= 0 ? _packed : _packed = Parts.PackedBytes;
             HashSet<Texture2D> _textures;
 
             /// <summary>True when anything on the avatar uses this texture, also particles and materials that only an animation puts on.</summary>
@@ -45,6 +54,7 @@ namespace PokoOptimizedTool
         static readonly Dictionary<int, PokoReport> Last = new Dictionary<int, PokoReport>();
         readonly Dictionary<string, PokoReport> _reports = new Dictionary<string, PokoReport>();
         Scan _scan;
+        double _markTime;
         PokoOptimizedAvatar[] _clones = new PokoOptimizedAvatar[0];
         PokoReport _upload;
         PokoUploadCount.Plan _plan;
@@ -71,8 +81,10 @@ namespace PokoOptimizedTool
         {
             _clones = Avatar ? PokoPreview.Clones(Avatar).OrderByDescending(c => c.Folder, StringComparer.Ordinal).ToArray() : new PokoOptimizedAvatar[0];
             Settings.Renew();
+            RefreshScan();
             if (_window) RefreshOutfit();
             RefreshLeftovers();
+            RefreshPictures();
             _plan = PokoOptimizer.IsAvatar(Avatar) ? PokoUploadCount.Of(Avatar) : null;
             RefreshIssues();
             var file = Avatar ? PokoUpload.ReportPath(Avatar.name) : null;
@@ -80,6 +92,34 @@ namespace PokoOptimizedTool
             if (time == _uploadTime) return;
             _uploadTime = time;
             _upload = time == default ? null : PokoReport.Load(file);
+        }
+
+        /// <summary>Counts again when something was added, taken away or exchanged in the scene, otherwise the numbers would be those of the avatar as it was.</summary>
+        void RefreshScan()
+        {
+            var now = EditorApplication.timeSinceStartup;
+            if (_scan == null || !Avatar || _scan.Avatar != Avatar || now - _markTime < 1) return;
+            _markTime = now;
+            if (_scan.Mark == MarkOf(Avatar)) return;
+            _scan = null; _outfitStats = null;
+        }
+
+        /// <summary>Another number when the avatar consists of something else. Much faster than counting.</summary>
+        static int MarkOf(GameObject avatar)
+        {
+            unchecked
+            {
+                var mark = avatar.GetComponentsInChildren<Component>(true).Length;
+                void Add(UnityEngine.Object o) => mark = mark * 31 + (o ? o.GetInstanceID() : 0);
+                foreach (var r in avatar.GetComponentsInChildren<Renderer>(true))
+                {
+                    if (PokoStats.EditorOnly(r.transform, avatar.transform)) continue;
+                    Add(r);
+                    Add(r is SkinnedMeshRenderer s ? s.sharedMesh : r.TryGetComponent<MeshFilter>(out var f) ? f.sharedMesh : null);
+                    foreach (var m in r.sharedMaterials) Add(m);
+                }
+                return mark;
+            }
         }
 
         /// <summary>Looks again after a moment, so that an object leaves the list when it is repaired.</summary>
@@ -127,7 +167,7 @@ namespace PokoOptimizedTool
         Scan Look()
         {
             if (_scan != null && _scan.Avatar == Avatar) return _scan;
-            _scan = new Scan { Avatar = Avatar, Stats = PokoStats.Measure(Avatar), Quest = PokoQuest.Is(Avatar), Fury = PokoParameters.HasFury(Avatar) };
+            _scan = new Scan { Avatar = Avatar, Mark = Avatar ? MarkOf(Avatar) : 0, Stats = PokoStats.Measure(Avatar), Quest = PokoQuest.Is(Avatar), Fury = PokoParameters.HasFury(Avatar) };
             var slots = new Dictionary<Material, int>();
             foreach (var r in Avatar.GetComponentsInChildren<Renderer>(true))
             {
@@ -251,10 +291,12 @@ namespace PokoOptimizedTool
                 if (!showUpload && _adapts) S.Message(T("ui.otherPlatform"), S.Yellow, "console.warnicon.sml");
                 if (!only && !showUpload && clone && !SameChoices(clone.Settings, Settings)) S.Message(T("ui.changed"), S.Yellow, "console.warnicon.sml");
                 if (_others.Count > 0 && report.After != null) S.Message(PokoText.Format("ui.others.result", string.Join(", ", _others.Select(o => o.Name).Distinct())), S.Yellow, "console.warnicon.sml");
+                if (!showUpload && clone) Pictures(clone);
                 Tiles(report, showUpload);
-                if (report.After != null) { GUILayout.Space(4); Limits(report.After, T("ui.limits") + " · " + T("ui.after")); }
+                if (report.After != null && !_simple) { GUILayout.Space(4); Limits(report.After, T("ui.limits") + " · " + T("ui.after")); }
                 GUILayout.Space(2);
                 if (!showUpload && clone) CloneTools(clone, only);
+                if (_simple) return;
                 GUILayout.Space(2);
                 Lists(report, showUpload ? null : clone.Folder);
             });
@@ -291,6 +333,7 @@ namespace PokoOptimizedTool
                 }
                 GUILayout.Space(6);
             }
+            if (_simple) return;
             Fold("numbers", T("ui.moreNumbers"), T("tip.result"), false, () =>
             {
                 foreach (var row in PokoStats.Rows.Where(x => !x.Main))

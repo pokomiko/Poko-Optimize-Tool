@@ -11,7 +11,7 @@ namespace PokoOptimizedTool
 {
     /// <summary>
     /// Compares how a few meshes look before and after a change. Only the meshes that changed are drawn, in a private scene that is never shown,
-    /// and the pictures are thrown away right after the comparison.
+    /// and the pictures are thrown away right after the comparison. <see cref="Portraits"/> makes those that the user sees.
     /// </summary>
     internal sealed class PokoLook : IDisposable
     {
@@ -29,7 +29,10 @@ namespace PokoOptimizedTool
         readonly Texture2D _read;
         readonly bool _async;
 
-        public PokoLook()
+        public PokoLook() : this(Size, 1, TextureFormat.RGBA32) { }
+
+        /// <param name="smooth">Samples for every pixel, 1 for hard edges.</param>
+        PokoLook(int size, int smooth, TextureFormat format)
         {
             _async = ShaderUtil.allowAsyncCompilation;
             ShaderUtil.allowAsyncCompilation = false;
@@ -37,12 +40,12 @@ namespace PokoOptimizedTool
             _camera = Make("Camera").AddComponent<Camera>();
             _camera.enabled = false; _camera.scene = _scene; _camera.cameraType = CameraType.Preview;
             _camera.clearFlags = CameraClearFlags.SolidColor; _camera.backgroundColor = new Color(.35f, .4f, .45f, 1);
-            _camera.orthographic = true; _camera.allowHDR = false; _camera.allowMSAA = false; _camera.renderingPath = RenderingPath.Forward;
+            _camera.orthographic = true; _camera.allowHDR = false; _camera.allowMSAA = smooth > 1; _camera.renderingPath = RenderingPath.Forward;
             _light = Make("Light").AddComponent<Light>();
             _light.type = LightType.Directional; _light.shadows = LightShadows.None;
-            _target = new RenderTexture(Size, Size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { hideFlags = HideFlags.HideAndDontSave };
+            _target = new RenderTexture(size, size, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { antiAliasing = smooth, hideFlags = HideFlags.HideAndDontSave };
             _camera.targetTexture = _target;
-            _read = new Texture2D(Size, Size, TextureFormat.RGBA32, false) { hideFlags = HideFlags.HideAndDontSave };
+            _read = new Texture2D(size, size, format, false) { hideFlags = HideFlags.HideAndDontSave };
         }
 
         GameObject Make(string name)
@@ -70,55 +73,7 @@ namespace PokoOptimizedTool
             var meshes = new List<Mesh>();
             try
             {
-                var frame = new Bounds();
-                foreach (var r in renderers)
-                {
-                    var g = Make(r.name);
-                    objects.Add(g);
-                    Mesh mesh;
-                    g.transform.SetPositionAndRotation(r.transform.position, r.transform.rotation);
-                    if (r is SkinnedMeshRenderer s)
-                    {
-                        mesh = new Mesh { hideFlags = HideFlags.HideAndDontSave };
-                        meshes.Add(mesh);
-                        // bones place the vertices and turn the normals, the scale of the object itself has no part in that
-                        Bake(s, mesh, false);
-                        // the draw order of see-through meshes depends on the center of their bounds
-                        var from = s.rootBone ? s.rootBone : s.transform;
-                        mesh.bounds = Move(g.transform.worldToLocalMatrix * from.localToWorldMatrix, s.localBounds);
-                        if (PokoMeshBuilder.Mirrored(s)) Turn(mesh);
-                    }
-                    else { mesh = r.GetComponent<MeshFilter>().sharedMesh; g.transform.localScale = r.transform.lossyScale; }
-                    var materials = r.sharedMaterials;
-                    if (instead != null)
-                    {
-                        if (!meshes.Contains(mesh)) { mesh = Object.Instantiate(mesh); mesh.hideFlags = HideFlags.HideAndDontSave; meshes.Add(mesh); }
-                        materials = materials.Select(instead).ToArray();
-                        for (var i = 0; i < mesh.subMeshCount; i++)
-                        {
-                            // seen from both sides
-                            var t = i < materials.Length && materials[i] ? mesh.GetTriangles(i) : Array.Empty<int>();
-                            mesh.SetTriangles(t.Concat(t.Reverse()).ToArray(), i, false);
-                        }
-                    }
-                    // an object that is turned inside of a stretched one is skewed, which one position, rotation and scale can not show
-                    var rest = g.transform.localToWorldMatrix.inverse * r.transform.localToWorldMatrix;
-                    if (!(r is SkinnedMeshRenderer) && mesh.isReadable && Skewed(rest))
-                    {
-                        if (!meshes.Contains(mesh)) { mesh = Object.Instantiate(mesh); mesh.hideFlags = HideFlags.HideAndDontSave; meshes.Add(mesh); }
-                        var bounds = Move(rest, mesh.bounds); var upright = rest.inverse.transpose;
-                        mesh.vertices = mesh.vertices.Select(rest.MultiplyPoint3x4).ToArray();
-                        mesh.normals = mesh.normals.Select(n => upright.MultiplyVector(n).normalized).ToArray();
-                        mesh.tangents = mesh.tangents.Select(t => { var d = rest.MultiplyVector(t).normalized; return new Vector4(d.x, d.y, d.z, t.w); }).ToArray();
-                        if (rest.determinant < 0) Turn(mesh);
-                        mesh.bounds = bounds;
-                    }
-                    g.AddComponent<MeshFilter>().sharedMesh = mesh;
-                    var m = g.AddComponent<MeshRenderer>();
-                    m.sharedMaterials = materials; m.sortingOrder = r.sortingOrder; m.sortingLayerID = r.sortingLayerID;
-                    var real = mesh.vertexCount > 0 ? RealBounds(mesh, g.transform.localToWorldMatrix) : new Bounds(g.transform.position, Vector3.zero);
-                    if (objects.Count == 1) frame = real; else frame.Encapsulate(real);
-                }
+                var frame = Put(renderers, instead, objects, meshes);
                 shots.Frame = like?.Frame ?? frame;
                 var radius = Mathf.Max(.01f, shots.Frame.extents.magnitude);
                 _camera.orthographicSize = radius; _camera.nearClipPlane = .01f; _camera.farClipPlane = radius * 6 + 1;
@@ -132,10 +87,7 @@ namespace PokoOptimizedTool
                         _camera.transform.position = shots.Frame.center + direction * (radius * 3 + .1f);
                         _camera.transform.rotation = Quaternion.LookRotation(-direction, Vector3.up);
                         _camera.Render();
-                        var active = RenderTexture.active;
-                        RenderTexture.active = _target;
-                        _read.ReadPixels(new Rect(0, 0, Size, Size), 0, 0, false);
-                        RenderTexture.active = active;
+                        Read();
                         shots.Images.Add(_read.GetPixels32());
                     }
                 }
@@ -146,6 +98,111 @@ namespace PokoOptimizedTool
                 foreach (var m in meshes) Object.DestroyImmediate(m);
             }
             return shots;
+        }
+
+        /// <summary>Puts the meshes as they look right now into the private scene, at the place they have in their own scene. Returns the space they take.</summary>
+        /// <param name="objects">Gets what was made, also when something fails, and has to be destroyed by the caller. The same for the meshes.</param>
+        Bounds Put(IEnumerable<Renderer> renderers, Func<Material, Material> instead, List<GameObject> objects, List<Mesh> meshes)
+        {
+            var frame = new Bounds();
+            foreach (var r in renderers)
+            {
+                var g = Make(r.name);
+                objects.Add(g);
+                Mesh mesh;
+                g.transform.SetPositionAndRotation(r.transform.position, r.transform.rotation);
+                if (r is SkinnedMeshRenderer s)
+                {
+                    mesh = new Mesh { hideFlags = HideFlags.HideAndDontSave };
+                    meshes.Add(mesh);
+                    // bones place the vertices and turn the normals, the scale of the object itself has no part in that
+                    Bake(s, mesh, false);
+                    // the draw order of see-through meshes depends on the center of their bounds
+                    var from = s.rootBone ? s.rootBone : s.transform;
+                    mesh.bounds = Move(g.transform.worldToLocalMatrix * from.localToWorldMatrix, s.localBounds);
+                    if (PokoMeshBuilder.Mirrored(s)) Turn(mesh);
+                }
+                else { mesh = r.GetComponent<MeshFilter>().sharedMesh; g.transform.localScale = r.transform.lossyScale; }
+                var materials = r.sharedMaterials;
+                if (instead != null)
+                {
+                    if (!meshes.Contains(mesh)) { mesh = Object.Instantiate(mesh); mesh.hideFlags = HideFlags.HideAndDontSave; meshes.Add(mesh); }
+                    materials = materials.Select(instead).ToArray();
+                    for (var i = 0; i < mesh.subMeshCount; i++)
+                    {
+                        // seen from both sides
+                        var t = i < materials.Length && materials[i] ? mesh.GetTriangles(i) : Array.Empty<int>();
+                        mesh.SetTriangles(t.Concat(t.Reverse()).ToArray(), i, false);
+                    }
+                }
+                // an object that is turned inside of a stretched one is skewed, which one position, rotation and scale can not show
+                var rest = g.transform.localToWorldMatrix.inverse * r.transform.localToWorldMatrix;
+                if (!(r is SkinnedMeshRenderer) && mesh.isReadable && Skewed(rest))
+                {
+                    if (!meshes.Contains(mesh)) { mesh = Object.Instantiate(mesh); mesh.hideFlags = HideFlags.HideAndDontSave; meshes.Add(mesh); }
+                    var bounds = Move(rest, mesh.bounds); var upright = rest.inverse.transpose;
+                    mesh.vertices = mesh.vertices.Select(rest.MultiplyPoint3x4).ToArray();
+                    mesh.normals = mesh.normals.Select(n => upright.MultiplyVector(n).normalized).ToArray();
+                    mesh.tangents = mesh.tangents.Select(t => { var d = rest.MultiplyVector(t).normalized; return new Vector4(d.x, d.y, d.z, t.w); }).ToArray();
+                    if (rest.determinant < 0) Turn(mesh);
+                    mesh.bounds = bounds;
+                }
+                g.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var m = g.AddComponent<MeshRenderer>();
+                m.sharedMaterials = materials; m.sortingOrder = r.sortingOrder; m.sortingLayerID = r.sortingLayerID;
+                var real = mesh.vertexCount > 0 ? RealBounds(mesh, g.transform.localToWorldMatrix) : new Bounds(g.transform.position, Vector3.zero);
+                if (objects.Count == 1) frame = real; else frame.Encapsulate(real);
+            }
+            return frame;
+        }
+
+        /// <summary>Pictures for the user, as PNG files. Every camera looks at a point from a distance and has its light behind it.</summary>
+        /// <param name="avatar">Stands upright in the middle of the pictures, because some shaders have light from a fixed side. The views are seen from it.</param>
+        public static byte[][] Portraits(Transform avatar, IEnumerable<Renderer> renderers, int size, params (Vector3 at, Quaternion look, float distance)[] views)
+        {
+            const float angle = 20;
+            using (var look = new PokoLook(size, 4, TextureFormat.RGB24))
+            {
+                var objects = new List<GameObject>(); var meshes = new List<Mesh>();
+                try
+                {
+                    look.Put(renderers, null, objects, meshes);
+                    var stand = look.Make("Stand").transform;
+                    stand.SetPositionAndRotation(avatar.position, avatar.rotation);
+                    foreach (var g in objects) g.transform.SetParent(stand, true);
+                    objects.Add(stand.gameObject);
+                    stand.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    var camera = look._camera;
+                    camera.orthographic = false; camera.fieldOfView = angle; camera.backgroundColor = new Color(.56f, .66f, .76f, 1);
+                    // together with the light from all around this is as bright as a white picture can be
+                    look._light.intensity = .75f;
+                    return views.Select(v =>
+                    {
+                        camera.nearClipPlane = v.distance * .05f; camera.farClipPlane = v.distance * 20;
+                        camera.transform.SetPositionAndRotation(v.at - v.look * Vector3.forward * v.distance, v.look);
+                        look._light.transform.rotation = v.look * Quaternion.Euler(35, -20, 0);
+                        camera.Render();
+                        look.Read();
+                        return look._read.EncodeToPNG();
+                    }).ToArray();
+                }
+                finally
+                {
+                    foreach (var g in objects) Object.DestroyImmediate(g);
+                    foreach (var m in meshes) Object.DestroyImmediate(m);
+                }
+            }
+        }
+
+        /// <summary>How far away a camera of <see cref="Portraits"/> has to be to see this much above and below its middle.</summary>
+        public static float DistanceFor(float half) => half / Mathf.Tan(10 * Mathf.Deg2Rad);
+
+        void Read()
+        {
+            var active = RenderTexture.active;
+            RenderTexture.active = _target;
+            _read.ReadPixels(new Rect(0, 0, _target.width, _target.height), 0, 0, false);
+            RenderTexture.active = active;
         }
 
         /// <summary>BakeMesh that also works when bones are missing. Unity puts the vertices of a missing bone at random places, here they stay where the mesh has them.</summary>

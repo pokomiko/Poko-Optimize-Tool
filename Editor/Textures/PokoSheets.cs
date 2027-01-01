@@ -72,6 +72,7 @@ namespace PokoOptimizedTool
             JoinPages();
             BuildClasses();
             var groups = Groups();
+            _o.Detail.Expect(groups.SelectMany(g => _items.Where(i => i.Why == null && g.Contains(i.Page))).SelectMany(i => i.Tex.Values));
             for (var g = 0; g < groups.Count; g++)
             {
                 _progress?.Invoke((float)g / groups.Count);

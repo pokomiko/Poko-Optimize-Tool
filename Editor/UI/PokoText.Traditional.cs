@@ -424,6 +424,56 @@ namespace PokoOptimizedTool
             Traditional.Add("log.outfit.careful", "服裝還沒有在模型上設定好，因此保留了隱藏的部件和 Blendshape");
             Traditional.Add("log.outfit.outside", "服裝外的這些物件仍連接著原服裝：{0}");
             Traditional.Add("log.outfit.clips", "Animation 仍按名字控制原服裝的 {0} 個部件");
+
+            // Heaviest parts and file size
+            Traditional.Add("ui.size", "檔案大小");
+            Traditional.Add("ui.size.built", "{0} 的建置");
+            Traditional.Add("ui.size.estimate", "估算");
+            Traditional.Add("tip.size.built", "這個模型上次為此平台建置時的數值，測試建置也算在內。如果之後修改過模型，請重新建置以取得新的數值。");
+            Traditional.Add("tip.size.estimate", "還沒有這個模型的建置資料，因此兩個數值都是估算。它們按場景中現在的 Mesh、Texture 和選單圖示計算。下載大小取決於檔案能壓縮多少，誤差會更大。\n\n不包含上傳時的最佳化。下次用 VRChat SDK 建置後，這裡會顯示真實的數值。");
+            Traditional.Add("ui.size.maybe", "可能過大而無法上傳");
+            Traditional.Add("ui.size.over", "過大，無法上傳");
+            Traditional.Add("stat.download", "下載大小");
+            Traditional.Add("stat.unpacked", "解壓後");
+            Traditional.Add("tip.size.download", "看到這個模型的人都要下載的大小。VRChat 不接受超過 {0} MB 的檔案。\n\n其中大部分是 Texture。縮小 Texture 或減少服裝最有效。");
+            Traditional.Add("tip.size.unpacked", "同一個檔案解壓後的大小。VRChat 不接受超過 {0} MB 的檔案。\n\n幾乎全部是 Texture 和 Mesh。Blendshape 越多，Mesh 越大。");
+            Traditional.Add("ui.heavy", "最佔資源的部分 ({0})");
+            Traditional.Add("tip.heavy", "模型的每套服裝和其他 Mesh，從最佔資源的開始排列。可以看出減少哪裡最有效。\n\nTexture 只統計其他部分沒有使用的，因為去掉該部分時只會減少這些。");
+            Traditional.Add("tip.heavy.sort", "按此項排序。");
+            Traditional.Add("tip.heavy.part", "三角面：{0}（佔模型的 {1}）\nTexture：{2}（佔模型的 {3}）\nMesh：{4}");
+            Traditional.Add("tip.heavy.outfit", "點選後會在 Hierarchy 中選取它，並放入服裝卡片，可以在那裡單獨最佳化。");
+            Traditional.Add("tip.heavy.mesh", "點選後會在 Hierarchy 中選取它。");
+            Traditional.Add("ui.without", "去掉 {0} 個後");
+            Traditional.Add("tip.without", "沒有打勾的部分去掉後模型的數值。其他部分還在使用的 Texture 不算減少。\n\n這只是試算，不會改變模型。");
+            Traditional.Add("ui.without.reset", "重設");
+            Traditional.Add("tip.without.reset", "重新勾選所有部分。");
+            Traditional.Add("ui.without.select", "選取");
+            Traditional.Add("tip.without.select", "在 Hierarchy 中選取沒有打勾的部分。");
+            Traditional.Add("ui.without.file", "檔案估算 (MB)");
+            Traditional.Add("tip.without.file", "解壓後的檔案大小，按場景中的 Mesh、Texture 和選單圖示估算。不包含上傳時的最佳化，因此請比較這兩個數值，不要和真實的建置比較。");
+            Traditional.Add("ui.without.note", "只是試算，不會改變模型。");
+            Traditional.Add("tip.heavy.tick", "取消勾選可查看沒有這個部分時模型的數值。不會刪除任何東西。");
+
+            // Simple view and pictures
+            Traditional.Add("ui.view.simple", "簡易");
+            Traditional.Add("ui.view.advanced", "進階");
+            Traditional.Add("tip.view.simple", "顯示模型、預設、一個按鈕和結果，也可以單獨最佳化服裝和排除物件，適合剛開始使用。\n\n在進階中修改過的設定會保留，並繼續生效。");
+            Traditional.Add("tip.view.advanced", "顯示全部內容，包括 Apply on Upload、Benchmark、所有選項和結果的詳細內容。");
+            Traditional.Add("ui.view.notes", "其他提示：{0}");
+            Traditional.Add("tip.view.notes", "點選後可在進階中查看。");
+            Traditional.Add("ui.pictures", "比較外觀");
+            Traditional.Add("tip.pictures", "原模型和複製體在相同位置、相同光線下的畫面，在建立複製體時拍攝。\n\n只會顯示當時場景中打開的部分。其他服裝請在複製體上查看。");
+            Traditional.Add("ui.pictures.body", "正面");
+            Traditional.Add("ui.pictures.face", "臉部");
+            Traditional.Add("ui.pictures.back", "背面");
+            Traditional.Add("ui.pictures.drag", "拖動中間的線進行比較");
+            Traditional.Add("ui.pictures.take", "拍攝最佳化前後的畫面");
+            Traditional.Add("tip.pictures.take", "這個複製體還沒有畫面。會按場景中現在的樣子拍攝兩者，請先打開相同的服裝。");
+            Traditional.Add("tip.pictures.again", "按場景中現在的樣子重新拍攝兩者。請先打開相同的服裝。");
+            Traditional.Add("ui.pictures.failed", "無法拍攝畫面，但複製體沒有問題。原因請看 Console。");
+            Traditional.Add("step.pictures", "正在拍攝最佳化前後的畫面");
+            Traditional.Add("ui.outfit.sub", "單獨最佳化一套服裝");
+            Traditional.Add("ui.excluded.sub", "保持原樣，不做任何修改");
         }
     }
 }

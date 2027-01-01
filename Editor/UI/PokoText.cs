@@ -31,6 +31,8 @@ namespace PokoOptimizedTool
             AddBench();
             AddRank();
             AddOutfit();
+            AddParts();
+            AddSimple();
         }
 
         public static PokoLanguage Language
@@ -42,6 +44,9 @@ namespace PokoOptimizedTool
             }
             set { _language = value; EditorPrefs.SetInt(Pref, (int)value); }
         }
+
+        /// <summary>The user has chosen a language before, in any project.</summary>
+        internal static bool WasChosen => EditorPrefs.HasKey(Pref);
 
         static PokoLanguage OfSystem()
         {

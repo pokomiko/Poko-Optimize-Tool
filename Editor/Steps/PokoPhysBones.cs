@@ -16,6 +16,8 @@ namespace PokoOptimizedTool
         const int MaxBonesPerGroup = 128;
         /// <summary>Only one chain of a component can be grabbed at a time, so grabbable groups stay small.</summary>
         const int MaxGrabbable = 4;
+        /// <summary>On Quest and phones VRChat switches off every PhysBone when all of them together move more bones than this.</summary>
+        const int MostMoved = 64;
         readonly PokoOptimizer _o;
         PokoUsage Usage => _o.Usage;
         public PokoPhysBones(PokoOptimizer o) { _o = o; }
@@ -239,11 +241,26 @@ namespace PokoOptimizedTool
 
         sealed class Chain { public VRCPhysBone P; public Transform Root; public Vector3 End; public bool Tip; public int Bones, Index, Side; }
 
+        /// <summary>How many groups can still be joined. Each one moves a bone more, the new one that holds its chains.</summary>
+        int _room = int.MaxValue;
+
+        int Room(VRCPhysBone[] all, HashSet<Transform> weighted, Dictionary<Transform, int> owners)
+        {
+            if (!PokoPixels.Mobile && !PokoQuest.Is(_o.Root)) return int.MaxValue;
+            var moved = 0;
+            foreach (var p in _o.Root.GetComponentsInChildren<VRCPhysBoneBase>(true)) if (!PokoStats.EditorOnly(p.transform, _o.Root.transform)) { p.InitTransforms(true); moved += p.bones.Count; }
+            // these are replaced right after merging
+            if (_o.Options.RemoveEndBones) foreach (var p in all) moved -= Tips(p, weighted, owners, out _)?.Length ?? 0;
+            // an avatar that is over the limit anyway has nothing to lose
+            return moved > MostMoved ? int.MaxValue : MostMoved - moved;
+        }
+
         public void Merge()
         {
             var weighted = PokoUsage.WeightedBones(_o.Root);
             var all = All();
             var owners = Owners(all);
+            _room = Room(all, weighted, owners);
             var groups = new Dictionary<string, List<Chain>>();
             var sides = Sides();
             foreach (var p in all)
@@ -347,6 +364,7 @@ namespace PokoOptimizedTool
         bool Join(List<Chain> set, ref int before, ref int after)
         {
             if (set.Count < 2) return false;
+            if (_room <= 0) { _o.Report.Debug($"[physbone] {string.Join(", ", set.Select(c => c.Root.name))}: joining would move more than {MostMoved} bones, the most for Quest"); return false; }
             var roots = set.Select(c => c.Root).ToArray();
             if (roots.Distinct().Count() != roots.Length) return false;
             foreach (var c in set) c.P.InitTransforms(true);
@@ -379,7 +397,7 @@ namespace PokoOptimizedTool
                 foreach (var c in set) Object.DestroyImmediate(c.P);
                 if (skips) SkipOthers(merged, true);
                 merged.InitTransforms(true);
-                before += set.Count; after++;
+                before += set.Count; after++; _room--;
                 return true;
             }
             _o.Report.Debug($"[physbone] {string.Join(", ", roots.Select(r => r.name))}: joining would change how they swing");

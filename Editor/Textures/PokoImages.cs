@@ -17,15 +17,19 @@ namespace PokoOptimizedTool
         /// <summary>Reading a file takes longer than anything else that is done with it, so the last pictures stay on the graphics card for the next step: three, or more small ones.</summary>
         const int Held = 3;
         const long HeldBytes = 56L << 20;
+        /// <summary>A graphics card with a lot of memory holds more of them: up to a sixteenth of it, but no more than this.</summary>
+        const long MostHeld = 1L << 30;
+        static long Room => Math.Max(HeldBytes, Math.Min(MostHeld, ((long)SystemInfo.graphicsMemorySize << 20) / 16));
         /// <summary>From this size on the images that are kept for the next measuring have to go first.</summary>
         const long Large = 16L << 20;
-        /// <summary>Pictures of 4096 pixels and more are only held one at a time.</summary>
+        /// <summary>Pictures of 4096 pixels and more do not count as small: when there is no room for them all others have to go.</summary>
         const long Huge = 64L << 20;
         const long MostPixels = 1L << 25;
         readonly PokoGraphics _graphics;
         readonly PokoReport _report;
         readonly Dictionary<Texture2D, bool> _known = new Dictionary<Texture2D, bool>();
         readonly List<(Texture2D of, Texture2D image)> _held = new List<(Texture2D, Texture2D)>();
+        readonly PokoAhead _ahead = new PokoAhead();
         int _used, _refused;
 
         public PokoImages(PokoGraphics graphics, PokoReport report) { _graphics = graphics; _report = report; }
@@ -35,6 +39,26 @@ namespace PokoOptimizedTool
             if (_used + _refused > 0) _report.Debug($"[files] {_used} image files read, {_refused} did not match their texture");
             foreach (var h in _held) PokoPixels.Drop(h.image);
             _held.Clear();
+            _ahead.Dispose();
+        }
+
+        /// <summary>These textures come next, in about this order. When one of their files is needed the following ones are read as well.</summary>
+        public void Expect(IEnumerable<Texture2D> textures) => _ahead.Expect(textures.Where(Has).Select(t =>
+        {
+            var path = AssetDatabase.GetAssetPath(t);
+            ((TextureImporter)AssetImporter.GetAtPath(path)).GetSourceTextureWidthAndHeight(out var w, out var h);
+            return (path, (long)w * h * 4);
+        }));
+
+        static bool Fill(Texture2D file, PokoAhead.Picture picture)
+        {
+            using (picture.Pixels)
+            {
+                file.Reinitialize(picture.W, picture.H);
+                file.SetPixelData(picture.Pixels, 0);
+                file.Apply(false, true);
+                return true;
+            }
         }
 
         /// <summary>True when the file can be better than the texture. Only looks at the settings, the picture is compared later.</summary>
@@ -85,7 +109,7 @@ namespace PokoOptimizedTool
 
         void MakeRoom(long bytes)
         {
-            while (_held.Count > 0 && bytes >= Huge || _held.Count >= Held && _held.Sum(h => (long)h.image.width * h.image.height * 4) + bytes > HeldBytes) { PokoPixels.Drop(_held[0].image); _held.RemoveAt(0); }
+            while (_held.Count > (bytes >= Huge ? 0 : Held - 1) && _held.Sum(h => (long)h.image.width * h.image.height * 4) + bytes > Room) { PokoPixels.Drop(_held[0].image); _held.RemoveAt(0); }
             if (bytes >= Large) _graphics.Trim();
         }
 
@@ -107,7 +131,8 @@ namespace PokoOptimizedTool
             Texture2D image = null;
             try
             {
-                if (!file.LoadImage(File.ReadAllBytes(path), true)) return null;
+                var ahead = _ahead.Take(path);
+                if (!(ahead != null ? Fill(file, ahead) : file.LoadImage(File.ReadAllBytes(path), true))) return null;
                 image = _graphics.Fitted(file, t, normal, normal || importer.alphaSource == TextureImporterAlphaSource.None, importer.alphaIsTransparency);
                 // compression changes single pixels, crunched textures even a lot of them, but the average of a small area stays the same
                 var same = new PokoReading { Normal = normal, Blend = importer.alphaIsTransparency && !normal };

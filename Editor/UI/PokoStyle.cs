@@ -134,6 +134,7 @@ namespace PokoOptimizedTool
         public static GUIStyle Card => Style("card", () => new GUIStyle { margin = new RectOffset(6, 6, 0, 6), padding = new RectOffset(4, 0, 0, 0) });
         public static GUIStyle Body => Style("body", () => new GUIStyle { padding = new RectOffset(10, 10, 8, 10) });
         public static GUIStyle Fold => Style("fold", () => new GUIStyle { padding = new RectOffset(6, 0, 2, 6) });
+        public static GUIStyle Tray => Style("tray", () => new GUIStyle { padding = new RectOffset(6, 6, 2, 2) });
         public static GUIStyle TipHead => Label("tipHead", 12, FontStyle.Bold, TextColor, TextAnchor.UpperLeft, true);
         public static GUIStyle TipBody => Label("tipBody", 12, FontStyle.Normal, G(.80f, .14f), TextAnchor.UpperLeft, true);
 
@@ -242,6 +243,14 @@ namespace PokoOptimizedTool
             var dim = GUI.enabled ? 1 : .45f;
             Box(r, A(on ? accent : G(.36f, .62f), dim), 9);
             Box(new Rect(on ? r.xMax - 16 : r.x + 2, r.y + 2, 14, 14), new Color(1, 1, 1, dim), 7);
+        }
+
+        /// <summary>A small box with or without a tick.</summary>
+        public static void Tick(Rect r, bool on, Color accent)
+        {
+            Box(r, on ? A(accent, Dark ? .30f : .40f) : Inset, 4);
+            Frame(r, on ? accent : CardEdge, 4);
+            if (on) Icon(new Rect(r.x + 1, r.y + 1, r.width - 2, r.height - 2), Find("TestPassed"));
         }
 
         public static bool Button(Rect r, string text, Look look, string tip = null, Texture icon = null, bool big = false)

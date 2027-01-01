@@ -119,13 +119,14 @@ namespace PokoOptimizedTool
         /// The slots of one renderer. The size of every triangle is taken with its present blendshapes and without any; the larger one counts.
         /// Something that is hidden by a scale of zero counts with the size it has in its mesh.
         /// </summary>
-        public static Slot[] SlotsOf(Renderer r)
+        /// <param name="places">Where everything is on the avatar.</param>
+        public static Slot[] SlotsOf(Renderer r, Places places)
         {
             var part = PokoMeshBuilder.Part.Of(r);
             var mesh = part.Mesh;
             var uv = mesh.uv;
             var own = mesh.vertices;
-            var shapes = r is SkinnedMeshRenderer s ? new[] { Skinned(s, mesh), Baked(s) } : new[] { Placed((Vector3[])own.Clone(), r.transform.localToWorldMatrix) };
+            var shapes = r is SkinnedMeshRenderer s ? Skinned(s, mesh, places) : new[] { Placed((Vector3[])own.Clone(), Places.Even(places.Of(r.transform))) };
             var slots = new Slot[mesh.subMeshCount];
             for (var i = 0; i < slots.Length; i++)
             {
@@ -183,43 +184,104 @@ namespace PokoOptimizedTool
             return m;
         }
 
+        /// <summary>
+        /// Where the objects are on the avatar, no matter where the avatar stands in the scene. Numbers taken from the scene change a little
+        /// whenever the avatar is moved, and then nothing that was measured before would be found again.
+        /// </summary>
+        internal sealed class Places
+        {
+            readonly Transform _root;
+            readonly Dictionary<Transform, Matrix4x4> _known = new Dictionary<Transform, Matrix4x4>();
+            public Places(Transform root)
+            {
+                _root = root;
+                // lossyScale depends on the place as well
+                var scale = root.localScale;
+                for (var t = root.parent; t; t = t.parent) scale.Scale(t.localScale);
+                _known[root] = Matrix4x4.Scale(scale);
+            }
+
+
+            public Matrix4x4 Of(Transform t)
+            {
+                if (_known.TryGetValue(t, out var m)) return m;
+                m = !t.IsChildOf(_root) ? _known[_root] * _root.worldToLocalMatrix * t.localToWorldMatrix : Of(t.parent) * Matrix4x4.TRS(t.localPosition, t.localRotation, t.localScale);
+                return _known[t] = m;
+            }
+
+            /// <summary>Without the last digits. A constraint never gives exactly the same numbers twice.</summary>
+            public static Matrix4x4 Even(Matrix4x4 m)
+            {
+                var most = 0f;
+                for (var c = 0; c < 3; c++) for (var r = 0; r < 3; r++) most = Mathf.Max(most, Mathf.Abs(m[r, c]));
+                // not at 1, .5 or .25, which are usual scales
+                var step = most > 0 ? Mathf.Pow(2, Mathf.Ceil(Mathf.Log(most * 1.3f, 2)) - 17) : 1;
+                for (var c = 0; c < 3; c++) for (var r = 0; r < 3; r++) m[r, c] = Mathf.Round(m[r, c] / step) * step;
+                for (var r = 0; r < 3; r++) m[r, 3] = Mathf.Round(m[r, 3] * 131072) / 131072;
+                return m;
+            }
+        }
+
         static Vector3[] Placed(Vector3[] points, Matrix4x4 m)
         {
             Parallel.For(0, points.Length, i => points[i] = m.MultiplyPoint3x4(points[i]));
             return points;
         }
 
-        static Vector3[] Baked(SkinnedMeshRenderer s)
+        /// <summary>The mesh in its present pose with all blendshapes at zero, and as it is shown now when that is different.</summary>
+        static Vector3[][] Skinned(SkinnedMeshRenderer s, Mesh mesh, Places places)
         {
-            var mesh = new Mesh { hideFlags = HideFlags.HideAndDontSave };
-            try
-            {
-                PokoLook.Bake(s, mesh);
-                return Placed(mesh.vertices, s.transform.localToWorldMatrix);
-            }
-            finally { Object.DestroyImmediate(mesh); }
-        }
-
-        /// <summary>The mesh in its present pose with all blendshapes at zero.</summary>
-        static Vector3[] Skinned(SkinnedMeshRenderer s, Mesh mesh)
-        {
-            var points = mesh.vertices;
             var weights = mesh.boneWeights;
             var bones = s.bones;
             var poses = mesh.bindposes;
-            if (weights.Length != points.Length || bones.Length < poses.Length) return Placed(points, s.transform.localToWorldMatrix);
-            var moves = poses.Select((p, i) => bones[i] ? bones[i].localToWorldMatrix * p : Matrix4x4.zero).ToArray();
-            Parallel.For(0, points.Length, i =>
+            var points = mesh.vertices;
+            var own = Places.Even(places.Of(s.transform));
+            // vertices of a missing bone stay where the mesh has them
+            var moves = poses.Select((p, i) => i < bones.Length && bones[i] ? Places.Even(places.Of(bones[i]) * p) : own).ToArray();
+            Matrix4x4 Move(int bone) => bone < moves.Length ? moves[bone] : own;
+            var shown = Shown(s, mesh, points);
+            Vector3[] Put(Vector3[] all)
             {
-                var w = weights[i]; var p = points[i];
-                var to = Vector3.zero;
-                if (w.weight0 > 0) to += moves[w.boneIndex0].MultiplyPoint3x4(p) * w.weight0;
-                if (w.weight1 > 0) to += moves[w.boneIndex1].MultiplyPoint3x4(p) * w.weight1;
-                if (w.weight2 > 0) to += moves[w.boneIndex2].MultiplyPoint3x4(p) * w.weight2;
-                if (w.weight3 > 0) to += moves[w.boneIndex3].MultiplyPoint3x4(p) * w.weight3;
-                points[i] = to;
-            });
-            return points;
+                if (weights.Length != all.Length) return Placed(all, own);
+                Parallel.For(0, all.Length, i =>
+                {
+                    var w = weights[i]; var p = all[i];
+                    var to = Vector3.zero;
+                    if (w.weight0 > 0) to += Move(w.boneIndex0).MultiplyPoint3x4(p) * w.weight0;
+                    if (w.weight1 > 0) to += Move(w.boneIndex1).MultiplyPoint3x4(p) * w.weight1;
+                    if (w.weight2 > 0) to += Move(w.boneIndex2).MultiplyPoint3x4(p) * w.weight2;
+                    if (w.weight3 > 0) to += Move(w.boneIndex3).MultiplyPoint3x4(p) * w.weight3;
+                    all[i] = to;
+                });
+                return all;
+            }
+            return shown == null ? new[] { Put(points) } : new[] { Put(points), Put(shown) };
+        }
+
+        /// <summary>The vertices with the present blendshapes, or null when there are none.</summary>
+        static Vector3[] Shown(SkinnedMeshRenderer s, Mesh mesh, Vector3[] points)
+        {
+            Vector3[] all = null, delta = null;
+            for (var i = 0; i < mesh.blendShapeCount; i++)
+            {
+                var weight = PokoMeshBuilder.Shown(mesh, i, s.GetBlendShapeWeight(i));
+                if (weight == 0) continue;
+                if (all == null) { all = (Vector3[])points.Clone(); delta = new Vector3[points.Length]; }
+                void Add(int frame, float share)
+                {
+                    if (share == 0) return;
+                    mesh.GetBlendShapeFrameVertices(i, frame, delta, null, null);
+                    for (var v = 0; v < all.Length; v++) all[v] += delta[v] * share;
+                }
+                var next = 0;
+                while (next < mesh.GetBlendShapeFrameCount(i) - 1 && mesh.GetBlendShapeFrameWeight(i, next) < weight) next++;
+                var to = mesh.GetBlendShapeFrameWeight(i, next);
+                if (next == 0) { if (to != 0) Add(0, weight / to); continue; }
+                var from = mesh.GetBlendShapeFrameWeight(i, next - 1);
+                var part = to > from ? Mathf.Clamp01((weight - from) / (to - from)) : 1;
+                Add(next - 1, 1 - part); Add(next, part);
+            }
+            return all;
         }
     }
 }

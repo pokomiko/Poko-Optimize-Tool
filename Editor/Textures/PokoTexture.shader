@@ -158,6 +158,16 @@ Shader "Hidden/PokoOptimizedTool/Texture"
             return float4(sum.rgb / weight, alpha / n);
         }
 
+        /// How bright the source is for the eye, and how much that changes around a pixel.
+        float Bright(int2 p) { float4 a = Judged(Shown(Source(p))); return _Kind == 2 ? a.x + a.y : _Kind == 3 ? (a.x + a.y) * .7 : dot(a, float4(.299, .587, .114, .3)); }
+        static const int2 Beside[8] = { int2(2, 0), int2(-2, 0), int2(0, 2), int2(0, -2), int2(1, 1), int2(-1, 1), int2(1, -1), int2(-1, -1) };
+        float2 Ground(int2 p)
+        {
+            float l = Bright(p), lo = l, hi = l;
+            [unroll] for (int k = 0; k < 8; k++) { float s = Bright(p + Beside[k]); lo = min(lo, s); hi = max(hi, s); }
+            return float2(l, hi - lo);
+        }
+
         struct Point2 { float4 pos : SV_POSITION; };
         Point2 vert(appdata_img v) { Point2 o; o.pos = UnityObjectToClipPos(v.vertex); return o; }
         ENDCG
@@ -300,8 +310,8 @@ Shader "Hidden/PokoOptimizedTool/Texture"
             #pragma fragment frag
             float Visible(float4 d) { float3 c = abs(d.rgb); return max(max(max(c.r, c.g), c.b), abs(d.a)); }
             float _Hides;                       // how well the contrast around a pixel hides a wrong color, up to one
-            float Bright(int2 p) { float4 a = Judged(Shown(Source(p))); return _Kind == 2 ? a.x + a.y : _Kind == 3 ? (a.x + a.y) * .7 : dot(a, float4(.299, .587, .114, .3)); }
-            static const int2 Beside[8] = { int2(2, 0), int2(-2, 0), int2(0, 2), int2(0, -2), int2(1, 1), int2(-1, 1), int2(1, -1), int2(-1, -1) };
+            Texture2D<float2> _Ground;          // the ground of every pixel, when it was worked out before (14)
+            int _Grounded;
             float4 frag(Point2 i) : SV_Target
             {
                 int2 o = (int2)i.pos.xy * TILE, end = min(o + TILE, (int2)_Size.xy);
@@ -317,10 +327,10 @@ Shader "Hidden/PokoOptimizedTool/Texture"
                                   + _Difference.SampleLevel(sampler_linear_clamp, (p + float2(-.5, .5)) * _Size.zw, 0) + _Difference.SampleLevel(sampler_linear_clamp, (p + float2(.5, .5)) * _Size.zw, 0)) * .25;
                         float v = Visible(e), q = Visible(_Difference.Load(int3(x, y, 0)));
                         soft += v * v; raw += q * q;
-                        float l = Bright(int2(x, y)), lo = l, hi = l;
-                        [unroll] for (int k = 0; k < 8; k++) { float s = Bright(int2(x, y) + Beside[k]); lo = min(lo, s); hi = max(hi, s); }
-                        most = max(most, v / (1 + (hi - lo) * 10 * _Hides));
-                        mean += l; square += l * l; n++;
+                        float2 g;
+                        [branch] if (_Grounded) g = _Ground.Load(int3(x, y, 0)); else g = Ground(int2(x, y));
+                        most = max(most, v / (1 + g.y * 10 * _Hides));
+                        mean += g.x; square += g.x * g.x; n++;
                         // the last pixels of a texture that does not repeat are drawn out to stripes beside it
                         float2 edge = float2(x == 0 || x == (int)_Size.x - 1 ? 1 : 0, y == 0 || y == (int)_Size.y - 1 ? 1 : 0);
                         if (_Stretched && dot(edge, _Clamp.xy) > 0) side = max(side, q * 2);
@@ -494,6 +504,22 @@ Shader "Hidden/PokoOptimizedTool/Texture"
                 float2 uv = i.pos.xy * _SmallSize.zw;
                 if (_Wide) return _Source.SampleGrad(sampler_trilinear_repeat, uv, _Blur, _Blur);
                 return _Own ? _Source.SampleLevel(sampler_Source, uv, _Blur) : _Source.SampleLevel(sampler_trilinear_repeat, uv, _Blur);
+            }
+            ENDCG
+        }
+
+        // 14: the ground of every pixel. It only depends on the source, which gets compared with many other versions
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            float2 frag(Point2 i) : SV_Target
+            {
+                int2 p = (int2)i.pos.xy;
+                if (!Seen(p)) return 0;
+                Face(p / TILE);
+                return Ground(p);
             }
             ENDCG
         }

@@ -60,7 +60,8 @@ namespace PokoOptimizedTool
         void OutfitCard()
         {
             var report = _outfitReport;
-            Card("outfit", T("ui.outfit"), Closed("outfit") && Outfit ? Outfit.name : null, S.Find("Prefab Icon") ?? S.Of(typeof(GameObject)), S.Pink, T("tip.outfit"), true, r =>
+            var id = Folded("outfit");
+            Card(id, T("ui.outfit"), IsOpen(id, !_simple) ? null : Outfit ? Outfit.name : T("ui.outfit.sub"), S.Find("Prefab Icon") ?? S.Of(typeof(GameObject)), S.Pink, T("tip.outfit"), !_simple, r =>
                 !Outfit ? 0 : _outfitClone ? S.Pill(r, T("ui.outfit.done"), S.Green, false, T("tip.outfit.done")) : _outfitProblem == null ? S.Pill(r, T("ui.state.ready"), S.Blue) : S.Pill(r, T("ui.state.none"), S.Grey), () =>
             {
                 ChooseOutfit();
@@ -132,30 +133,38 @@ namespace PokoOptimizedTool
                 for (var k = 0; k < per && i + k < rows.Length; k++)
                 {
                     var row = rows[i + k]; var c = cells[k];
-                    S.Box(c, S.Inset, 5);
-                    S.Icon(new Rect(c.x + 6, c.y + 8, 18, 18), S.Of(row.Zone));
                     var name = T("stat." + row.Name);
                     if (!both)
                     {
+                        S.Box(c, S.Inset, 5);
+                        S.Icon(new Rect(c.x + 6, c.y + 8, 18, 18), S.Of(row.Zone));
                         S.Text(new Rect(c.x + 30, c.y + 2, c.width - 32, 17), Show(row, row.Get(_outfitStats)), S.NameBold);
                         S.Text(new Rect(c.x + 30, c.y + 17, c.width - 32, 14), name, S.Tiny);
                         S.Tip(c, name + "\n\n" + T("tip.stat." + row.Name));
                         continue;
                     }
                     double before = row.Get(report.Before), after = row.Get(report.After);
-                    var change = Percent(before, after, out var color);
-                    var old = Show(row, before) + " \u2192 ";
-                    var wide = S.Small.CalcSize(new GUIContent(old)).x;
-                    S.Text(new Rect(c.x + 30, c.y + 3, wide, 17), old, S.Small);
-                    var end = S.Tiny.CalcSize(new GUIContent(change)).x + 2;
-                    S.Text(new Rect(c.x + 30 + wide, c.y + 2, c.width - wide - end - 36, 17), Show(row, after), S.NameBold);
-                    S.Text(new Rect(c.xMax - end - 6, c.y + 4, end, 14), change, S.Tiny, S.Ink(color));
-                    S.Text(new Rect(c.x + 30, c.y + 18, c.width - 36, 14), name, S.Tiny);
-                    S.Bar(new Rect(c.x + 8, c.yMax - 9, c.width - 16, 4), before <= 0 ? 1 : (float)(after / before), color);
-                    S.Tip(c, name + "\n" + T("ui.before") + ": " + Show(row, before) + "\n" + T("ui.after") + ": " + Show(row, after) + "\n\n" + T("tip.stat." + row.Name));
+                    BothTile(c, S.Of(row.Zone), name, Show(row, before), Show(row, after), before, after, T("tip.stat." + row.Name));
                 }
                 GUILayout.Space(5);
             }
+        }
+
+        /// <summary>One field with the number before, the number after and a bar.</summary>
+        static void BothTile(Rect c, Texture icon, string name, string old, string now, double before, double after, string tip)
+        {
+            S.Box(c, S.Inset, 5);
+            S.Icon(new Rect(c.x + 6, c.y + 8, 18, 18), icon);
+            var change = Percent(before, after, out var color);
+            var from = old + " \u2192 ";
+            var wide = S.Small.CalcSize(new GUIContent(from)).x;
+            S.Text(new Rect(c.x + 30, c.y + 3, wide, 17), from, S.Small);
+            var end = S.Tiny.CalcSize(new GUIContent(change)).x + 2;
+            S.Text(new Rect(c.x + 30 + wide, c.y + 2, c.width - wide - end - 36, 17), now, S.NameBold);
+            S.Text(new Rect(c.xMax - end - 6, c.y + 4, end, 14), change, S.Tiny, S.Ink(color));
+            S.Text(new Rect(c.x + 30, c.y + 18, c.width - 36, 14), name, S.Tiny);
+            S.Bar(new Rect(c.x + 8, c.yMax - 9, c.width - 16, 4), before <= 0 ? 1 : (float)(after / before), color);
+            S.Tip(c, name + "\n" + T("ui.before") + ": " + old + "\n" + T("ui.after") + ": " + now + "\n\n" + tip);
         }
 
         void OutfitResult(PokoOptimizedOutfit clone, PokoReport report)
@@ -177,7 +186,7 @@ namespace PokoOptimizedTool
             if (report == null) return;
             GUILayout.Space(3);
             S.Paragraph(report.Date + "  ·  " + report.Preset + "  ·  " + report.Seconds.ToString("0.0") + " s", S.Small);
-            Lists(report, clone.Folder);
+            if (!_simple) Lists(report, clone.Folder);
         }
 
         /// <summary>The outfits of this avatar that were optimized one by one. A click shows the one it belongs to.</summary>

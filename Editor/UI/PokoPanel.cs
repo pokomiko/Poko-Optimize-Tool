@@ -60,7 +60,7 @@ namespace PokoOptimizedTool
         {
             if (Event.current.type == EventType.Repaint) Loading = false;
             // the width only changes before a layout, otherwise layout and drawing could disagree about the number of columns
-            if (Event.current.type == EventType.Layout) { _width = _measured; Refresh(); PokoUpdate.Check(); }
+            if (Event.current.type == EventType.Layout) { _width = _measured; _simple = IsSimple(); Refresh(); PokoUpdate.Check(); }
             Content();
             PokoTip.Draw(_width);
         }
@@ -72,6 +72,7 @@ namespace PokoOptimizedTool
 
             Hero();
             GUILayout.Space(8);
+            ViewSwitch();
             NewVersion();
             if (_window) AvatarCard();
             var component = Component;
@@ -79,6 +80,15 @@ namespace PokoOptimizedTool
             if (!_window && Problem() is string p) { Padded(() => S.Message(T(p), S.Yellow, "console.warnicon.sml")); GUILayout.Space(6); }
             // first everything about the whole avatar with its buttons, then the single outfit
             PresetCard();
+            if (_simple)
+            {
+                ExcludedCard();
+                Actions();
+                if (_window) OutfitCard();
+                if (_clones.Length > 0 || _upload != null) ResultCard(null);
+                Footer();
+                return;
+            }
             ModeCard();
             Actions();
             if (_window) OutfitCard();
@@ -103,17 +113,18 @@ namespace PokoOptimizedTool
                 Issues();
                 Hints();
                 Others();
-                var r = Columns(3, 30);
+                var r = Columns(_simple ? 2 : 3, 30);
                 using (new EditorGUI.DisabledScope(!clone.Source))
                     if (S.Button(r[0], T("ui.toOriginal"), S.Look.Primary, T("tip.toOriginal"))) { var s = clone.Source; Later(() => Select(s)); }
                 if (S.Button(r[1], T("ui.revert"), S.Look.Remove, T("tip.revert"), S.Find("TreeEditor.Trash"))) Later(() => RevertClones(new[] { clone }, clone.Source, null));
+                if (_simple) return;
                 DebugButton(r[2]);
                 Leftovers();
             });
             GUILayout.Space(8);
-            BenchCard(clone);
+            if (!_simple) BenchCard(clone);
             ResultCard(clone);
-            DebugCard(clone);
+            if (!_simple) DebugCard(clone);
             Footer();
         }
 
@@ -290,7 +301,7 @@ namespace PokoOptimizedTool
         void AvatarCard()
         {
             var problem = Problem();
-            Card("avatar", T("ui.avatar"), Closed("avatar") && Avatar ? Avatar.name : null, S.Of(typeof(Avatar)), S.Teal, T("tip.avatar"), true, r =>
+            Card("avatar", Step(1, T("ui.avatar")), Closed("avatar") && Avatar ? Avatar.name : null, S.Of(typeof(Avatar)), S.Teal, T("tip.avatar"), true, r =>
             {
                 var c = Component;
                 if (problem != null) return S.Pill(r, T("ui.state.none"), S.Grey);
@@ -314,9 +325,11 @@ namespace PokoOptimizedTool
                 GUILayout.Space(8);
                 if (Look().Quest) { S.Message(T("ui.quest") + (PokoPixels.Mobile ? "" : "\n" + T("ui.quest.platform")), S.Purple, "console.infoicon.sml"); GUILayout.Space(5); }
                 Rank();
-                Numbers();
+                if (!_simple) Numbers();
                 Limits(Look().Stats, T("ui.limits"), Ranks());
                 PhysBoneLimit();
+                if (!_simple || TooLarge()) FileSize();
+                if (!_simple) HeavyParts();
             });
         }
 
@@ -330,7 +343,7 @@ namespace PokoOptimizedTool
                 if (stats.PhysBones > most || stats.Colliders > most) S.Message(PokoText.Format("ui.pbOver", stats.PhysBones, stats.Colliders, most), S.Orange, "console.warnicon.sml");
             }
             else if (!_plan.Fits) S.Message(PokoText.Format("ui.tooManyPb", _plan.After, _plan.CollidersAfter, most), S.Red, "console.erroricon.sml");
-            else if (_plan.After < _plan.Before) S.Message(PokoText.Format("ui.sdkCount", _plan.Before, _plan.After, most), S.Green, "console.infoicon.sml");
+            else if (_plan.After < _plan.Before && !_simple) S.Message(PokoText.Format("ui.sdkCount", _plan.Before, _plan.After, most), S.Green, "console.infoicon.sml");
         }
 
         /// <summary>The avatar as it is now, in six small fields.</summary>
@@ -393,7 +406,7 @@ namespace PokoOptimizedTool
         void PresetCard()
         {
             var settings = Settings;
-            Card("preset", T("ui.preset"), _window ? T("ui.preset.avatar") : null, S.Find("Favorite") ?? S.Of(typeof(GameObject)), S.Yellow, null, true, r => settings.Preset == PokoPreset.Custom ? S.Pill(r, T("preset.Custom"), S.Purple, true, T("tip.preset.Custom")) : Closed("preset") ? S.Pill(r, T("preset." + settings.Preset), PresetColor(settings.Preset)) : 0, () =>
+            Card("preset", Step(2, T("ui.preset")), _window ? T("ui.preset.avatar") : null, S.Find("Favorite") ?? S.Of(typeof(GameObject)), S.Yellow, null, true, r => settings.Preset == PokoPreset.Custom ? S.Pill(r, T("preset.Custom"), S.Purple, true, T("tip.preset.Custom")) : Closed("preset") ? S.Pill(r, T("preset." + settings.Preset), PresetColor(settings.Preset)) : 0, () =>
             {
                 PresetTiles(settings.Preset, p => Change(s => { s.Preset = p; s.Options = PokoOptions.For(p); }));
             });
@@ -485,7 +498,8 @@ namespace PokoOptimizedTool
         void ExcludedCard()
         {
             var count = Settings.Excluded.Count + Settings.KeptTextures.Count;
-            Card("excluded", T("ui.excluded"), null, S.Find("SceneViewVisibility") ?? S.Of(typeof(GameObject)), S.Red, T("tip.excluded"), true, r => count > 0 ? S.Pill(r, count.ToString(), S.Red) : 0, () =>
+            var id = Folded("excluded");
+            Card(id, T("ui.excluded"), IsOpen(id, !_simple) ? null : T("ui.excluded.sub"), S.Find("SceneViewVisibility") ?? S.Of(typeof(GameObject)), S.Red, T("tip.excluded"), !_simple, r => count > 0 ? S.Pill(r, count.ToString(), S.Red) : 0, () =>
             {
                 Collect(s => s.Excluded, o => o is GameObject g ? g : o is Component c ? c.gameObject : null, CanExclude, g => Avatar && g.transform.IsChildOf(Avatar.transform), () => Avatar.GetComponentsInChildren<Transform>(true).Select(t => t.gameObject), Way, "ui.drop", "tip.excluded", "tip.removeExcluded");
                 GUILayout.Space(10);
@@ -575,10 +589,13 @@ namespace PokoOptimizedTool
                     var text = T(upload ? clones.Length > 0 ? "ui.previewAgain" : "ui.preview" : clones.Length > 0 ? "ui.again" : "ui.create");
                     if (S.Button(Columns(1, 40)[0], text, S.Look.Primary, PokoText.Format(upload ? "tip.preview" : "tip.create", name), S.Find("PlayButton"), true)) Later(Create);
                 }
+                // a button that does nothing only confuses
+                if (_simple && clones.Length == 0 && !component) return;
                 GUILayout.Space(6);
-                var r = Columns(2, 28);
+                var r = Columns(_simple ? 1 : 2, 28);
                 using (new EditorGUI.DisabledScope(problem != null || clones.Length == 0 && !component))
                     if (S.Button(r[0], T("ui.revert"), S.Look.Remove, T(clones.Length == 0 && !component ? "tip.revertNothing" : "tip.revert"), S.Find("TreeEditor.Trash"))) { var a = Avatar; Later(() => RevertClones(clones, a, component)); }
+                if (_simple) return;
                 DebugButton(r[1]);
                 Leftovers();
             });
@@ -594,12 +611,14 @@ namespace PokoOptimizedTool
         void Hints()
         {
             if (_questHints.Count > 0) Listed(PokoText.Format("ui.quest.issues", _questHints.Count), S.Orange, "console.warnicon.sml", _questHints, h => (h.Object, h.Name, h.Text, h.Tip));
+            if (_simple) { Notes(); return; }
             if (_hints.Count > 0) Listed(PokoText.Format("ui.hints", _hints.Count), S.Yellow, "console.warnicon.sml", _hints, h => (h.Object, h.Name, h.Text, h.Tip));
         }
 
         /// <summary>Other optimizers get some steps for themselves, and what they do is missing in the numbers of this panel.</summary>
         void Others()
         {
+            if (_simple) return;
             // an object can be deleted a moment before the list is made again
             if (_others.Count > 0) Listed(T("ui.others"), S.Yellow, "console.warnicon.sml", _others, o => (o.Object, o.Name, T("other." + o.Kind), o.Name + (o.Object ? "  ·  " + o.Object.name : "") + "\n\n" + T("tip.other." + o.Kind)));
             // the textures that are shrunk here are on the exception list of Avatar Compressor, see PokoUpload.ExcludeFromCompressor
@@ -676,6 +695,7 @@ namespace PokoOptimizedTool
             PokoPreview.Replace(old, clone);
             // the benchmark offers the new clone
             ForgetPair();
+            TakePictures(Avatar, clone);
             EditorGUIUtility.PingObject(clone.gameObject);
         }
 

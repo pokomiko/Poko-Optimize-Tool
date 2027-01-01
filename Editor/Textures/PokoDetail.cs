@@ -135,11 +135,12 @@ namespace PokoOptimizedTool
         void Scan()
         {
             var kept = new HashSet<Texture>(_o.Settings.KeptTextures.Where(t => t));
+            var places = new PokoSurface.Places(_o.Root.transform);
             foreach (var r in _o.Root.GetComponentsInChildren<Renderer>(true))
             {
                 if (PokoStats.EditorOnly(r.transform, _o.Root.transform)) continue;
                 var mesh = r is SkinnedMeshRenderer s ? s.sharedMesh : r is MeshRenderer && r.TryGetComponent<MeshFilter>(out var f) ? f.sharedMesh : null;
-                var slots = mesh ? PokoSurface.SlotsOf(r) : null;
+                var slots = mesh ? PokoSurface.SlotsOf(r, places) : null;
                 if (slots != null) _slots.AddRange(slots.Where(x => x != null));
                 var animated = PokoMeshes.AnimatedSettings(_o, r);
                 var mats = r.sharedMaterials;
@@ -939,6 +940,9 @@ namespace PokoOptimizedTool
                 return better;
             }
         }
+
+        /// <summary>The order in which the files of these textures will be needed.</summary>
+        public void Expect(IEnumerable<Texture2D> textures) { if (!PokoPixels.Mobile) _images.Expect(textures.Distinct()); }
 
         /// <summary>True when compressing this texture again can be better than keeping its blocks.</summary>
         public bool HasFile(Texture2D t) => !PokoPixels.Mobile && _images.Has(t) && FileFits(t);

@@ -84,22 +84,26 @@ namespace PokoOptimizedTool
         {
             const int Ways = PokoStep.Count * 2;
             public static readonly Fit Any = new Fit(null);
-            readonly Func<int, int, bool> _ask;
+            readonly Func<int, int, bool, bool?> _ask;
             readonly sbyte[] _known;
 
-            public Fit(Func<int, int, bool> ask) { _ask = ask; _known = ask == null ? null : new sbyte[Ways * Ways]; }
+            /// <param name="ask">Null when the texture would have to be measured first and that is not wanted (the last value is false).</param>
+            public Fit(Func<int, int, bool, bool?> ask) { _ask = ask; _known = ask == null ? null : new sbyte[Ways * Ways]; }
 
             /// <summary>The step of a part and that of its sheet as one number. Two uneven steps make it a little larger than their sum.</summary>
             public static int Way(int part, int sheet) => (part + sheet) * 2 + (part & sheet & 1);
             public static float Of(int way) => PokoStep.Of(way >> 1) * ((way & 1) == 0 ? 1 : 1.125f);
 
-            public bool At(int x, int y)
+            public bool At(int x, int y) => Know(x, y, true) > 0;
+
+            /// <summary>One when it looks the same, minus one when it does not, and zero when nobody has measured it yet.</summary>
+            public int Know(int x, int y, bool measure)
             {
-                if (_known == null) return true;
-                if (x >= Ways || y >= Ways) return false;
+                if (_known == null) return 1;
+                if (x >= Ways || y >= Ways) return -1;
                 var k = _known[x * Ways + y];
-                if (k == 0) _known[x * Ways + y] = k = (sbyte)(_ask(x, y) ? 1 : -1);
-                return k > 0;
+                if (k == 0 && _ask(x, y, measure) is bool fits) _known[x * Ways + y] = k = (sbyte)(fits ? 1 : -1);
+                return k;
             }
         }
 
@@ -347,19 +351,34 @@ namespace PokoOptimizedTool
         bool Try(Plan plan, bool alone)
         {
             // small cells waste less space, large ones allow smaller sheets for the textures without detail
-            var best = long.MaxValue; var pick = -1;
+            var best = long.MaxValue; Action take = null;
             for (var grid = 0; grid < 2; grid++)
             {
+                if (grid > 0 && best < long.MaxValue) take = Keep(plan);
                 bool ok;
                 using (_o.Report.Time("sizes")) ok = Choose(plan, grid);
-                if (ok) using (_o.Report.Time("layout")) if (Layout(plan) && plan.After < best) { best = plan.After; pick = grid; }
+                if (ok) using (_o.Report.Time("layout")) if (Layout(plan) && plan.After < best) { best = plan.After; take = null; }
             }
-            if (pick < 0) { plan.After = long.MaxValue / 4; return false; }
-            if (pick == 0) using (_o.Report.Time("layout")) { Choose(plan, 0); Layout(plan); }
+            if (best == long.MaxValue) { plan.After = long.MaxValue / 4; return false; }
+            take?.Invoke();
             plan.Misfits.Clear();
             foreach (var s in plan.Sheets) Refine(s);
             // a material slot less is worth a little of the memory that was saved, but never more than there was at the start
             return plan.Accepted = alone ? plan.After <= plan.Before * .8 && plan.Before - plan.After >= 1 << 18 : plan.After <= Math.Min(plan.Before * 1.03 + plan.Saved * SlotWorth, plan.Original);
+        }
+
+        /// <summary>Remembers the sizes and places of this moment. The result brings them back.</summary>
+        static Action Keep(Plan plan)
+        {
+            var sheets = plan.Sheets.Select(s => (s, s.Step, s.Kind, s.Rows)).ToArray();
+            var parts = plan.Parts.Select(c => (c, c.Step, c.Shape, c.Place)).ToArray();
+            int cell = plan.Cell, w = plan.W, h = plan.H; var after = plan.After;
+            return () =>
+            {
+                foreach (var (s, step, kind, rows) in sheets) { s.Step = step; s.Kind = kind; s.Rows = rows; }
+                foreach (var (c, step, shape, place) in parts) { c.Step = step; c.Shape = shape; c.Place = place; }
+                plan.Cell = cell; plan.W = w; plan.H = h; plan.After = after; plan.Problem = null;
+            };
         }
 
         /// <summary>
@@ -668,14 +687,14 @@ namespace PokoOptimizedTool
             for (var p = 0; p < parts.Length; p++)
             {
                 var part = p;
-                parts[p].Fits[(t, format, again)] = new Fit((x, y) =>
+                parts[p].Fits[(t, format, again)] = new Fit((x, y, measure) =>
                 {
                     float w = unit.W * Fit.Of(x), h = unit.H * Fit.Of(y);
                     int a = PokoStep.For(w / t.width), b = PokoStep.For(h / t.height);
                     if (a >= n || b >= n || !smaller[part][a * n + b]) return false;
                     var size = (Math.Max(t.width, Mathf.RoundToInt(w)), Math.Max(t.height, Mathf.RoundToInt(h)));
                     if (size == (t.width, t.height)) return true;
-                    if (!larger.TryGetValue(size, out var ok)) larger[size] = ok = _o.Detail.Larger(t, tiles, size.Item1, size.Item2, format, again);
+                    if (!larger.TryGetValue(size, out var ok)) if (!measure) return null; else larger[size] = ok = _o.Detail.Larger(t, tiles, size.Item1, size.Item2, format, again);
                     return ok[part];
                 });
             }
@@ -688,7 +707,11 @@ namespace PokoOptimizedTool
         static Shape ShapeOf(Cluster c, Vector2Int step, int grid)
         {
             if (c.Flat) return Dot;
-            if (c.Shapes.TryGetValue((step, grid), out var shape)) return shape;
+            return c.Shapes.TryGetValue((step, grid), out var shape) ? shape : c.Shapes[(step, grid)] = Cover(c, step, grid);
+        }
+
+        static Shape Cover(Cluster c, Vector2Int step, int grid)
+        {
             float fx = PokoStep.Of(step.x) / (1 << grid), fy = PokoStep.Of(step.y) / (1 << grid);
             // the padding shrinks as well, so a very small version gets one cell more
             int gx = Padding(c.Unit) * PokoStep.Of(step.x) >= 3 ? 0 : 1, gy = Padding(c.Unit) * PokoStep.Of(step.y) >= 3 ? 0 : 1;
@@ -697,11 +720,11 @@ namespace PokoOptimizedTool
             Vector2Int min = c.Cells[0], max = min;
             foreach (var p in c.Cells) { min = Vector2Int.Min(min, p); max = Vector2Int.Max(max, p); }
             var from = new Vector2Int(X0(min.x), Y0(min.y));
-            shape = new Shape(from, new Vector2Int(X1(max.x), Y1(max.y)) - from + Vector2Int.one);
+            var shape = new Shape(from, new Vector2Int(X1(max.x), Y1(max.y)) - from + Vector2Int.one);
             foreach (var p in c.Cells)
                 for (int y = Y0(p.y), y1 = Y1(p.y); y <= y1; y++)
                     for (int x = X0(p.x), x1 = X1(p.x); x <= x1; x++) shape.Add(x, y);
-            return c.Shapes[(step, grid)] = shape;
+            return shape;
         }
 
         static readonly Shape Dot = MakeDot();
@@ -734,33 +757,55 @@ namespace PokoOptimizedTool
             var whole = parts.SelectMany(c => new[] { c.Unit.W, c.Unit.H }).Distinct().ToDictionary(w => w, w => Enumerable.Range(0, n * n).Select(i => PokoStep.Size(PokoStep.Size(w, i / n), i % n) > 0).ToArray());
             bool[][] wholeU = parts.Select(c => c.Flat ? Every : whole[c.Unit.W]).ToArray(), wholeV = parts.Select(c => c.Flat ? Every : whole[c.Unit.H]).ToArray();
             // the shapes only depend on the part, so they can be made on all cores
-            Parallel.ForEach(parts, c => { if (!c.Flat) foreach (var k in scales) ShapeOf(c, k, grid); });
+            var todo = parts.Where(c => !c.Flat).SelectMany(c => scales.Where(k => !c.Shapes.ContainsKey((k, grid))).Select(k => (c, k))).ToArray();
+            var shapes = new Shape[todo.Length];
+            Parallel.For(0, todo.Length, i => shapes[i] = Cover(todo[i].c, todo[i].k, grid));
+            for (var i = 0; i < todo.Length; i++) todo[i].c.Shapes[(todo[i].k, grid)] = shapes[i];
             // the smallest shape comes first, and of equal ones the finest
             var order = parts.Select(c => c.Flat ? new[] { (step: Vector2Int.zero, cells: 1) } : scales.Select(k => (step: k, cells: ShapeOf(c, k, grid).Count)).OrderBy(k => k.cells).ThenBy(k => k.step.x + k.step.y).ThenBy(k => Math.Abs(k.step.x - k.step.y)).ToArray()).ToArray();
+            var guessed = false;
             // the smallest size in which every sheet looks right, or the one with the fewest that do not
-            int Best(int p, out int wrong)
+            // to measure takes longer than everything else here, so it only happens when the answer still can change something
+            int Best(int p, bool measure, out int wrong)
             {
                 var best = -1; wrong = sheets.Count + 1;
                 for (var k = 0; k < order[p].Length && wrong > 0; k++)
                 {
                     var step = order[p][k].step;
-                    var bad = 0;
+                    int bad = 0, open = 0;
                     for (var s = 0; s < sheets.Count && bad < wrong; s++)
                     {
                         var at = sheets[s].Step;
-                        if (!wholeU[p][step.x * n + at.x] || !wholeV[p][step.y * n + at.y]) bad = int.MaxValue;
-                        else if (!sizes[s][p].At(Fit.Way(step.x, at.x), Fit.Way(step.y, at.y))) bad++;
+                        if (!wholeU[p][step.x * n + at.x] || !wholeV[p][step.y * n + at.y]) { bad = int.MaxValue; break; }
+                        var know = sizes[s][p].Know(Fit.Way(step.x, at.x), Fit.Way(step.y, at.y), false);
+                        if (know < 0) bad++; else if (know == 0) open++;
+                    }
+                    if (open > 0 && bad < wrong)
+                    {
+                        guessed = true;
+                        if (measure)
+                        {
+                            bad = 0;
+                            for (var s = 0; s < sheets.Count && bad < wrong; s++) if (!sizes[s][p].At(Fit.Way(step.x, sheets[s].Step.x), Fit.Way(step.y, sheets[s].Step.y))) bad++;
+                        }
                     }
                     if (bad < wrong) { wrong = bad; best = k; }
                 }
                 return best;
             }
-            double Cost()
+            // everything that has not been measured counts as good first. When that already is no better than the limit nothing has to be measured
+            double Cost(double limit)
+            {
+                guessed = false;
+                var least = Sum(limit, false);
+                return guessed && least < limit ? Sum(limit, true) : least;
+            }
+            double Sum(double limit, bool measure)
             {
                 double sum = 0;
-                for (var p = 0; p < parts.Length; p++)
+                for (var p = 0; p < parts.Length && sum < limit; p++)
                 {
-                    var k = Best(p, out var wrong);
+                    var k = Best(p, measure, out var wrong);
                     if (k < 0) return double.MaxValue;
                     double weight = 0;
                     for (var s = 0; s < sheets.Count; s++) if (counts[s][p]) weight += sheets[s].Bits * PokoStep.Of(sheets[s].Step.x) * PokoStep.Of(sheets[s].Step.y);
@@ -769,7 +814,7 @@ namespace PokoOptimizedTool
                 return sum;
             }
             for (var s = 0; s < sheets.Count; s++) { sheets[s].Step = Vector2Int.zero; Pick(s, sheets[s].Kinds[0]); }
-            var cost = Cost();
+            var cost = Cost(double.MaxValue);
             for (var again = true; again;)
             {
                 again = false;
@@ -782,7 +827,7 @@ namespace PokoOptimizedTool
                         foreach (var h in ofSheet)
                         {
                             sheets[s].Step = h;
-                            var c = Cost();
+                            var c = Cost(cost * .9999);
                             if (c < cost * .9999) { cost = c; best = (h, kind); again = true; }
                         }
                     }
@@ -793,7 +838,7 @@ namespace PokoOptimizedTool
             plan.Misfits.Clear();
             for (var p = 0; p < parts.Length; p++)
             {
-                var k = Best(p, out var wrong);
+                var k = Best(p, true, out var wrong);
                 if (k < 0 || wrong > 0) { plan.Misfits.Add(parts[p].Unit.Page); continue; }
                 parts[p].Step = order[p][k].step;
                 parts[p].Shape = ShapeOf(parts[p], parts[p].Step, grid);

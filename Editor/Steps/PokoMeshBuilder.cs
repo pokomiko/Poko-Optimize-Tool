@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -41,7 +42,7 @@ namespace PokoOptimizedTool
         }
 
         /// <summary>VRChat never moves a blendshape further than its last frame, whatever its number says.</summary>
-        static float Shown(Mesh mesh, int shape, float weight) =>
+        internal static float Shown(Mesh mesh, int shape, float weight) =>
             Mathf.Clamp(weight, Mathf.Min(0, mesh.GetBlendShapeFrameWeight(shape, 0)), Mathf.Max(0, mesh.GetBlendShapeFrameWeight(shape, mesh.GetBlendShapeFrameCount(shape) - 1)));
 
         internal sealed class Shape
@@ -284,6 +285,7 @@ namespace PokoOptimizedTool
             var dv = meshes.Select(m => new Vector3[m.vertexCount]).ToArray();
             var dn = meshes.Select(m => new Vector3[m.vertexCount]).ToArray();
             var dt = meshes.Select(m => new Vector3[m.vertexCount]).ToArray();
+            var parts = map.Select(m => m.part).ToArray(); var vertices = map.Select(m => m.vertex).ToArray();
             var ov = new Vector3[map.Count]; var on = new Vector3[map.Count]; var ot = new Vector3[map.Count];
             foreach (var shape in shapes)
             {
@@ -296,12 +298,17 @@ namespace PokoOptimizedTool
                         foreach (var (shapeIndex, scale) in s.Value)
                         {
                             meshes[s.Key].GetBlendShapeFrameVertices(shapeIndex, f, dv[s.Key], dn[s.Key], dt[s.Key]);
-                            for (var i = 0; i < map.Count; i++)
+                            Vector3[] fv = dv[s.Key], fn = dn[s.Key], ft = dt[s.Key];
+                            const int pack = 4096;
+                            Parallel.For(0, (parts.Length + pack - 1) / pack, n =>
                             {
-                                if (map[i].part != s.Key) continue;
-                                var v = map[i].vertex;
-                                ov[i] += dv[s.Key][v] * scale; on[i] += dn[s.Key][v] * scale; ot[i] += dt[s.Key][v] * scale;
-                            }
+                                for (int i = n * pack, end = System.Math.Min(parts.Length, i + pack); i < end; i++)
+                                {
+                                    if (parts[i] != s.Key) continue;
+                                    var v = vertices[i];
+                                    ov[i] += fv[v] * scale; on[i] += fn[v] * scale; ot[i] += ft[v] * scale;
+                                }
+                            });
                         }
                     result.AddBlendShapeFrame(shape.Name, meshes[first.part].GetBlendShapeFrameWeight(first.index, f), ov, on, ot);
                 }

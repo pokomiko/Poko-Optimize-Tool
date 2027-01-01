@@ -15,6 +15,9 @@ namespace PokoOptimizedTool
         [SerializeField] Vector2 _scroll;
         PokoPanel _panel;
 
+        /// <summary>Settings were changed in this window before, in any project.</summary>
+        internal static bool WasUsed => EditorPrefs.HasKey(Pref);
+
         [MenuItem("Tools/Poko Optimized Tool")]
         static void Open()
         {

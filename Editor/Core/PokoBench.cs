@@ -382,26 +382,10 @@ namespace PokoOptimizedTool
                         else { _animator.Rebind(); Defaults(d); for (var i = 0; i < 30; i++) _animator.Update(.1f); }
                     }
                 }
-                Find();
+                if (PokoPictures.Measure(Root, out var feet, out var eyes)) { _feet = feet.y; _eyes = eyes.y; }
                 // without this Unity moves the vertices only once for all pictures of a frame
                 foreach (var r in Root.GetComponentsInChildren<SkinnedMeshRenderer>(true)) r.forceMatrixRecalculationPerRender = true;
                 Stage();
-            }
-
-            void Find()
-            {
-                var body = Root.GetComponent<Animator>();
-                Transform Bone(HumanBodyBones b) => body && body.isHuman ? body.GetBoneTransform(b) : null;
-                Transform head = Bone(HumanBodyBones.Head), left = Bone(HumanBodyBones.LeftFoot), right = Bone(HumanBodyBones.RightFoot);
-                if (head && left && right)
-                {
-                    // the ankle is a little above the floor and the eyes a little above the neck
-                    float low = Mathf.Min(left.position.y, right.position.y), size = head.position.y - low;
-                    if (size > .01f) { _feet = low - size * .06f; _eyes = head.position.y + size * .06f; return; }
-                }
-                var seen = Root.GetComponentsInChildren<Renderer>().Where(r => r.enabled && (r is SkinnedMeshRenderer || r is MeshRenderer) && r.bounds.size.y > 0).Select(r => r.bounds).ToArray();
-                if (seen.Length == 0) return;
-                _feet = seen.Min(b => b.min.y); _eyes = Mathf.Max(_feet + .01f, Mathf.Lerp(_feet, seen.Max(b => b.max.y), .92f));
             }
 
             /// <summary>The menus start with the values of the avatar, and VRChat sets a few of its own.</summary>

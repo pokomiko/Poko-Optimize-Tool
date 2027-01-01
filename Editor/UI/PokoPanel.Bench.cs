@@ -24,32 +24,36 @@ namespace PokoOptimizedTool
             S.Tip(head, title + "\n\n" + T("tip.limits"));
             foreach (var g in PokoGauge.Of(stats, Mobile))
             {
-                var color = ColorOf(g.Fill);
-                var r = GUILayoutUtility.GetRect(0, 33, GUILayout.ExpandWidth(true));
-                S.RowHover(r);
-                var line = new Rect(r.x + 4, r.y + 3, r.width - 8, 18);
-                var used = Mathf.Max(48, S.Pill(line, (g.Part * 100).ToString("N0") + "%", color, true));
-                S.Icon(new Rect(line.x, line.y + 1, 16, 16), S.Of(g.Zone));
                 var numbers = Number(g.Name, g.Value) + " / " + Number(g.Name, g.Most, true);
-                var w = S.NumberRight.CalcSize(new GUIContent(numbers)).x + 4;
-                S.Text(new Rect(line.xMax - used - w - 6, line.y, w, line.height), numbers, S.NumberRight, S.Ink(color));
-                var name = T("stat." + g.Name); var free = line.width - used - w - 32;
-                S.Text(new Rect(line.x + 22, line.y, free, line.height), name, S.Name);
-                // which limit this is, where there is room for it
+                // which limit this is
                 var kind = g.Name == "parameters" || g.Name == "physbones" && !Mobile ? "Upload" : "Rank Poor";
-                float x = S.Name.CalcSize(new GUIContent(name)).x + 7;
                 var rank = RankOf(ranks, g.Name);
-                if (rank != null && x + 14 <= free)
-                {
-                    S.Icon(new Rect(line.x + 22 + x, line.y + 2, 14, 14), PokoRanks.IconOf(rank.Rating));
-                    x += 19;
-                    kind = PokoRanks.NameOf(rank.Rating) + (kind == "Upload" ? "  ·  Upload" : "");
-                }
-                var wide = S.Tiny.CalcSize(new GUIContent(kind)).x + 2;
-                if (x + wide <= free) S.Text(new Rect(line.x + 22 + x, line.y + 1, wide, line.height), kind, S.Tiny);
-                S.Bar(new Rect(line.x, r.y + 24, line.width, 5), (float)g.Part, color);
-                S.Tip(r, T("stat." + g.Name) + "\n" + numbers + "\n" + T("ui.fill." + g.Fill) + "\n\n" + PokoText.Format("tip.limit." + g.Name + (g.Name == "physbones" && Mobile ? ".mobile" : ""), Number(g.Name, g.Most, true)) + (g.Name == "parameters" && ranks != null && Look().Fury ? "\n\n" + T("tip.parameters.fury") : "") + (rank != null ? "\n\n" + RankTip(rank) : ""));
+                if (rank != null) kind = PokoRanks.NameOf(rank.Rating) + (kind == "Upload" ? "  ·  Upload" : "");
+                Meter(S.Of(g.Zone), T("stat." + g.Name), numbers, g.Part, (g.Part * 100).ToString("N0") + "%", ColorOf(g.Fill), kind, rank == null ? null : PokoRanks.IconOf(rank.Rating),
+                    T("stat." + g.Name) + "\n" + numbers + "\n" + T("ui.fill." + g.Fill) + "\n\n" + PokoText.Format("tip.limit." + g.Name + (g.Name == "physbones" && Mobile ? ".mobile" : ""), Number(g.Name, g.Most, true)) + (g.Name == "parameters" && ranks != null && Look().Fury ? "\n\n" + T("tip.parameters.fury") : "") + (rank != null ? "\n\n" + RankTip(rank) : ""));
             }
+        }
+
+        /// <summary>One line with a name, its numbers and a bar below. The small word and symbol behind the name only show where there is room for them. Returns the place of the line.</summary>
+        /// <param name="left">Room that is kept free at the start.</param>
+        static Rect Meter(Texture icon, string name, string numbers, double part, string percent, Color color, string kind, Texture mark, string tip, float left = 0)
+        {
+            var r = GUILayoutUtility.GetRect(0, 33, GUILayout.ExpandWidth(true));
+            S.RowHover(r);
+            var line = new Rect(r.x + 4 + left, r.y + 3, r.width - 8 - left, 18);
+            var used = Mathf.Max(48, S.Pill(line, percent, color, true));
+            S.Icon(new Rect(line.x, line.y + 1, 16, 16), icon);
+            var w = S.NumberRight.CalcSize(new GUIContent(numbers)).x + 4;
+            S.Text(new Rect(line.xMax - used - w - 6, line.y, w, line.height), numbers, S.NumberRight, S.Ink(color));
+            var free = line.width - used - w - 32;
+            S.Text(new Rect(line.x + 22, line.y, free, line.height), name, S.Name);
+            float x = S.Name.CalcSize(new GUIContent(name)).x + 7;
+            if (mark && x + 14 <= free) { S.Icon(new Rect(line.x + 22 + x, line.y + 2, 14, 14), mark); x += 19; }
+            var wide = S.Tiny.CalcSize(new GUIContent(kind ?? "")).x + 2;
+            if (kind != null && x + wide <= free) S.Text(new Rect(line.x + 22 + x, line.y + 1, wide, line.height), kind, S.Tiny);
+            S.Bar(new Rect(line.x, r.y + 24, line.width, 5), (float)part, color);
+            S.Tip(r, tip);
+            return r;
         }
 
         static string Number(string name, double value, bool limit = false) => value.ToString(name == "textures" && !limit ? "N1" : "N0");

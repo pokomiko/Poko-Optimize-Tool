@@ -45,7 +45,7 @@ namespace PokoOptimizedTool
     {
         /// <summary>Losses are measured for squares of this many pixels.</summary>
         public const int Tile = 16;
-        const int Average = 0, Fill = 1, Sharpen = 2, Soften = 3, Subtract = 4, Rate = 5, Write = 6, Draw = 7, Grow = 8, Limits = 9, Fit = 10, Stretch = 11, Edges = 12, Haze = 13;
+        const int Average = 0, Fill = 1, Sharpen = 2, Soften = 3, Subtract = 4, Rate = 5, Write = 6, Draw = 7, Grow = 8, Limits = 9, Fit = 10, Stretch = 11, Edges = 12, Haze = 13, Ground = 14;
         const int Rounds = 3, Rings = 6;
         readonly Material _work;
 
@@ -59,8 +59,9 @@ namespace PokoOptimizedTool
 
         public void Dispose()
         {
-            foreach (var t in _spare) PokoPixels.Drop(t);
-            _spare.Clear();
+            foreach (var g in _grounds) PokoPixels.Drop(g.made);
+            _grounds.Clear();
+            Trim();
             Object.DestroyImmediate(_work);
         }
 
@@ -101,7 +102,7 @@ namespace PokoOptimizedTool
             _spare.Clear();
         }
 
-        static long BytesOf(RenderTexture t) => (long)t.width * t.height * (t.format == RenderTextureFormat.ARGBFloat ? 16 : t.format == RenderTextureFormat.ARGBHalf ? 8 : t.format == RenderTextureFormat.R8 ? 1 : 4);
+        static long BytesOf(RenderTexture t) => (long)t.width * t.height * (t.format == RenderTextureFormat.ARGBFloat ? 16 : t.format == RenderTextureFormat.ARGBHalf || t.format == RenderTextureFormat.RGFloat ? 8 : t.format == RenderTextureFormat.R8 ? 1 : 4);
 
         void Use(Texture t, PokoReading reading, Texture mask, bool srgb)
         {
@@ -227,6 +228,38 @@ namespace PokoOptimizedTool
             finally { Free(target); }
         });
 
+        /// <summary>
+        /// How bright a texture is and how much that changes around every pixel. A texture gets compared with many smaller versions of itself,
+        /// and this was the largest part of the work each time although it always stays the same.
+        /// </summary>
+        readonly List<(Texture2D of, PokoReading reading, PokoRelief light, RenderTexture made)> _grounds = new List<(Texture2D, PokoReading, PokoRelief, RenderTexture)>();
+        static long GroundBytes => Math.Max(64L << 20, Math.Min(512L << 20, ((long)SystemInfo.graphicsMemorySize << 20) / 16));
+
+        /// <summary>For the source and the light that are set at the moment. When there is no room for it the shader does that work for every comparison.</summary>
+        void SetGround(Texture2D t, PokoReading reading, PokoRelief light)
+        {
+            var made = GroundOf(t, reading, light);
+            _work.SetTexture("_Ground", made);
+            _work.SetInteger("_Grounded", made ? 1 : 0);
+        }
+
+        RenderTexture GroundOf(Texture2D t, PokoReading reading, PokoRelief light)
+        {
+            var at = _grounds.FindIndex(g => g.of == t && g.reading == reading && g.light == light);
+            if (at >= 0) { var known = _grounds[at]; _grounds.RemoveAt(at); _grounds.Add(known); return known.made; }
+            if (!SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.RGFloat)) return null;
+            long bytes = (long)t.width * t.height * 8, most = GroundBytes;
+            // the other lights of this texture are needed again right after this one
+            if (_grounds.Where(g => g.of == t).Sum(g => BytesOf(g.made)) + bytes > most) return null;
+            while (_grounds.Sum(g => BytesOf(g.made)) + bytes > most) { var old = _grounds.FindIndex(g => g.of != t); Free(_grounds[old].made); _grounds.RemoveAt(old); }
+            RenderTexture made;
+            try { made = Target(t.width, t.height, RenderTextureFormat.RGFloat); }
+            catch (InvalidOperationException) { return null; }
+            Graphics.Blit(null, made, _work, Ground);
+            _grounds.Add((t, reading, light, made));
+            return made;
+        }
+
         /// <summary>What another version of a texture loses in one square, all of 255.</summary>
         public struct Difference
         {
@@ -251,6 +284,7 @@ namespace PokoOptimizedTool
                 difference = Target(t.width, t.height);
                 Graphics.Blit(null, difference, _work, Subtract);
                 tiles = Target((t.width + Tile - 1) / Tile, (t.height + Tile - 1) / Tile, RenderTextureFormat.ARGBFloat);
+                SetGround(t, reading, null);
                 _work.SetTexture("_Difference", difference);
                 Graphics.Blit(null, tiles, _work, Rate);
                 var read = PokoPixels.Read<Vector4>(tiles);
@@ -260,7 +294,7 @@ namespace PokoOptimizedTool
             }
             finally
             {
-                _work.SetTexture("_Difference", null);
+                foreach (var n in new[] { "_Difference", "_Ground" }) _work.SetTexture(n, null);
                 if (difference) Free(difference);
                 if (tiles) Free(tiles);
             }
@@ -295,6 +329,7 @@ namespace PokoOptimizedTool
                     _work.SetTexture("_Picture", r.Picture);
                     _work.SetTexture("_Difference", null);
                     Graphics.Blit(null, difference, _work, Subtract);
+                    SetGround(t, reading, r);
                     _work.SetTexture("_Difference", difference);
                     Graphics.Blit(null, tiles, _work, Rate);
                     Graphics.CopyTexture(tiles, 0, 0, 0, 0, columns, rows, all, 0, 0, 0, rows * i);
@@ -304,7 +339,7 @@ namespace PokoOptimizedTool
             }
             finally
             {
-                foreach (var n in new[] { "_Difference", "_Picture", "_Mean" }) _work.SetTexture(n, null);
+                foreach (var n in new[] { "_Difference", "_Picture", "_Mean", "_Ground" }) _work.SetTexture(n, null);
                 if (difference) Free(difference);
                 if (tiles) Free(tiles);
                 if (all) Free(all);

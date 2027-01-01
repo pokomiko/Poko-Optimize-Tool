@@ -64,6 +64,7 @@ namespace PokoOptimizedTool
             S.Text(new Rect(r.x + 44, r.y + 22, r.width - 52, 15), "Performance Rank", S.Small);
             S.Tip(r, tip + (worst.Length > 0 ? "\n\n" + PokoRanks.NameOf(ranks.Overall) + ": " + string.Join(", ", worst.Select(e => e.Name)) : ""));
             GUILayout.Space(5);
+            if (_simple) return;
 
             // all five symbols, and how many categories have each of them
             var cells = Columns(PokoRanks.All.Length, 40, 5);

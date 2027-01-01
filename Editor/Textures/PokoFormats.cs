@@ -91,6 +91,7 @@ namespace PokoOptimizedTool
                     if (!l.Contains(m)) l.Add(m);
                 }
             int smaller = 0, fitted = 0; long saved = 0, less = 0;
+            _o.Detail.Expect(users.Keys);
             foreach (var kv in users)
             {
                 var t = kv.Key;
