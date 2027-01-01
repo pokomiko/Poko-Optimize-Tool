@@ -684,6 +684,7 @@ class VpmLiveAndApiTests(unittest.TestCase):
         open(zpath, "wb").write(self.zip_bytes)
         sums_path = os.path.join(dist, "SHA256SUMS.txt")
         open(sums_path, "w", encoding="utf-8").write(f"{self.zip_sha}  {zname}\n")
+        open(os.path.join(dist, zname + ".sha256"), "w", encoding="utf-8").write(f"{self.zip_sha}  {zname}\n")
         notes_path = os.path.join(self.root, "notes.md")
         open(notes_path, "w", encoding="utf-8").write("Notes\n")
 
@@ -778,12 +779,16 @@ class VpmLiveAndApiTests(unittest.TestCase):
         port_box[0] = port
         api_url = f"http://127.0.0.1:{port}"
         try:
-            # 1. Create
+            # 1. Create (archive + .sha256 sidecar + SHA256SUMS.txt = 3 assets)
             created = rel_api.ensure_release(
                 "owner/repo", "v1.2.3", "abc", "Title", "Notes\n", dist, sums_path, api_url=api_url, token="tok"
             )
             self.assertEqual(created["status"], "created")
-            self.assertEqual(len(created["assets"]), 2)
+            self.assertEqual(len(created["assets"]), 3)
+            self.assertEqual(
+                {a["name"] for a in created["assets"]},
+                {zname, zname + ".sha256", "SHA256SUMS.txt"},
+            )
 
             # 2. Idempotent reuse
             reused = rel_api.ensure_release(

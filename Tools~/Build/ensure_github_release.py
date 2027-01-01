@@ -91,6 +91,24 @@ def _parse_checksums(checksums_path, dist_dir):
                 "sha256": actual_sha,
             })
 
+            sidecar_name = name + ".sha256"
+            sidecar_path = os.path.join(dist_dir, sidecar_name)
+            if sidecar_name not in seen and os.path.isfile(sidecar_path):
+                with open(sidecar_path, "r", encoding="utf-8-sig") as sc_handle:
+                    sc_text = sc_handle.read().strip()
+                expected_sc = f"{actual_sha}  {name}"
+                if sc_text != expected_sc:
+                    raise ReleaseError(
+                        f"sidecar checksum mismatch for {sidecar_name}: expected {expected_sc!r}, got {sc_text!r}"
+                    )
+                seen.add(sidecar_name)
+                entries.append({
+                    "name": sidecar_name,
+                    "path": sidecar_path,
+                    "size": os.path.getsize(sidecar_path),
+                    "sha256": _sha256_file(sidecar_path),
+                })
+
     # Include SHA256SUMS.txt itself as a release asset.
     sum_name = os.path.basename(checksums_path)
     if sum_name not in seen:
