@@ -2,6 +2,48 @@
 
 Small changes and fixes raise the last number (1.0.0 to 1.0.1), many new functions raise the middle one (1.0.0 to 1.1.0). The number is shown at the top right of the window.
 
+## 1.2.4 - 2027-01-01
+
+**What's Changed**
+
+How much lighter an avatar gets depends on what is on it. Measured before and after these changes:
+
+| | Better by | Measured with |
+|---|---|---|
+| Material slots | **47 %** fewer | Test avatars with many accessories that Modular Avatar or VRCFury add, High |
+| Meshes | **44 %** fewer | The same test avatars, High |
+| FX layers | **54 %** fewer (13 to 6) | A test avatar with 8 toggles of Modular Avatar |
+| FX layers | **7 %** fewer (67 to 62) | A large real avatar with 5 of these toggles, Medium |
+| PhysBones | **29 %** fewer | Test avatars where about a quarter of the PhysBones is off for good |
+| Texture memory | **23 %** and **13 %** less | Two real avatars with AudioLink on all lilToon materials, Medium |
+| One opaque texture | **50 %** less | Only textures that look the same as DXT1, one of six in the test |
+| Creating a clone again | **7 %** faster | A large real avatar, Medium |
+
+An avatar with none of these stays about as light as with 1.2.3.
+
+- Fixed: **Merge accessories without bones too** left out accessories on the skeleton, below a bone that a mesh, a PhysBone or a PhysBone collider points at. They are now merged as well and still follow their bone. Accessories that can be switched on and off on their own stay separate.
+- New: during an upload, objects that nothing can switch on are also removed after Modular Avatar and VRCFury have done their work, and **Merge accessories without bones too** works there as well. Avatars with many accessories can end up with fewer meshes and material slots than before.
+- New: **Merge toggle layers** also merges toggles above a layer that holds the normal values, and the object toggles that Modular Avatar builds. Toggles that change materials or depend on another object keep their own layer.
+- New: PhysBones that are off and can never be switched on are removed.
+- New: opaque textures in BC7 or without compression are also tried as DXT1, which needs half the memory of BC7. They only change when the quality check finds no visible difference.
+- New: more lilToon materials with AudioLink or dissolve can share one texture.
+- New: the window points out meshes whose bones are missing, with the number of bones and of the points that need them.
+- New: in **Simple** and in the **Benchmark**, the window now also says when textures can end up larger than with Avatar Compressor alone, and why.
+- Faster: bones are looked up once and not for every point of a mesh, which saves about 0.2 seconds on a large avatar.
+- Faster: animations are read once per run, and the window does less work while you edit an avatar.
+- Fixed: **Stop PhysBones of hidden clothes** could switch off a PhysBone for good when another object had the same path.
+- Fixed: see-through meshes could be merged without a check at the end of an upload when **Compare pictures before and after** was off.
+- Fixed: the comparison of pictures before and after could miss a texture that moved by a pixel or two, because lighter and darker pixels cancelled each other out.
+- Fixed: a merged accessory could vanish at the edge of the view when its bone moved far.
+- Fixed: lilToon materials with and without AudioLink could be taken for equal.
+- Fixed: the preview of the upload numbers did not notice when objects were switched on or off, and an error of the VRChat SDK while counting could keep the window from being drawn.
+- Changed: textures are judged by new rules, so the first clone of each avatar after this update takes as long as a new one.
+
+**Thanks to**
+
+- [overgodev](https://github.com/overgodev), who made most of the changes of this version and the tests for them ([#3](https://github.com/pokomiko/Poko-Optimize-Tool/pull/3), [#4](https://github.com/pokomiko/Poko-Optimize-Tool/pull/4), [#5](https://github.com/pokomiko/Poko-Optimize-Tool/pull/5)).
+- [awakenginexe](https://github.com/awakenginexe) for the automatic tests and releases ([#1](https://github.com/pokomiko/Poko-Optimize-Tool/pull/1)).
+
 ## 1.2.3 - 2027-01-01
 
 **What's Changed**
