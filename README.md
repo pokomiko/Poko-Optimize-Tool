@@ -23,6 +23,7 @@
   <a href="#preview">Preview</a> ·
   <a href="#what-makes-the-avatar-heavy">File size</a> ·
   <a href="#simple-and-advanced">Simple and Advanced</a> ·
+  <a href="#how-each-function-works">How it works</a> ·
   <a href="#quest-support">Quest</a> ·
   <a href="https://pokomiko.github.io/Poko-Optimize-Tool/">Add to VCC</a> ·
   <a href="../../releases/latest">Download</a> ·
@@ -236,7 +237,7 @@ New users start with Simple. Switch between them at the top of the window. Setti
 | **Animator** | Merges toggle layers and removes FX layers that do nothing (during the upload) |
 | **Avatar** | Removes objects that nothing uses |
 
-Every option can be switched on or off by itself. Point at an option to read what it does and why it helps. Triangles are not reduced, so the shape stays the same.
+Every option can be switched on or off by itself. Point at an option to read what it does and why it helps, or read [how each function works](#how-each-function-works). Triangles are not reduced, so the shape stays the same.
 
 ### Presets
 
@@ -277,6 +278,156 @@ Atlases work with **lilToon**, **Poiyomi** (unlocked materials), **NonToon**, **
 ### Languages
 
 The window is available in English, Japanese, Thai, Korean, Simplified Chinese and Traditional Chinese.
+
+## How each function works
+
+What every switch in **What to optimize** does to your avatar, why that makes it lighter, and what the tool takes care of. The work is done on a clone or during the upload, never on your original files.
+
+| Word | What it means |
+|---|---|
+| **Draw call** | One order from the CPU to the GPU to draw something. Every material slot of every mesh needs at least one |
+| **VRAM** | The memory of the graphics card. Textures take most of it, for everyone who sees your avatar |
+| **Material slot** | A part of a mesh with its own material |
+| **Atlas** | One large texture that holds the textures of several materials |
+
+### Mesh
+
+**Merge meshes**
+- **How:** finds the meshes of one outfit that are always shown together and builds one mesh out of them, with all their bones and Blendshapes.
+- **Why it helps:** fewer meshes to prepare and to draw in every frame, for the CPU and the GPU.
+- **Stays safe:** a mesh with its own toggle or animation stays separate, so every menu keeps working. See-through meshes are only merged when pictures before and after look the same.
+
+**Merge accessories without bones too**
+- **How:** also joins accessories with a Mesh Renderer, such as a brooch or a buckle, with the clothes around them.
+- **Why it helps:** one mesh less for every accessory.
+- **Stays safe:** the accessory still follows the bone it is attached to. One with its own toggle stays separate.
+
+**Remove unused Blendshapes**
+- **How:** checks which Blendshapes a menu, an animation or a component uses. The others are removed, and the shape they have now becomes part of the mesh.
+- **Why it helps:** a smaller avatar file, less memory, and less work when the mesh moves.
+- **Stays safe:** Blendshapes for expressions, speech, blinking, face tracking and MMD dances stay.
+
+**Merge Blendshapes that move together**
+- **How:** Blendshapes that every animation moves at the same time and in the same proportion become one.
+- **Why it helps:** the GPU has fewer Blendshapes to add up.
+- **Stays safe:** the movement is exactly the same.
+
+### Material
+
+**Merge equal materials**
+- **How:** compares all settings of the materials. Those that look the same become one, also when they have different names. Settings without a visible effect are ignored.
+- **Why it helps:** slots with the same material can be merged afterwards.
+- **Stays safe:** materials that an animation swaps stay as they are.
+
+**Merge equal material slots**
+- **How:** slots of one mesh that use the same material become one slot.
+- **Why it helps:** every slot is drawn on its own, so each one less saves a draw call.
+- **Stays safe:** slots that a menu swaps stay. The order of see-through slots is kept where they cover each other.
+
+### Texture
+
+**Pack textures into an Atlas**
+- **How:** finds the parts of each texture that the mesh really uses, and places them close together on one shared texture. The UVs are moved to the new places, and the materials become one.
+- **Why it helps:** fewer materials, slots and draw calls, and the empty areas of the old textures no longer fill the VRAM.
+- **Stays safe:** parts that are only moved are copied without compressing them again, so they lose nothing. Parts have space around them, so neighbours do not shine through. An Atlas is only kept when it is worth it and looks the same, and it is never larger than 4096 pixels.
+
+**Shrink textures: High Quality**
+- **How:** measures how large each texture appears on your avatar, makes smaller versions (such as 3/4, 1/2 or 1/4 of the width or height), and compares each one with the original. The smallest one that still looks the same from 30 cm away is used.
+- **Why it helps:** half the width and height needs only a quarter of the VRAM. Many textures are larger than a small piece of clothing can show.
+- **Stays safe:** fine patterns and writing keep their size. Normal maps are compared by the light and shade they make.
+
+**Shrink textures: Compact**
+- **How:** works like High Quality, but is measured from half a metre away, where people usually stand.
+- **Why it helps:** saves more VRAM.
+- **Good to know:** from very close, fine patterns can look slightly softer. That is why no preset switches it on.
+
+**Use compact texture formats**
+- **How:** checks which channels of a texture the shader really shows. When the alpha channel is never visible, for example, the texture is stored in a format without it.
+- **Why it helps:** often half the VRAM for the same picture.
+- **Stays safe:** the size in pixels does not change.
+
+**Remove textures of switched-off effects**
+- **How:** takes textures out of effects that are off, for example an Emission map while Emission is off.
+- **Why it helps:** nobody can see these textures, but they would still be uploaded and loaded.
+- **Stays safe:** only for effects that no animation switches on, and only on copies of the materials.
+
+### Bone
+
+**Remove unused bones**
+- **How:** removes bones that move no mesh and that no component or animation uses.
+- **Why it helps:** fewer objects to update in every frame.
+- **Stays safe:** Humanoid bones and the bones that Modular Avatar connects to stay.
+
+**Replace _end bones**
+- **How:** the extra `_end` bones at the tips of hair and ribbons are replaced with the **Endpoint Position** of the PhysBone.
+- **Why it helps:** fewer bones, and fewer PhysBone Transforms to calculate.
+- **Stays safe:** only done where the tips keep their length, so everything swings as before.
+
+### PhysBone
+
+**Remove PhysBones that do nothing**
+- **How:** removes PhysBones that move no mesh, and Colliders that no PhysBone uses.
+- **Why it helps:** they cost CPU time in every frame and count in the Performance Rank.
+- **Stays safe:** PhysBones that send parameters to the animator stay.
+
+**Merge equal PhysBones**
+- **How:** PhysBones with the same settings on the same parent bone share one component.
+- **Why it helps:** fewer PhysBone Components, which count in the Performance Rank.
+- **Stays safe:** every swinging bone is checked. When one would get other settings than before, the merge is undone. On Quest and phones, merging stops before the limit of 64 PhysBone transforms.
+
+**Also merge PhysBones that can be grabbed**
+- **How:** joins up to four neighbours on the same side of the body, for example the ribbons of a skirt.
+- **Why it helps:** saves many more PhysBone Components.
+- **Good to know:** only one ribbon of each group can be grabbed at a time, and tips of almost the same length may swing very slightly differently.
+
+**Stop PhysBones of hidden clothes**
+- **How:** PhysBones are switched off together with the clothes they move, and start again when the clothes are shown. Done during the upload.
+- **Why it helps:** the avatar only calculates what can be seen. This helps most on avatars with many outfits.
+
+### Animator
+
+Both are done during the upload, after Modular Avatar and VRCFury have added their own layers.
+
+**Merge toggle layers**
+- **How:** simple layers of the FX animator become parts of one layer with a **Direct Blend Tree**: on/off switches, and layers that pick one of several things, such as a nail color.
+- **Why it helps:** every layer costs CPU time in every frame, even when nothing changes.
+- **Stays safe:** only layers that depend on nothing but the present value of their parameters are merged. With **Keep MMD dances working** on, the first three layers stay in place.
+
+**Remove layers that do nothing**
+- **How:** removes empty layers, layers that only animate things that are not on the avatar, and parameters that nothing reads.
+- **Why it helps:** an empty layer costs CPU time as well.
+
+### Avatar
+
+**Remove unused objects**
+- **How:** removes switched-off objects that nothing on the avatar can switch on, renderers without a mesh, and empty objects.
+- **Why it helps:** a smaller avatar with fewer objects.
+- **Stays safe:** setup objects of other tools stay. Put anything you want to keep into **Excluded objects and textures**.
+
+### Which preset uses what
+
+| Function | Low | Medium | High |
+|---|:---:|:---:|:---:|
+| Merge meshes | | ✓ | ✓ |
+| Merge accessories without bones too | | | ✓ |
+| Remove unused Blendshapes | | ✓ | ✓ |
+| Merge Blendshapes that move together | | ✓ | ✓ |
+| Merge equal materials | | ✓ | ✓ |
+| Merge equal material slots | ✓ | ✓ | ✓ |
+| Pack textures into an Atlas | | ✓ | ✓ |
+| Shrink textures: High Quality | | ✓ | ✓ |
+| Shrink textures: Compact | | | |
+| Use compact texture formats | ✓ | ✓ | ✓ |
+| Remove textures of switched-off effects | ✓ | ✓ | ✓ |
+| Remove unused bones | ✓ | ✓ | ✓ |
+| Replace _end bones | ✓ | ✓ | ✓ |
+| Remove PhysBones that do nothing | ✓ | ✓ | ✓ |
+| Merge equal PhysBones | | ✓ | ✓ |
+| Also merge PhysBones that can be grabbed | | | ✓ |
+| Stop PhysBones of hidden clothes | | ✓ | ✓ |
+| Merge toggle layers | | ✓ | ✓ |
+| Remove layers that do nothing | ✓ | ✓ | ✓ |
+| Remove unused objects | ✓ | ✓ | ✓ |
 
 ## Requirements
 
