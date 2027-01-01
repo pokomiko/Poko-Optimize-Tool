@@ -36,6 +36,9 @@ VRChat SDK Avatars 3.7+, or NDMF 1.8+ with the same namespace, type, and signatu
 invented members solely to silence a compiler error — an invented member turns a real Unity
 compile failure into a silent offline pass.
 
+Blocks in `#if !POKO_FUNCTIONAL` are always part of these checks. Only `Tests~/Functional/` defines
+that symbol, to replace these types with working ones of the same signature.
+
 ## Scope & Limitations
 
 A clean build here verifies:
