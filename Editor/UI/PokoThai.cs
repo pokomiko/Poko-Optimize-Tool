@@ -23,6 +23,8 @@ namespace PokoOptimizedTool
         const string Carrier = "\u00A0";
 
         static bool Vowel(char c) => c == '\u0E31' || c >= '\u0E34' && c <= '\u0E37' || c == '\u0E47' || c == '\u0E4D';
+        /// <summary>Marks below the letter, which keep the preceding consonant active for a following tone mark.</summary>
+        static bool Below(char c) => c >= '\u0E38' && c <= '\u0E3A';
         static bool Tone(char c) => c >= '\u0E48' && c <= '\u0E4C';
         /// <summary>Letters with a tail that reaches up into the marks.</summary>
         static bool Tall(char c) => c == 'ป' || c == 'ฝ' || c == 'ฟ' || c == 'ฬ';
@@ -44,7 +46,7 @@ namespace PokoOptimizedTool
                 bool up = false, left = false;
                 if (Vowel(c)) { left = Tall(letter); above = true; }
                 else if (Tone(c)) { up = above || i + 1 < text.Length && text[i + 1] == '\u0E33'; left = Tall(letter); }
-                else { letter = c; above = false; }
+                else if (!Below(c)) { letter = c; above = false; }
                 if (!up && !left) { plain?.Append(c); continue; }
                 if (plain == null) { plain = new StringBuilder(text, 0, i, text.Length); marks = new List<Mark>(); }
                 marks.Add(new Mark { At = plain.Length, Char = Carrier + c, Up = up, Left = left });
