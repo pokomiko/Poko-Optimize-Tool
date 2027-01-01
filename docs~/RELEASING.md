@@ -5,10 +5,12 @@ Release workflow, automatic VPM listing updates on `gh-pages`, and recovery step
 
 ## Normal Release Workflow (Upstream Maintainer)
 
-No personal access tokens, extra secrets, or extra repository variables are required
-for standard branch-based GitHub Pages repositories. The workflow uses the built-in
-`GITHUB_TOKEN` with explicit job-level permissions (`contents: read` for `build`,
-`contents: write` for `release`, and `contents: write` + `pages: write` for `update-vpm`).
+This workflow is designed to require no personal access tokens, extra secrets, or
+extra repository variables under a standard branch-based (`legacy`) GitHub Pages
+configuration where workflow-level `contents: write` and `pages: write` permissions
+are allowed for `GITHUB_TOKEN`. The workflow uses the built-in `GITHUB_TOKEN` with
+explicit job-level permissions (`contents: read` for `build`, `contents: write` for
+`release`, and `contents: write` + `pages: write` for `update-vpm`).
 
 To publish a release:
 
@@ -24,14 +26,14 @@ git push origin v1.2.3
 
 What `.github/workflows/release.yml` runs automatically on the tagged commit:
 
-1. **`build` job (`contents: read`)**: validates tag format, SemVer consistency across tag/`package.json`/`PokoInfo.Version`/`CHANGELOG.md`, metadata, assembly boundaries, pure `netstandard2.1`, 3-assembly API checks, C# offline/regression tests, and Python VPM tests; extracts release notes; builds deterministic `com.poko.optimized-tool-<ver>.zip` and `Poko.Optimized.Tool.v<ver>.unitypackage` with `.sha256` sidecars and `SHA256SUMS.txt`; validates both archives and uploads them as a workflow artifact.
+1. **`build` job (`contents: read`)**: validates tag format, SemVer consistency across tag/`package.json`/`PokoInfo.Version`/`CHANGELOG.md`, metadata, assembly boundaries, pure `netstandard2.1`, 3-assembly API checks, C# offline/regression tests, and Python VPM tests; extracts release notes; builds deterministic `com.poko.optimized-tool-<ver>.zip` and `Poko.Optimized.Tool.v<ver>.unitypackage` with `.sha256` sidecars and `SHA256SUMS.txt`; validates both archives and uploads them under a rerun-safe per-attempt artifact name (`poko-release-<ver>-<run_id>-<run_attempt>`).
 2. **`release` job (`contents: write`)**: downloads the exact validated artifact bundle (never rebuilds), verifies `SHA256SUMS.txt`, and calls `Tools~/Build/ensure_github_release.py` to create or idempotently verify the GitHub Release with all 5 assets attached.
    - On the upstream repository (`fork == false`), valid stable tags publish a public GitHub Release; SemVer prerelease tags (e.g. `v1.3.0-rc.1`) publish a GitHub Prerelease.
    - On forks (`fork == true`), releases are always created as **draft** (`--draft`), preventing accidental public releases during fork testing.
 3. **`update-vpm` job (`contents: write`, `pages: write`)**: runs only when `!fork` and the tag is a stable release (or via manual `recover-vpm` dispatch).
    - Reads `package.json` from inside the final release ZIP and computes `zipSHA256` from the actual ZIP bytes.
    - Fetches `gh-pages`, verifies unrelated website files (`index.html`, `.nojekyll`, `Icon.png`, `fonts/`, `images/`, `video/`) are untouched, inserts only the new version entry into `index.json` in newest-first SemVer order (preserving repository identity, unknown fields, unrelated packages, and all historical versions/checksums), commits only `index.json`, and pushes without `--force` (retrying cleanly on non-fast-forward races).
-   - Because commits pushed with `GITHUB_TOKEN` do not auto-trigger branch-based Pages builds, `Tools~/Build/verify_vpm_live.py --trigger-pages` calls `POST /repos/{owner}/{repo}/pages/builds`, monitors `GET /repos/{owner}/{repo}/pages/builds/latest`, checks the live `index.json` with cache-busting retries, and downloads the public ZIP to confirm its SHA-256 matches the listing.
+   - Because commits pushed with `GITHUB_TOKEN` do not auto-trigger branch-based Pages builds, `Tools~/Build/verify_vpm_live.py --trigger-pages` checks that GitHub Pages uses branch-based (`legacy`) mode (failing explicitly on non-`legacy` modes such as `workflow`), calls `POST /repos/{owner}/{repo}/pages/builds`, monitors `GET /repos/{owner}/{repo}/pages/builds/latest`, checks the live `index.json` with cache-busting retries, and downloads the public ZIP to confirm its SHA-256 matches the listing.
    - Reports build, GitHub Release, VPM listing update, Pages deployment, live listing verification, and public ZIP integrity as separate rows in the Job Summary.
 
 > **Repository setting note:** Ensure repository Actions workflow permissions allow the

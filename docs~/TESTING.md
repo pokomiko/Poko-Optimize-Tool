@@ -45,7 +45,7 @@ python3 Tests~/Offline/test_vpm_listing.py
    - `PokoApiCheck.Editor`: 75 / 75 `Editor/**/*.cs` files (excluding `Editor/Ndmf/`) against minimal `UnityEngine`, `UnityEditor`, `VRC.SDKBase`, and `VRC.SDK3A` stubs.
    - `PokoApiCheck.Ndmf` (`POKO_NDMF`): 1 / 1 `Editor/Ndmf/PokoNdmfPlugin.cs` against minimal `nadena.dev.ndmf` stubs.
 3. **Executable C# offline and regression tests** (`Tests~/Offline/`, `Tests~/Regression/`)
-   - Links 33 production `.cs` files directly (no copied algorithms).
+   - Links 34 / 79 production `.cs` files directly (no copied algorithms): 31 directly exercised by behavioral tests and 3 linked as transitive compile dependencies (`PokoParameters.cs`, `PokoRanks.cs`, `PokoMoreShaders.cs`).
    - Covers settings and presets (`Default`, `Low`, `Medium`, `High`, cloning, `KeepMmd`), texture sizing/aspect/mipmap/memory/color/block-format math, PNG filter decoding and UnityFS parsing, localization completeness across all 6 languages, resource limits, cache persistence/corruption recovery, report rollback, path normalization, BlendShape clamping, relative animation suffix matching, thin/point UV quad generation, and legacy folder migration.
 4. **VPM listing and release automation tests** (`Tests~/Offline/test_vpm_listing.py`)
    - Exercises `index.json` updates against a local copy of `upstream/gh-pages:index.json` (with a synthetic fallback for shallow clones).

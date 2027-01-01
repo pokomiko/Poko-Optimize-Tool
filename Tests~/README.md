@@ -7,7 +7,7 @@ Nothing in `Tests~/` is imported by Unity or included in release `.zip` or
 ## Layout
 
 - `Offline/`
-  - `PokoOptimizedTool.OfflineTests.csproj` — standalone `.NET 8` test runner (zero NuGet packages) that links 33 production C# files directly from `Runtime/` and `Editor/`.
+  - `PokoOptimizedTool.OfflineTests.csproj` — standalone `.NET 8` test runner (zero NuGet packages) that links 34 production C# files directly from `Runtime/` and `Editor/` (31 directly exercised by tests; 3 transitive compile dependencies: `PokoParameters.cs`, `PokoRanks.cs`, `PokoMoreShaders.cs`).
   - `TestFramework.cs` — minimal attribute-based runner (`[Test]`, `[TestGroup]`, `[Skip]`, JSON and JUnit XML reporting, nonzero exit on failures or zero discovered/matched tests).
   - `UnityMathRuntime.cs` — lightweight math, IEC sRGB, `Hash128`, leak-tracking `NativeArray<T>`, `GraphicsFormatUtility`, and minimal Unity data-holder shells so production code runs outside Unity.
   - `*Tests.cs` — unit and safety suites for settings/presets, texture math, PNG/UnityFS binary parsing, core utilities, and package metadata.
