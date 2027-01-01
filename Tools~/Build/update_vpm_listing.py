@@ -41,6 +41,7 @@ REQUIRED_PACKAGE_FIELDS = (
     "vpmDependencies",
 )
 REQUIRED_LISTING_FIELDS = ("name", "id", "author", "url", "packages")
+INHERITABLE_LINK_FIELDS = ("documentationUrl", "changelogUrl", "licensesUrl")
 FORBIDDEN_URL_TOKENS = ("/api.github.com/", "/releases/draft", "/untagged-")
 
 
@@ -529,6 +530,32 @@ def merge_listing_text(
     existing_versions = packages[package_id]["versions"]
     historical_map = {ver: node.get("zipSHA256") for ver, node in existing_versions.items()}
     versions_before = len(existing_versions)
+
+    # Preserve documentation/changelog/license link fields from the newest existing entry
+    # when package.json omits them (matching existing VPM listing metadata conventions).
+    effective_entry = dict(new_entry)
+    if existing_versions:
+        newest_ver = max(existing_versions.keys(), key=_semver_sort_key)
+        template_entry = existing_versions[newest_ver]
+        missing_links = [
+            (k, template_entry[k])
+            for k in INHERITABLE_LINK_FIELDS
+            if k not in effective_entry and isinstance(template_entry.get(k), str) and template_entry[k]
+        ]
+        if missing_links:
+            rebuilt = {}
+            inserted_links = False
+            for key, value in effective_entry.items():
+                if not inserted_links and key in ("url", "zipSHA256"):
+                    for lk, lv in missing_links:
+                        rebuilt[lk] = lv
+                    inserted_links = True
+                rebuilt[key] = value
+            if not inserted_links:
+                for lk, lv in missing_links:
+                    rebuilt[lk] = lv
+            effective_entry = rebuilt
+    new_entry = effective_entry
 
     if version in existing_versions:
         diffs = _diff_entries(existing_versions[version], new_entry)

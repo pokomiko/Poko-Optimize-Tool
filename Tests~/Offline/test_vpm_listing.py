@@ -217,7 +217,11 @@ class VpmListingUpdateTests(unittest.TestCase):
         before = json.loads(raw_index)
         before_versions = before["packages"][manifest.PACKAGE_ID]["versions"]
         zip_path = os.path.join(self.root, manifest.vpm_zip_name("1.2.3"))
-        sha = _build_minimal_valid_zip(zip_path, "1.2.3")
+        sha = _build_minimal_valid_zip(
+            zip_path,
+            "1.2.3",
+            pkg_override=_make_package_json("1.2.3", drop_fields=("documentationUrl", "changelogUrl", "licensesUrl")),
+        )
         url = _release_url("1.2.3")
 
         res = vpm.update_listing_file(index_path, zip_path, url, repo_slug="pokomiko/Poko-Optimize-Tool")
@@ -242,10 +246,14 @@ class VpmListingUpdateTests(unittest.TestCase):
         for ver, old_entry in before_versions.items():
             self.assertEqual(after["packages"][manifest.PACKAGE_ID]["versions"][ver], old_entry)
 
-        # Actual ZIP SHA-256 recorded.
+        # Actual ZIP SHA-256 recorded and listing link metadata carried over when omitted in package.json.
         new_entry = after["packages"][manifest.PACKAGE_ID]["versions"]["1.2.3"]
         self.assertEqual(new_entry["zipSHA256"], sha)
         self.assertEqual(new_entry["url"], url)
+        latest_old = before_versions[keys[1]]
+        for link_key in ("documentationUrl", "changelogUrl", "licensesUrl"):
+            if link_key in latest_old:
+                self.assertEqual(new_entry.get(link_key), latest_old[link_key])
 
         # Surgical diff: original raw text appears verbatim as suffix after the inserted version block.
         marker = f'        "1.2.2": {{'
