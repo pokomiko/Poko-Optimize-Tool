@@ -5,3 +5,13 @@
 # Packages belong to the releases
 *.unitypackage
 *.unitypackage.meta
+
+# Local build, test, and packaging outputs
+/dist/
+/test-results/
+Tests~/**/bin/
+Tests~/**/obj/
+Tools~/**/bin/
+Tools~/**/obj/
+**/__pycache__/
+*.pyc

@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  offline-checks:
+    name: Offline Validation, Build, and Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Validate package metadata and assembly boundaries
+        id: metadata
+        run: |
+          python3 Tools~/Validation/validate_package.py --repo .
+
+      - name: Build netstandard2.1 and API compatibility checks
+        id: compile
+        run: |
+          dotnet build Tests~/Compatibility/PokoPureCore.NetStandard.csproj -c Release
+          dotnet build Tools~/ApiCheck/PokoApiCheck.Runtime.csproj -c Release
+          dotnet build Tools~/ApiCheck/PokoApiCheck.Editor.csproj -c Release
+          dotnet build Tools~/ApiCheck/PokoApiCheck.Ndmf.csproj -c Release
+
+      - name: Run offline and regression tests (C#)
+        id: tests
+        run: |
+          mkdir -p test-results
+          dotnet run --project Tests~/Offline/PokoOptimizedTool.OfflineTests.csproj -c Release -- \
+            --json test-results/offline-tests.json \
+            --junit test-results/offline-tests.xml
+
+      - name: Run VPM listing and release automation tests (Python)
+        id: vpm_tests
+        run: |
+          mkdir -p test-results
+          python3 Tests~/Offline/test_vpm_listing.py --json test-results/vpm-tests.json
+
+      - name: Package build smoke test and archive validation
+        id: package
+        run: |
+          python3 Tools~/Build/build_packages.py --repo . --out-dir dist
+
+      - name: Write job summary
+        if: always()
+        env:
+          METADATA_STATUS: ${{ steps.metadata.outcome }}
+          COMPILE_STATUS: ${{ steps.compile.outcome }}
+          BUILD_STATUS: ${{ steps.package.outcome }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          python3 Tools~/Validation/write_summary.py \
+            --title "Offline CI Summary" \
+            --package-name "com.poko.optimized-tool" \
+            --commit-sha "$COMMIT_SHA" \
+            --results test-results/offline-tests.json \
+            --vpm-results test-results/vpm-tests.json \
+            --checksums dist/SHA256SUMS.txt \
+            --dist-dir dist \
+            --metadata-status "$METADATA_STATUS" \
+            --compile-status "$COMPILE_STATUS" \
+            --build-status "$BUILD_STATUS"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14

@@ -1,0 +1,423 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Execution mode (build-only dry run or recover-vpm from an existing published release)'
+        type: choice
+        options:
+          - build-only
+          - recover-vpm
+        default: build-only
+      tag:
+        description: 'Release tag (required for recover-vpm; optional override for build-only)'
+        type: string
+        default: ''
+
+permissions: {}
+
+jobs:
+  build:
+    name: Validate, Test, and Build Packages
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'build-only')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+      release_title: ${{ steps.meta.outputs.release_title }}
+      zip_name: ${{ steps.pkg_meta.outputs.zip_name }}
+      zip_sha256: ${{ steps.pkg_meta.outputs.zip_sha256 }}
+      unitypackage_name: ${{ steps.pkg_meta.outputs.unitypackage_name }}
+      artifact_name: ${{ steps.pkg_meta.outputs.artifact_name }}
+      commit_sha: ${{ github.sha }}
+
+    steps:
+      - name: Check out exact ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Validate tag, package metadata, and assembly boundaries
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            TARGET_TAG="$REF_NAME"
+          elif [ -n "$INPUT_TAG" ]; then
+            TARGET_TAG="$INPUT_TAG"
+          else
+            PKG_VER="$(python3 -c 'import json; print(json.load(open("package.json", encoding="utf-8-sig"))["version"])')"
+            TARGET_TAG="v${PKG_VER}"
+          fi
+          python3 Tools~/Validation/validate_package.py \
+            --repo . \
+            --tag "$TARGET_TAG" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Build netstandard2.1 and API compatibility checks
+        id: compile
+        run: |
+          dotnet build Tests~/Compatibility/PokoPureCore.NetStandard.csproj -c Release
+          dotnet build Tools~/ApiCheck/PokoApiCheck.Runtime.csproj -c Release
+          dotnet build Tools~/ApiCheck/PokoApiCheck.Editor.csproj -c Release
+          dotnet build Tools~/ApiCheck/PokoApiCheck.Ndmf.csproj -c Release
+
+      - name: Run offline and regression tests (C#)
+        run: |
+          mkdir -p test-results
+          dotnet run --project Tests~/Offline/PokoOptimizedTool.OfflineTests.csproj -c Release -- \
+            --json test-results/offline-tests.json \
+            --junit test-results/offline-tests.xml
+
+      - name: Run VPM listing and release automation tests (Python)
+        run: |
+          mkdir -p test-results
+          python3 Tests~/Offline/test_vpm_listing.py --json test-results/vpm-tests.json
+
+      - name: Extract changelog release notes
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          python3 Tools~/Build/extract_release_notes.py \
+            --version "$VERSION" \
+            --out dist/release-notes.md \
+            --meta-out dist/release-meta.json
+
+      - name: Build deterministic release packages
+        id: build_pkg
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          python3 Tools~/Build/build_packages.py --repo . --out-dir dist --version "$VERSION"
+
+      - name: Verify archives and checksums against exact tag
+        id: pkg_meta
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          ZIP_NAME="com.poko.optimized-tool-${VERSION}.zip"
+          UP_NAME="Poko.Optimized.Tool.v${VERSION}.unitypackage"
+          ARTIFACT_NAME="poko-release-${VERSION}-${RUN_ID}-${RUN_ATTEMPT}"
+          python3 Tools~/Validation/validate_package.py \
+            --repo . \
+            --tag "$TAG" \
+            --zip "dist/$ZIP_NAME" \
+            --unitypackage "dist/$UP_NAME" \
+            --checksums dist/SHA256SUMS.txt
+          ZIP_SHA="$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "dist/$ZIP_NAME")"
+          {
+            echo "zip_name=$ZIP_NAME"
+            echo "zip_sha256=$ZIP_SHA"
+            echo "unitypackage_name=$UP_NAME"
+            echo "artifact_name=$ARTIFACT_NAME"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Upload validated release bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.pkg_meta.outputs.artifact_name }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-test-results-${{ github.run_id }}-${{ github.run_attempt }}
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Write build stage summary
+        if: always()
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          COMMIT_SHA: ${{ github.sha }}
+          METADATA_STATUS: ${{ steps.meta.outcome }}
+          COMPILE_STATUS: ${{ steps.compile.outcome }}
+          BUILD_STATUS: ${{ steps.pkg_meta.outcome }}
+        run: |
+          python3 Tools~/Validation/write_summary.py \
+            --title "Release Build Summary" \
+            --package-name "com.poko.optimized-tool" \
+            --version "$VERSION" \
+            --tag "$TAG" \
+            --commit-sha "$COMMIT_SHA" \
+            --results test-results/offline-tests.json \
+            --vpm-results test-results/vpm-tests.json \
+            --checksums dist/SHA256SUMS.txt \
+            --dist-dir dist \
+            --metadata-status "$METADATA_STATUS" \
+            --compile-status "$COMPILE_STATUS" \
+            --build-status "$BUILD_STATUS"
+
+  release:
+    name: Create or Verify GitHub Release
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: release-tag-${{ github.ref_name }}
+      cancel-in-progress: false
+    outputs:
+      release_status: ${{ steps.publish.outputs.release_status }}
+      release_url: ${{ steps.publish.outputs.release_url }}
+      zip_asset_url: ${{ steps.publish.outputs.zip_asset_url }}
+      summary_artifact_name: ${{ steps.publish.outputs.summary_artifact_name }}
+
+    steps:
+      - name: Check out release tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Download validated release bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: dist
+
+      - name: Verify downloaded bundle checksums
+        run: |
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+
+      - name: Ensure GitHub Release with validated assets
+        id: publish
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          COMMIT_SHA: ${{ needs.build.outputs.commit_sha }}
+          RELEASE_TITLE: ${{ needs.build.outputs.release_title }}
+          IS_FORK: ${{ github.event.repository.fork }}
+          IS_PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          EXTRA_ARGS=()
+          if [ "$IS_FORK" = "true" ]; then
+            EXTRA_ARGS+=(--draft)
+          fi
+          if [ "$IS_PRERELEASE" = "true" ]; then
+            EXTRA_ARGS+=(--prerelease)
+          fi
+          python3 Tools~/Build/ensure_github_release.py \
+            --repo "$REPO" \
+            --tag "$TAG" \
+            --commit-sha "$COMMIT_SHA" \
+            --title "$RELEASE_TITLE" \
+            --notes-file dist/release-notes.md \
+            --dist-dir dist \
+            --checksums-file dist/SHA256SUMS.txt \
+            --summary-out release-summary.json \
+            "${EXTRA_ARGS[@]}"
+          export SUMMARY_ARTIFACT_NAME="release-summary-${VERSION}-${RUN_ID}-${RUN_ATTEMPT}"
+          python3 -c 'import json, os; d = json.load(open("release-summary.json", encoding="utf-8")); f = open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8"); [f.write(k + "=" + str(d[v]) + "\n") for k, v in (("release_status", "status"), ("release_url", "html_url"), ("zip_asset_url", "zip_asset_url"))]; f.write("summary_artifact_name=" + os.environ["SUMMARY_ARTIFACT_NAME"] + "\n"); f.close()'
+
+      - name: Upload release summary artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-summary-${{ needs.build.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release-summary.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Write release stage summary
+        if: always()
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+          COMMIT_SHA: ${{ needs.build.outputs.commit_sha }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          python3 Tools~/Validation/write_summary.py \
+            --title "GitHub Release Stage Summary" \
+            --package-name "com.poko.optimized-tool" \
+            --version "$VERSION" \
+            --tag "$TAG" \
+            --commit-sha "$COMMIT_SHA" \
+            --results "" \
+            --checksums dist/SHA256SUMS.txt \
+            --dist-dir dist \
+            --build-status "$BUILD_RESULT" \
+            --release-summary release-summary.json
+
+  update-vpm:
+    name: Update VPM Listing and Verify GitHub Pages
+    needs: [build, release]
+    if: >-
+      always() &&
+      !cancelled() &&
+      !github.event.repository.fork &&
+      (
+        (github.event_name == 'push' && needs.build.result == 'success' && needs.release.result == 'success' && needs.build.outputs.prerelease == 'false') ||
+        (github.event_name == 'workflow_dispatch' && inputs.mode == 'recover-vpm')
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      pages: write
+    concurrency:
+      group: vpm-listing-gh-pages
+      cancel-in-progress: false
+
+    steps:
+      - name: Check out VPM tooling
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+
+      - name: Download validated release bundle (tag push)
+        if: github.event_name == 'push'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact_name }}
+          path: dist
+
+      - name: Download release summary artifact (tag push)
+        if: github.event_name == 'push'
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.release.outputs.summary_artifact_name }}
+          path: .
+
+      - name: Resolve release ZIP from artifact or existing release
+        id: asset
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BUILD_TAG: ${{ needs.build.outputs.tag }}
+          BUILD_VERSION: ${{ needs.build.outputs.version }}
+          BUILD_ZIP_NAME: ${{ needs.build.outputs.zip_name }}
+          BUILD_ZIP_SHA: ${{ needs.build.outputs.zip_sha256 }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ]; then
+            (cd dist && sha256sum -c SHA256SUMS.txt)
+            ZIP_PATH="dist/$BUILD_ZIP_NAME"
+            DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${BUILD_TAG}/${BUILD_ZIP_NAME}"
+            {
+              echo "tag=$BUILD_TAG"
+              echo "version=$BUILD_VERSION"
+              echo "zip_path=$ZIP_PATH"
+              echo "zip_sha256=$BUILD_ZIP_SHA"
+              echo "download_url=$DOWNLOAD_URL"
+            } >> "$GITHUB_OUTPUT"
+          else
+            if [ -z "$INPUT_TAG" ]; then
+              echo "error: input 'tag' is required for mode=recover-vpm" >&2
+              exit 1
+            fi
+            python3 Tools~/Build/recover_vpm_from_release.py \
+              --repo "$REPO" \
+              --tag "$INPUT_TAG" \
+              --work-dir recover-dist \
+              --summary-out recover-summary.json
+            python3 -c 'import json, os; d = json.load(open("recover-summary.json", encoding="utf-8")); f = open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8"); [f.write(k + "=" + str(d[k]) + "\n") for k in ("tag", "version", "zip_path", "zip_sha256", "download_url")]; f.close()'
+          fi
+
+      - name: Update index.json on gh-pages
+        id: publish_vpm
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ZIP_PATH: ${{ steps.asset.outputs.zip_path }}
+          DOWNLOAD_URL: ${{ steps.asset.outputs.download_url }}
+          VERSION: ${{ steps.asset.outputs.version }}
+        run: |
+          python3 Tools~/Build/publish_vpm_listing.py \
+            --remote-url "https://github.com/${REPO}.git" \
+            --branch gh-pages \
+            --zip "$ZIP_PATH" \
+            --download-url "$DOWNLOAD_URL" \
+            --repo-slug "$REPO" \
+            --expected-version "$VERSION" \
+            --summary-out vpm-publish-summary.json
+
+      - name: Trigger GitHub Pages build and verify live VPM listing
+        id: verify_live
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 Tools~/Build/verify_vpm_live.py \
+            --trigger-pages \
+            --repo "$REPO" \
+            --publish-summary vpm-publish-summary.json \
+            --summary-out vpm-live-summary.json
+
+      - name: Upload VPM summaries
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vpm-summary-${{ steps.asset.outputs.version || github.run_id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            vpm-publish-summary.json
+            vpm-live-summary.json
+            recover-summary.json
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Write VPM deployment summary
+        if: always()
+        env:
+          TAG: ${{ steps.asset.outputs.tag }}
+          VERSION: ${{ steps.asset.outputs.version }}
+          COMMIT_SHA: ${{ needs.build.outputs.commit_sha || github.sha }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          python3 Tools~/Validation/write_summary.py \
+            --title "VPM Listing & GitHub Pages Summary" \
+            --package-name "com.poko.optimized-tool" \
+            --version "$VERSION" \
+            --tag "$TAG" \
+            --commit-sha "$COMMIT_SHA" \
+            --results "" \
+            --build-status "$BUILD_RESULT" \
+            --release-summary release-summary.json \
+            --vpm-publish-summary vpm-publish-summary.json \
+            --vpm-live-summary vpm-live-summary.json

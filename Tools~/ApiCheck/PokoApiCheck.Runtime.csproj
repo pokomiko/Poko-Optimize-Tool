@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Offline API compatibility check for PokoOptimizedTool.Runtime (3/3 source files).
+    Compiles ONLY against UnityEngine and VRC.SDKBase stubs; no UnityEditor or NDMF types exist
+    here, enforcing the Runtime asmdef boundary at compile time.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>PokoOptimizedTool.Runtime</AssemblyName>
+    <RootNamespace>PokoOptimizedTool</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Deterministic>true</Deterministic>
+    <NoWarn>CS0067;CS0169;CS0649;CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Stubs\UnityEngineStubs.cs" />
+    <Compile Include="Stubs\VrcSdkBaseStubs.cs" />
+    <Compile Include="..\..\Runtime\**\*.cs" Link="Runtime\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>
