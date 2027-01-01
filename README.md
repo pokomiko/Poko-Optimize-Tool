@@ -154,6 +154,13 @@ The pictures show version 1.2.0 with the Quest version of Ciel. For the list, pr
 
 ## Features
 
+### Simple and Advanced
+
+- **Simple** shows the avatar, the preset, one button and the result. **Excluded objects and textures** and **Outfit** are there as well, folded until you need them. What can stop an upload is always shown.
+- **Advanced** has everything: also **How to use it**, Benchmark, all details of the result, and a switch for every option.
+
+New users start with Simple. Switch between them at the top of the window. Settings made in Advanced stay active in Simple.
+
 ### Two ways to use it
 
 - **Create Clone Avatar** makes a separate avatar named `Name (Optimized)` next to the original. You can look at it, test it and upload it.
@@ -194,9 +201,12 @@ Textures stay as sharp in High as in Medium.
 
 - **Outfit** optimizes a single outfit, from the avatar or from a `.prefab` file. It has its own preset, and the original outfit is not changed.
 - **Result** shows the numbers before and after, everything that was done, and what was left alone and why.
+- **Compare the look** shows pictures before and after with a line to drag between them, from the front, of the face and from behind.
 - **Benchmark** compares CPU, GPU and texture memory of two avatars.
 - **Performance Rank** shows the VRChat rank of the avatar, from Excellent to Very Poor, for every category.
 - **Recommended** shows how close textures, polygons, PhysBones and Synced Parameters are to the recommended values.
+- **File size** shows how large the avatar file of the last build is, next to the most that VRChat takes. Before the first build both sizes are estimates.
+- **Heaviest parts** lists every outfit and mesh by its textures or polygons, so you can see where the most can be saved. Untick parts to see how light the avatar would be without them.
 
 ### When something goes wrong
 
@@ -276,9 +286,9 @@ Keep exactly this folder name and place. The tool stores the files of your clone
 
 1. Open **Tools > Poko Optimized Tool** and drag your avatar from the scene into the **Avatar** field.
 2. Choose a **Preset**.
-3. Choose **How to use it**: Create Clone Avatar or Apply on Upload.
+3. The simple view creates a clone. For Apply on Upload, switch to **Advanced** and choose it in **How to use it**.
 4. Press **Create Clone Avatar**. Apply on Upload is active as soon as you choose it; there, **Preview** is optional and shows beforehand what the upload will do.
-5. Look at the **Result**, and try all outfits and menus once.
+5. Look at the **Result**, drag the line in **Compare the look**, and try all outfits and menus once.
 6. Upload with the VRChat SDK as usual:
    - With **Create Clone Avatar**, upload the clone. It becomes a new avatar unless you turn on **Keep the avatar ID on the clone**.
    - With **Apply on Upload**, upload the original. The preview clone does not have to be uploaded.

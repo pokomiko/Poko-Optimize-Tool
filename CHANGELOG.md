@@ -2,6 +2,19 @@
 
 Small changes and fixes raise the last number (1.0.0 to 1.0.1), many new functions raise the middle one (1.0.0 to 1.1.0). The number is shown at the top right of the window.
 
+## 1.2.1 - 2027-01-01
+
+**What's Changed**
+
+- New: **Simple** and **Advanced** view. Simple shows the avatar, the preset, one button and the result, with excluded objects and single outfits in two folded cards. What can stop an upload is always shown, and settings made in Advanced stay active. New users start with Simple; if you have used the tool before, the window opens in Advanced as you know it.
+- New: **Compare the look** in the Result shows pictures of the avatar before and after with a line to drag between them, from the front, of the face and from behind. The pictures are taken when a clone is created and show what was switched on in the scene.
+- New: **Heaviest parts** lists every outfit and every other mesh of the avatar with its textures and polygons, the heaviest first, so you can see where the most can be saved. Click a line to select the part. An outfit is also put into the **Outfit** card. Untick parts to see how light the avatar would be without them; nothing is deleted.
+- New: **File size** shows how large the avatar file is, next to the most that VRChat takes: 200 MB to download and 500 MB uncompressed on the PC, 10 MB and 40 MB on Quest and phones. The numbers come from the last build with the VRChat SDK. Before the first one, both sizes are estimates.
+- Faster: the first clone of an avatar takes about 20 to 40 % less time, and the first upload with **Apply on Upload** about 15 % less. Image files are now read on all cores, and versions of a texture that can not win are no longer tried.
+- Fixed: after the avatar was moved or turned in the scene, and for some textures also after a restart of Unity, everything that was already measured was measured again. The next clone is now quick wherever the avatar stands.
+- Fixed: on Quest and phones, merging PhysBones could lift an avatar with 64 PhysBone transforms over that limit, and VRChat then switches off all of them. Merging now stops before the limit.
+- Fixed: the numbers, limits and rank in the window stayed the same when something on the avatar was deleted, added or exchanged. They are now counted again by themselves.
+
 ## 1.2.0 - 2026-12-31
 
 **What's Changed**
