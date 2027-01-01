@@ -6,21 +6,7 @@ Small changes and fixes raise the last number (1.0.0 to 1.0.1), many new functio
 
 **What's Changed**
 
-How much lighter an avatar gets depends on what is on it. Measured before and after these changes:
-
-| | Better by | Measured with |
-|---|---|---|
-| Material slots | **47 %** fewer | Test avatars with many accessories that Modular Avatar or VRCFury add, High |
-| Meshes | **44 %** fewer | The same test avatars, High |
-| FX layers | **54 %** fewer (13 to 6) | A test avatar with 8 toggles of Modular Avatar |
-| FX layers | **7 %** fewer (67 to 62) | A large real avatar with 5 of these toggles, Medium |
-| PhysBones | **29 %** fewer | Test avatars where about a quarter of the PhysBones is off for good |
-| Texture memory | **23 %** and **13 %** less | Two real avatars with AudioLink on all lilToon materials, Medium |
-| One opaque texture | **50 %** less | Only textures that look the same as DXT1, one of six in the test |
-
-An avatar with none of these stays about as light as with 1.2.3.
-
-Creating a clone again is also faster:
+Creating a clone again is faster than with 1.2.3:
 
 | | 1.2.3 | 1.2.4 | Faster by |
 |---|---:|---:|---:|
