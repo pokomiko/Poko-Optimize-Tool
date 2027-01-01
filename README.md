@@ -21,6 +21,8 @@
 <p align="center">
   <a href="#concept">Concept</a> ·
   <a href="#preview">Preview</a> ·
+  <a href="#what-makes-the-avatar-heavy">File size</a> ·
+  <a href="#simple-and-advanced">Simple and Advanced</a> ·
   <a href="#quest-support">Quest</a> ·
   <a href="https://pokomiko.github.io/Poko-Optimize-Tool/">Add to VCC</a> ·
   <a href="../../releases/latest">Download</a> ·
@@ -106,6 +108,44 @@ The window of version 1.1.0 with an example avatar that has two outfits, before 
 
 Measured in the Unity Editor with an NVIDIA GeForce RTX 4090. Your numbers depend on your avatar and your computer.
 
+## What makes the avatar heavy
+
+The **Avatar** card in the **Advanced** view shows how large the avatar file is and which parts need the most, before you upload.
+
+### File size
+
+How large the avatar file is, next to the most that VRChat takes: 200 MB to download and 500 MB uncompressed on the PC, 10 MB and 40 MB on Quest and phones.
+
+<p align="center">
+  <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/file-size.png" alt="File size of the avatar: about 134 of 200 MB to download and about 324 of 500 MB uncompressed, marked as an estimate">
+</p>
+
+The numbers come from the last build with the VRChat SDK. Before the first one, both are marked as **Estimate**. In the **Simple** view they are shown when the file is too large.
+
+### Heaviest parts
+
+Every outfit and every other mesh of the avatar, the heaviest first. Choose **Texture (MB)** or **Triangles** to sort the list.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>By textures</b><br>
+      Which outfit needs the most texture memory.<br><br>
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/heaviest-textures.png" alt="Heaviest parts sorted by textures: EclatAndCrumb with 60.8 MB is first, 13 % of the avatar">
+    </td>
+    <td width="50%" valign="top">
+      <b>By triangles</b><br>
+      Which outfit has the most polygons.<br><br>
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/heaviest-triangles.png" alt="Heaviest parts sorted by triangles: KirakiraShootingStar with 151,946 is first, 19 % of the avatar">
+    </td>
+  </tr>
+</table>
+
+- **Click a line** to select the part in the scene. An outfit is also put into the **Outfit** card, ready to be optimized by itself.
+- **Untick parts** to see how light the avatar would be without them. Nothing is deleted.
+
+The pictures show version 1.2.1 with Ciel for the PC and many outfits.
+
 ## Quest support
 
 The tool also works on avatars for **Quest and phones**. It recognizes them by itself, judges them by the right limits, and tells you what VRChat would switch off there, before you upload.
@@ -155,6 +195,23 @@ The pictures show version 1.2.0 with the Quest version of Ciel. For the list, pr
 ## Features
 
 ### Simple and Advanced
+
+Choose how much you want to see, with the switch at the top of the window.
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <b>Simple</b><br>
+      The avatar, the preset, one button and the result.<br><br>
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/view-simple.png" alt="Simple view: avatar with rank and recommended values, three presets, and the button Create Clone Avatar">
+    </td>
+    <td width="50%" valign="top">
+      <b>Advanced</b><br>
+      All numbers, File size, Heaviest parts and every option.<br><br>
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/view-advanced.png" alt="Advanced view: avatar with all numbers, file size and heaviest parts, then the presets and How to use it">
+    </td>
+  </tr>
+</table>
 
 - **Simple** shows the avatar, the preset, one button and the result. **Excluded objects and textures** and **Outfit** are there as well, folded until you need them. What can stop an upload is always shown.
 - **Advanced** has everything: also **How to use it**, Benchmark, all details of the result, and a switch for every option.
