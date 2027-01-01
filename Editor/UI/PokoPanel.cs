@@ -619,13 +619,13 @@ namespace PokoOptimizedTool
         /// <summary>Other optimizers get some steps for themselves, and what they do is missing in the numbers of this panel.</summary>
         void Others()
         {
-            if (_simple) return;
             // an object can be deleted a moment before the list is made again
-            if (_others.Count > 0) Listed(T("ui.others"), S.Yellow, "console.warnicon.sml", _others, o => (o.Object, o.Name, T("other." + o.Kind), o.Name + (o.Object ? "  ·  " + o.Object.name : "") + "\n\n" + T("tip.other." + o.Kind)));
+            if (!_simple && _others.Count > 0) Listed(T("ui.others"), S.Yellow, "console.warnicon.sml", _others, o => (o.Object, o.Name, T("other." + o.Kind), o.Name + (o.Object ? "  ·  " + o.Object.name : "") + "\n\n" + T("tip.other." + o.Kind)));
             // the textures that are shrunk here are on the exception list of Avatar Compressor, see PokoUpload.ExcludeFromCompressor
             var options = Settings.Options;
             if (!options.FitTextures && !options.ShrinkTextures || _others.All(x => x.Kind != "lac")) return;
-            S.Message(T("ui.lacSize"), S.Yellow, "console.warnicon.sml");
+            // how to change it is only of use where the options are
+            S.Message(_simple ? T("ui.lacSize").Split('\n')[0] : T("ui.lacSize"), S.Yellow, "console.warnicon.sml");
             GUILayout.Space(6);
         }
 

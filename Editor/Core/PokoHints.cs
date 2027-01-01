@@ -23,7 +23,7 @@ namespace PokoOptimizedTool
         public string Tip => Path + "\n\n" + PokoText.Format("tip.hint." + Kind, Info);
     }
 
-    /// <summary>Mistakes in the avatar itself that make menus behave in a strange way, with or without this tool.</summary>
+    /// <summary>Mistakes in the avatar itself that make menus or meshes behave in a strange way, with or without this tool.</summary>
     internal static class PokoHints
     {
         public static List<PokoHint> Find(GameObject avatar)
@@ -31,6 +31,7 @@ namespace PokoOptimizedTool
             var hints = new List<PokoHint>();
             Twins(avatar, hints);
             Defaults(avatar, hints);
+            Bones(avatar, hints);
             return hints;
         }
 
@@ -78,6 +79,33 @@ namespace PokoOptimizedTool
                 var few = on.Count <= off.Count ? on : off;
                 var names = string.Join("\n", few.Take(most).Select(n => "• " + n)) + (few.Count > most ? "\n+" + (few.Count - most) : "");
                 hints.Add(new PokoHint { Object = c, Name = c.name, Path = AssetDatabase.GetAssetPath(c), Kind = "defaults", Info = new object[] { on.Count, off.Count, few == on ? "On" : "Off", names } });
+            }
+        }
+
+        /// <summary>Meshes that need bones which are gone. Empty places in the list that no vertex uses do no harm.</summary>
+        static void Bones(GameObject avatar, List<PokoHint> hints)
+        {
+            foreach (var r in avatar.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+            {
+                var mesh = r.sharedMesh;
+                if (!mesh || mesh.bindposes.Length == 0) continue;
+                var bones = r.bones;
+                if (bones.Length >= mesh.bindposes.Length && bones.All(b => b) || PokoStats.EditorOnly(r.transform, avatar.transform)) continue;
+                var missing = new HashSet<int>();
+                int points = 0, at = 0;
+                var weights = mesh.GetAllBoneWeights();
+                foreach (var count in mesh.GetBonesPerVertex())
+                {
+                    var hit = false;
+                    for (var end = at + count; at < end; at++)
+                    {
+                        var w = weights[at];
+                        if (w.weight <= 0 || w.boneIndex < bones.Length && bones[w.boneIndex]) continue;
+                        missing.Add(w.boneIndex); hit = true;
+                    }
+                    if (hit) points++;
+                }
+                if (missing.Count > 0) hints.Add(new PokoHint { Object = r.gameObject, Name = r.name, Path = AnimationUtility.CalculateTransformPath(r.transform, avatar.transform), Kind = "bones", Info = new object[] { missing.Count, points } });
             }
         }
 

@@ -155,6 +155,7 @@ namespace PokoOptimizedTool
                     });
                     if (result.Problem) S.Message(T("ui.bench.problem"), S.Yellow, "console.warnicon.sml");
                     if (result.Late.Length > 0) S.Message(PokoText.Format("ui.bench.late", result.Late), S.Blue, "console.infoicon.sml");
+                    if (result.Compressor && result.Texture.After > result.Texture.Before) S.Message(T("ui.lacSize"), S.Yellow, "console.warnicon.sml");
                     if (result.Compressor) S.Message(T("ui.bench.compressor"), S.Blue, "console.infoicon.sml");
                     GUILayout.Space(4);
                 }

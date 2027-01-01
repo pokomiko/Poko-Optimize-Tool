@@ -1,7 +1,7 @@
 {
   "name": "com.poko.optimized-tool",
   "displayName": "Poko Optimized Tool",
-  "version": "1.2.3",
+  "version": "1.2.4",
   "license": "MIT",
   "author": { "name": "pokomiko" },
   "unity": "2022.3",

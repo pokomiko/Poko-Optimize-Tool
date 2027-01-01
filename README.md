@@ -640,8 +640,8 @@ Both are done during the upload, after Modular Avatar and VRCFury have added the
       <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-medium.png" height="20" alt="Medium"> <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-high.png" height="20" alt="High">
     </td>
     <td valign="top">
-      Simple layers of the FX animator become one layer with a <b>Direct Blend Tree</b>: on/off switches, and layers that pick one of several things, such as a nail color. Only layers that depend on nothing but the present value of their parameters are merged. With <b>Keep MMD dances working</b> on, the first three layers stay in place.<br><br>
-      FX アニメーターの単純なレイヤーを、<b>Direct Blend Tree</b> を使った1つのレイヤーにまとめます。オン/オフの切り替えと、ネイルの色のように複数から1つを選ぶものが対象です。パラメーターの現在の値だけで結果が決まるレイヤーだけを統合します。<b>MMD ダンスに対応したままにする</b>がオンなら、最初の3つのレイヤーはそのままです。
+      Simple layers of the FX animator become one layer with a <b>Direct Blend Tree</b>: on/off switches, and layers that pick one of several things, such as a nail color. Only layers that depend on nothing but the present value of their parameters are merged. Object toggles of Modular Avatar count as well. With <b>Keep MMD dances working</b> on, the first three layers stay in place.<br><br>
+      FX アニメーターの単純なレイヤーを、<b>Direct Blend Tree</b> を使った1つのレイヤーにまとめます。オン/オフの切り替えと、ネイルの色のように複数から1つを選ぶものが対象です。パラメーターの現在の値だけで結果が決まるレイヤーだけを統合します。Modular Avatar の Object Toggle も対象です。<b>MMD ダンスに対応したままにする</b>がオンなら、最初の3つのレイヤーはそのままです。
     </td>
   </tr>
   <tr>
@@ -851,7 +851,7 @@ Try all outfits and menus once after the upload, above all when several optimize
 
 ### Found a wrinkle? · シワを見つけたら
 
-Put the object into **Excluded objects and textures**, or choose a lower preset, and create the clone again. Poko also points out problems of the avatar itself, such as objects with the same name that an animation can not reach, and mixed **Write Defaults**.<br>そのオブジェクトを**除外するオブジェクトとテクスチャ**に入れるか、低いプリセットを選んで、クローンを作り直してみてください。同じ名前のためアニメーションが届かないオブジェクトや、**Write Defaults** の混在など、アバター自体の問題もお知らせします。
+Put the object into **Excluded objects and textures**, or choose a lower preset, and create the clone again. Poko also points out problems of the avatar itself, such as objects with the same name that an animation can not reach, meshes whose bones are missing, and mixed **Write Defaults**.<br>そのオブジェクトを**除外するオブジェクトとテクスチャ**に入れるか、低いプリセットを選んで、クローンを作り直してみてください。同じ名前のためアニメーションが届かないオブジェクト、ボーンがなくなったメッシュ、**Write Defaults** の混在など、アバター自体の問題もお知らせします。
 
 Still there? Press **Debug**, then **Copy**, and paste the text into an [issue](../../issues).<br>それでも直らないときは、**Debug**、**Copy** の順に押し、その内容を [Issue](../../issues) に貼り付けてください。
 
@@ -878,6 +878,8 @@ Poko learned a lot from these projects, all under the MIT License. Thank you to 
 Fonts: [Mitr](https://github.com/cadsondemak/mitr), [M PLUS Rounded 1c](https://fonts.google.com/specimen/M+PLUS+Rounded+1c), [Jua](https://fonts.google.com/specimen/Jua) and [ZCOOL KuaiLe](https://github.com/googlefonts/zcool-kuaile).
 
 None of these authors are involved in this tool or responsible for it. Poko Optimized Tool is not affiliated with VRChat Inc.<br>これらの作者はこのツールに関与しておらず、責任も負いません。Poko Optimized Tool は VRChat Inc. とは関係ありません。
+
+Two people helped with Poko itself. Thank you to [overgodev](https://github.com/overgodev), who found many places where an avatar could still get lighter and wrote tests for them, and to [awakenginexe](https://github.com/awakenginexe), who put the Thai tone marks in their place and made the automatic tests and releases.<br>Poko 本体の開発を手伝ってくれた方もいます。アバターをさらに軽くできるところをたくさん見つけてテストも書いてくれた [overgodev](https://github.com/overgodev) さん、タイ語の声調記号の位置を直し、自動テストと自動リリースを作ってくれた [awakenginexe](https://github.com/awakenginexe) さん、ありがとうございます。
 
 <a name="license"></a>
 

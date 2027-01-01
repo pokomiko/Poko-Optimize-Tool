@@ -318,9 +318,10 @@ namespace PokoOptimizedTool
             var d = new Dictionary<Transform, int>();
             var a = _o.Root.GetComponent<Animator>();
             if (!a || !a.avatar || !a.avatar.isHuman) return d;
+            var named = _o.Root.GetComponentsInChildren<Transform>(true).ToLookup(t => t.name);
             foreach (var b in a.avatar.humanDescription.human)
                 if (b.humanName.StartsWith("Left", StringComparison.Ordinal) || b.humanName.StartsWith("Right", StringComparison.Ordinal))
-                    foreach (var t in _o.Root.GetComponentsInChildren<Transform>(true)) if (t.name == b.boneName) d[t] = b.humanName[0] == 'L' ? -1 : 1;
+                    foreach (var t in named[b.boneName]) d[t] = b.humanName[0] == 'L' ? -1 : 1;
             return d;
         }
 

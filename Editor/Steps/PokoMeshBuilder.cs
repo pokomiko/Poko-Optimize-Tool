@@ -264,6 +264,8 @@ namespace PokoOptimizedTool
                 return b;
             }
             var data = new List<(byte[] per, BoneWeight1[] all, int[] start, Matrix4x4[] bind)>();
+            // the new place of every bone of a part, so that it is only looked up once and not for every weight
+            var places = parts.Select(p => Enumerable.Repeat(-1, p.Rigid ? 1 : p.Bones.Length).ToArray()).ToArray();
             for (var p = 0; p < parts.Count; p++)
             {
                 if (parts[p].Rigid) { data.Add(default); continue; }
@@ -277,14 +279,20 @@ namespace PokoOptimizedTool
             for (var i = 0; i < map.Count; i++)
             {
                 var part = parts[map[i].part];
-                if (part.Rigid) { outAll.Add(new BoneWeight1 { boneIndex = Bone(part.Rigid, Matrix4x4.identity), weight = 1 }); outPer[i] = 1; continue; }
+                var place = places[map[i].part];
+                if (part.Rigid)
+                {
+                    if (place[0] < 0) place[0] = Bone(part.Rigid, Matrix4x4.identity);
+                    outAll.Add(new BoneWeight1 { boneIndex = place[0], weight = 1 }); outPer[i] = 1; continue;
+                }
                 var d = data[map[i].part];
                 byte kept = 0;
                 for (var k = 0; k < d.per[map[i].vertex]; k++)
                 {
                     var w = d.all[d.start[map[i].vertex] + k];
                     if (w.weight <= 0 && k > 0) continue;
-                    outAll.Add(new BoneWeight1 { boneIndex = Bone(part.Bones[w.boneIndex], d.bind[w.boneIndex]), weight = w.weight });
+                    if (place[w.boneIndex] < 0) place[w.boneIndex] = Bone(part.Bones[w.boneIndex], d.bind[w.boneIndex]);
+                    outAll.Add(new BoneWeight1 { boneIndex = place[w.boneIndex], weight = w.weight });
                     kept++;
                 }
                 outPer[i] = kept;

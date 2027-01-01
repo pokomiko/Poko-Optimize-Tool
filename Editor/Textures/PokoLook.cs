@@ -18,6 +18,8 @@ namespace PokoOptimizedTool
         const int Size = 512, Block = 8;
         /// <summary>Largest allowed difference of an 8x8 pixel block, of 255. Below this nothing can be seen.</summary>
         const float Limit = 6f;
+        /// <summary>The same when differences in both directions do not cancel each other out. Higher, because edges that move by less than a pixel count here.</summary>
+        const float LimitOfAll = 8f;
         static readonly Vector3[] Views = { new Vector3(0, 0, 1), new Vector3(.9f, .25f, .5f), new Vector3(-.3f, -.1f, -1), new Vector3(-1, .1f, .2f) };
 
         internal sealed class Shots { public Bounds Frame; public readonly List<Color32[]> Images = new List<Color32[]>(); }
@@ -277,7 +279,10 @@ namespace PokoOptimizedTool
             return b;
         }
 
-        /// <summary>The largest difference between two sets, averaged over small blocks.</summary>
+        /// <summary>
+        /// The largest difference between two sets, averaged over small blocks. Once with the sign, so that only a real change of the color is left, and once without it,
+        /// because a block with the same pixels at other places has the same color. The second one is scaled, so both can be compared with <see cref="Limit"/>.
+        /// </summary>
         public float Compare(Shots a, Shots b) => Compare(a, b, out _);
 
         /// <param name="place">The block with this difference: number of the picture, left and lower border.</param>
@@ -291,14 +296,16 @@ namespace PokoOptimizedTool
                 for (var by = 0; by < Size; by += Block)
                     for (var bx = 0; bx < Size; bx += Block)
                     {
-                        int r = 0, g = 0, l = 0;
+                        int r = 0, g = 0, l = 0, all = 0;
                         for (var py = 0; py < Block; py++)
                             for (var px = 0; px < Block; px++)
                             {
                                 var p = (by + py) * Size + bx + px;
-                                r += x[p].r - y[p].r; g += x[p].g - y[p].g; l += x[p].b - y[p].b;
+                                int dr = x[p].r - y[p].r, dg = x[p].g - y[p].g, dl = x[p].b - y[p].b;
+                                r += dr; g += dg; l += dl;
+                                all += Math.Max(Math.Abs(dr), Math.Max(Math.Abs(dg), Math.Abs(dl)));
                             }
-                        var d = Mathf.Max(Mathf.Abs(r), Mathf.Max(Mathf.Abs(g), Mathf.Abs(l))) / (float)(Block * Block);
+                        var d = Mathf.Max(Mathf.Max(Mathf.Abs(r), Mathf.Max(Mathf.Abs(g), Mathf.Abs(l))), all * (Limit / LimitOfAll)) / (Block * Block);
                         if (d > worst) { worst = d; place = new Vector3Int(i, bx, by); }
                     }
             }

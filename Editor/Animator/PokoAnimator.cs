@@ -155,11 +155,53 @@ namespace PokoOptimizedTool
             if (_numbers.TryGetValue(key, out var n)) return n;
             _numbers[key] = n = _curves.Count;
             _curves.Add(b);
-            _exists.Add(AnimationUtility.GetAnimatedObject(_o.Root, b));
+            _exists.Add(AnimationUtility.GetAnimatedObject(_o.Root, b) && !IsUnread(b));
             return n;
         }
 
-        /// <summary>What a clip changes on this avatar. Curves for objects that do not exist have no effect.</summary>
+        /// <summary>
+        /// True for a parameter that a clip writes and nothing ever reads. Modular Avatar notes in such a parameter whether an object is on, and only
+        /// needs it when something else depends on that object.
+        /// </summary>
+        bool IsUnread(EditorCurveBinding b)
+        {
+            if (b.type != typeof(Animator) || b.path.Length > 0) return false;
+            if (_unread == null)
+            {
+                _unread = new HashSet<string>(Controllers().SelectMany(c => c.parameters).Select(p => p.name));
+                _unread.ExceptWith(ReadIn(Controllers()));
+                _unread.RemoveWhere(n => _o.Usage.IsNamedInComponent(n));
+                if (_avatar.expressionParameters && _avatar.expressionParameters.parameters != null) _unread.ExceptWith(_avatar.expressionParameters.parameters.Select(p => p.name));
+            }
+            return _unread.Contains(b.propertyName);
+        }
+        HashSet<string> _unread;
+
+        /// <summary>Parameters that the layers of these controllers use, and everything that a state behaviour names.</summary>
+        HashSet<string> ReadIn(IEnumerable<AnimatorController> controllers)
+        {
+            var read = new HashSet<string> { One };
+            foreach (var c in Controllers()) foreach (var b in c.layers.SelectMany(l => Behaviours(l.stateMachine))) read.UnionWith(Strings(b));
+            foreach (var m in controllers.SelectMany(c => c.layers).Select(l => l.stateMachine))
+            {
+                read.UnionWith(Transitions(m).SelectMany(t => t.conditions).Select(c => c.parameter));
+                foreach (var s in States(m))
+                {
+                    if (s.speedParameterActive) read.Add(s.speedParameter);
+                    if (s.timeParameterActive) read.Add(s.timeParameter);
+                    if (s.mirrorParameterActive) read.Add(s.mirrorParameter);
+                    if (s.cycleOffsetParameterActive) read.Add(s.cycleOffsetParameter);
+                    foreach (var t in Trees(s.motion))
+                    {
+                        if (t.blendType != BlendTreeType.Direct) { read.Add(t.blendParameter); if (t.blendType != BlendTreeType.Simple1D) read.Add(t.blendParameterY); }
+                        else foreach (var x in t.children) read.Add(x.directBlendParameter);
+                    }
+                }
+            }
+            return read;
+        }
+
+        /// <summary>What a clip changes on this avatar. Curves for objects that do not exist, and for parameters that nothing reads, have no effect.</summary>
         int[] Live(AnimationClip c)
         {
             if (!_live.TryGetValue(c, out var l)) _live[c] = l = _o.CurvesOf(c).Concat(AnimationUtility.GetObjectReferenceCurveBindings(c)).Select(Number).Where(n => _exists[n]).ToArray();
@@ -178,11 +220,14 @@ namespace PokoOptimizedTool
         bool IsConstant(AnimationClip c)
         {
             if (_constant.TryGetValue(c, out var known)) return known;
-            return _constant[c] = AnimationUtility.GetObjectReferenceCurveBindings(c).Length == 0 && _o.CurvesOf(c).All(b =>
-            {
-                var k = AnimationUtility.GetEditorCurve(c, b).keys;
-                return k.Length > 0 && k.All(x => x.value == k[0].value && (k.Length == 1 || Flat(x)));
-            });
+            return _constant[c] = AnimationUtility.GetObjectReferenceCurveBindings(c).Length == 0 && _o.CurvesOf(c).All(b => Constant(c, b) != null);
+        }
+
+        /// <summary>The value of a curve that never changes.</summary>
+        static float? Constant(AnimationClip c, EditorCurveBinding b)
+        {
+            var k = AnimationUtility.GetEditorCurve(c, b).keys;
+            return k.Length > 0 && k.All(x => x.value == k[0].value && (k.Length == 1 || Flat(x))) ? k[0].value : (float?)null;
         }
         static bool Flat(Keyframe k) => (k.inTangent == 0 || float.IsInfinity(k.inTangent)) && (k.outTangent == 0 || float.IsInfinity(k.outTangent));
 
@@ -462,7 +507,7 @@ namespace PokoOptimizedTool
                 var complete = s.motion is BlendTree
                     // without write defaults, a tree with gaps gets closer to its other motions in every frame
                     ? ends.Length == 1 && s.writeDefaultValues || Trees(s.motion).All(x => x.children.All(c => c.motion)) && clips.All(c => bindings.SetEquals(Live(c)))
-                    : bindings.Except(clips.SelectMany(Live)).All(n => Below(n, number) is float below ? Value(n) is float v && Mathf.Abs(v - below) < 1e-5f : _defaults && Value(n) != null);
+                    : bindings.Except(clips.SelectMany(Live)).All(n => Below(n, number) != null || _defaults && Value(n) != null);
                 if (!complete) return "not every state writes every property";
             }
             toggle = new Toggle { Layer = number, Choices = choices, Results = results, Bindings = bindings };
@@ -496,9 +541,10 @@ namespace PokoOptimizedTool
                 else continue;
                 // motions of a direct tree are added up, so only what a single one of them writes is a plain value
                 var writers = Clips(states[0].motion).SelectMany(Live).GroupBy(n => n).ToDictionary(g => g.Key, g => g.Count());
-                foreach (var clip in always.Where(IsConstant))
+                // one clip can hold the normal materials as well, which are not numbers
+                foreach (var clip in always)
                     foreach (var n in Live(clip))
-                        if (writers[n] == 1) found[n] = (i, AnimationUtility.GetEditorCurve(clip, _curves[n]).keys[0].value);
+                        if (writers[n] == 1 && !_curves[n].isPPtrCurve && Constant(clip, _curves[n]) is float value) found[n] = (i, value);
             }
             return found;
         }
@@ -585,7 +631,7 @@ namespace PokoOptimizedTool
 
         readonly Dictionary<AnimatorState, Motion> _complete = new Dictionary<AnimatorState, Motion>();
 
-        /// <summary>The motion of a state, with the values it relied on write defaults for.</summary>
+        /// <summary>The motion of a state, with the values that came from a layer below it or from write defaults.</summary>
         Motion Complete(AnimatorState s, Toggle t)
         {
             if (s.motion is BlendTree) return s.motion;
@@ -598,7 +644,7 @@ namespace PokoOptimizedTool
             var full = clip ? Object.Instantiate(clip) : new AnimationClip();
             _o.Store.Add(full, clip ? clip.name : s.name);
             // all at once: the clip is built again after every call
-            AnimationUtility.SetEditorCurves(full, missing.Select(n => _curves[n]).ToArray(), missing.Select(n => { var v = Value(n) ?? 0; return new AnimationCurve(new Keyframe(0, v, 0, 0), new Keyframe(1f / 60, v, 0, 0)); }).ToArray());
+            AnimationUtility.SetEditorCurves(full, missing.Select(n => _curves[n]).ToArray(), missing.Select(n => { var v = Below(n, t.Layer) ?? Value(n) ?? 0; return new AnimationCurve(new Keyframe(0, v, 0, 0), new Keyframe(1f / 60, v, 0, 0)); }).ToArray());
             return _complete[s] = full;
         }
 
@@ -776,25 +822,8 @@ namespace PokoOptimizedTool
             if (curves > 0) _o.Report.Done(PokoZone.Animator, "log.deadCurves", curves);
 
             fx = Fx;
-            var read = new HashSet<string> { One };
-            foreach (var c in Controllers()) foreach (var b in c.layers.SelectMany(l => Behaviours(l.stateMachine))) read.UnionWith(Strings(b));
-            foreach (var m in fx.layers.Select(l => l.stateMachine))
-            {
-                read.UnionWith(Transitions(m).SelectMany(t => t.conditions).Select(c => c.parameter));
-                foreach (var s in States(m))
-                {
-                    if (s.speedParameterActive) read.Add(s.speedParameter);
-                    if (s.timeParameterActive) read.Add(s.timeParameter);
-                    if (s.mirrorParameterActive) read.Add(s.mirrorParameter);
-                    if (s.cycleOffsetParameterActive) read.Add(s.cycleOffsetParameter);
-                    foreach (var t in Trees(s.motion))
-                    {
-                        if (t.blendType != BlendTreeType.Direct) { read.Add(t.blendParameter); if (t.blendType != BlendTreeType.Simple1D) read.Add(t.blendParameterY); }
-                        else foreach (var x in t.children) read.Add(x.directBlendParameter);
-                    }
-                    foreach (var clip in Clips(s.motion)) foreach (var b in _o.CurvesOf(clip)) if (b.type == typeof(Animator)) read.Add(b.propertyName);
-                }
-            }
+            var read = ReadIn(new[] { fx });
+            foreach (var clip in fx.animationClips.Where(x => x).Distinct()) foreach (var b in _o.CurvesOf(clip)) if (b.type == typeof(Animator)) read.Add(b.propertyName);
             // face tracking and other components send values to parameters they know by name, and tools check at the end that these still exist
             read.UnionWith(fx.parameters.Select(p => p.name).Where(n => _o.Usage.IsNamedInComponent(n)));
             var spare = fx.parameters.Count(p => !read.Contains(p.name));

@@ -136,6 +136,8 @@ namespace PokoOptimizedTool
             Traditional.Add("tip.hint.twin", "同一位置有兩個同名物件，而且有動畫要改變它們。Unity 只會找到第一個，所以操作選單時這一個不會變化。\n\n請將其中一個改名，並在控制它的選單或動畫裡重新選擇。");
             Traditional.Add("hint.defaults", "Write Defaults 混用：開啟 {0} 個，關閉 {1} 個");
             Traditional.Add("tip.hint.defaults", "FX 控制器中有 {0} 個 State 開啟了 Write Defaults，{1} 個沒有。混用可能讓開關卡住，或影響到其他東西。VRChat 建議全部使用相同的設定。\n\nDirect 混合樹和 Additive 層必須開啟，因此不計入。\n\n較少的一方 ({2})：\n{3}");
+            Traditional.Add("hint.bones", "缺少的骨骼：{0}");
+            Traditional.Add("tip.hint.bones", "移動此網格的骨骼少了 {0} 根，而網格上有 {1} 個頂點需要它們。無論是否使用本工具，這些部分都可能不跟著動，或出現在錯誤的位置。\n\n請用 Prefab 把這件服裝或配件重新放到模型上。如果模型活動時看起來正常，也可以不處理。");
             Traditional.Add("hint.shader", "不允許的 Shader：{0}");
             Traditional.Add("tip.hint.shader", "帶有此 Shader 時，VRCSDK 不會為 Quest 建置模型：{0}\n\n請改用 VRChat/Mobile 中的 Shader，例如 Toon Standard，或從 Quest 版本中移除該物件。");
             Traditional.Add("hint.component", "VRChat 會停用：{0}");
