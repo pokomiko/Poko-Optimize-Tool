@@ -23,7 +23,7 @@ namespace PokoOptimizedTool
         const string Carrier = "\u00A0";
 
         static bool Vowel(char c) => c == '\u0E31' || c >= '\u0E34' && c <= '\u0E37' || c == '\u0E47' || c == '\u0E4D';
-        /// <summary>Marks below the letter, which keep the preceding consonant active for a following tone mark.</summary>
+        /// <summary>Marks below the letter. A tone mark that follows still belongs to that letter.</summary>
         static bool Below(char c) => c >= '\u0E38' && c <= '\u0E3A';
         static bool Tone(char c) => c >= '\u0E48' && c <= '\u0E4C';
         /// <summary>Letters with a tail that reaches up into the marks.</summary>

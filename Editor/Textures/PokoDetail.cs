@@ -436,11 +436,9 @@ namespace PokoOptimizedTool
             var srgb = PokoPixels.IsSrgb(e.Tex) && format != TextureFormat.BC4 && format != TextureFormat.BC5;
             var turns = e.Reading.Normal && format == TextureFormat.DXT5;
             var opaque = e.Reading.Channels.w == 0;
-            return _graphics.Stored(made, format, srgb, !turns && !opaque ? (Action<NativeArray<Color32>>)null : px =>
-            {
-                if (turns) for (var i = 0; i < px.Length; i++) { var p = px[i]; px[i] = new Color32(255, p.g, 255, p.r); }
-                else for (var i = 0; i < px.Length; i++) { var p = px[i]; if (p.a == 255) continue; p.a = 255; px[i] = p; }
-            });
+            // the graphics card does this on the way, one core needs longer for it than for the compression. Only X that is stored as a color has to be moved afterwards
+            if (!turns || !srgb) return _graphics.Stored(made, format, srgb, null, turns ? PokoGraphics.Packing.Turned : opaque ? PokoGraphics.Packing.Opaque : PokoGraphics.Packing.Plain);
+            return _graphics.Stored(made, format, srgb, px => { for (var i = 0; i < px.Length; i++) { var p = px[i]; px[i] = new Color32(255, p.g, 255, p.r); } });
         }
 
         /// <summary>What is lost in every tile when the texture gets this size in pixels. Null when it can not have that size.</summary>

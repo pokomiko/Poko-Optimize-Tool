@@ -347,7 +347,12 @@ Shader "Hidden/PokoOptimizedTool/Texture"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            float4 frag(Point2 i) : SV_Target { return _Small.Load(int3((int2)i.pos.xy, _SmallLevel)); }
+            int _Packs;                             // 1 without alpha, 2 as a normal map in DXT5: X in alpha and Y in green
+            float4 frag(Point2 i) : SV_Target
+            {
+                float4 c = _Small.Load(int3((int2)i.pos.xy, _SmallLevel));
+                return _Packs == 2 ? float4(1, c.g, 1, c.r) : _Packs == 1 ? float4(c.rgb, 1) : c;
+            }
             ENDCG
         }
 

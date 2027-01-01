@@ -43,17 +43,20 @@ namespace PokoOptimizedTool
             if (!_place.TryGetValue(path, out var at)) return null;
             Start(at);
             _far = Math.Min(64, _far * 2);
-            for (int i = at + 1, left = _far; i < _order.Count && left > 0; i++, left--) Start(i);
+            for (int i = at + 1, left = _far; i < _order.Count && left > 0 && Start(i); i++, left--) { }
             if (!_open.TryGetValue(path, out var mine)) return null;
             _open.Remove(path);
             return mine.work.Result;
         }
 
-        void Start(int i)
+        /// <summary>False when there is no room for it. Then the ones behind it have to wait as well, or small files would take the room of a large one until everything waits for it.</summary>
+        bool Start(int i)
         {
             var (path, bytes) = _order[i];
-            if (_place[path] != i || _open.ContainsKey(path) || _open.Values.Sum(o => o.bytes) + bytes > Most) return;
+            if (_place[path] != i || _open.ContainsKey(path)) return true;
+            if (_open.Values.Sum(o => o.bytes) + bytes > Most) return false;
             _open[path] = (Task.Run(() => Read(path)), bytes);
+            return true;
         }
 
         public void Dispose()

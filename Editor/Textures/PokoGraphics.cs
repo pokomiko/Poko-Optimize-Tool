@@ -404,14 +404,19 @@ namespace PokoOptimizedTool
             finally { Free(target); }
         }
 
+        /// <summary>How the values of a small version are put into a compressed format: as they are, without alpha, or as a normal map in DXT5.</summary>
+        public enum Packing { Plain, Opaque, Turned }
+
         /// <summary>A small version as it is stored in a compressed format. The caller destroys the result.</summary>
-        public Texture2D Stored(RenderTexture small, TextureFormat format, bool srgb, Action<NativeArray<Color32>> change)
+        public Texture2D Stored(RenderTexture small, TextureFormat format, bool srgb, Action<NativeArray<Color32>> change, Packing packing = Packing.Plain)
         {
             var target = Target(small.width, small.height, RenderTextureFormat.ARGB32, srgb);
             try
             {
                 SetSmall(small, 0, small.width, small.height);
+                _work.SetInteger("_Packs", (int)packing);
                 Graphics.Blit(null, target, _work, Write);
+                _work.SetInteger("_Packs", 0);
                 return PokoPixels.Compress(target, format, !srgb, change);
             }
             finally { Free(target); }
