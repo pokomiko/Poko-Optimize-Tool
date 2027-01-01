@@ -36,7 +36,8 @@
 
 <p align="center">
   <a href="https://pokomiko.github.io/Poko-Optimize-Tool/video/promo.mp4"><img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/promo.webp" width="720" alt="Promo video: an avatar with many outfits becomes lighter and looks the same"></a><br>
-  <a href="https://pokomiko.github.io/Poko-Optimize-Tool/video/promo.mp4">Watch the video with sound (45 seconds) · 音声付きの動画を見る（45秒）</a>
+  <a href="https://pokomiko.github.io/Poko-Optimize-Tool/video/promo.mp4">Watch the video with sound (45 seconds) · 音声付きの動画を見る（45秒）</a><br>
+  <a href="#how-each-function-works">How does it work? See the second video · どうして軽くなるの？ 仕組みの動画へ</a>
 </p>
 
 <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/divider.png" width="100%" alt="">
@@ -340,6 +341,11 @@ The window is available in English, Japanese, Thai, Korean, Simplified Chinese a
 
 What every switch in **What to optimize** does to your avatar, why that makes it lighter, and what the tool takes care of. The work is done on a clone or during the upload, never on your original files.<br>
 **最適化する項目**のスイッチごとに、何をするのか、なぜ軽くなるのか、何に気を付けているのかを説明します。作業はクローンまたはアップロード時に行い、元のファイルは変更しません。
+
+<p align="center">
+  <a href="https://pokomiko.github.io/Poko-Optimize-Tool/video/how-it-works.mp4"><img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/how-it-works.webp" width="720" alt="Video: how the tool makes an avatar lighter in seven steps, for PC and Quest avatars"></a><br>
+  <a href="https://pokomiko.github.io/Poko-Optimize-Tool/video/how-it-works.mp4">Watch how it works, with sound (86 seconds) · 仕組みを音声付きの動画で見る（86秒）</a>
+</p>
 
 The labels show which presets use a function · ラベルは、その機能を使うプリセットです：
 <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-low.png" height="20" alt="Low"> <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-medium.png" height="20" alt="Medium"> <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-high.png" height="20" alt="High"> <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-manual.png" height="20" alt="Off by default">
