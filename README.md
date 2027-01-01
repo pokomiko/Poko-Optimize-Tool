@@ -27,7 +27,7 @@
   <a href="#simple-and-advanced">Simple and Advanced シンプルと詳細</a> ·
   <a href="#how-each-function-works">How it works 仕組み</a> ·
   <a href="#quest-support">Quest</a> ·
-  <a href="https://pokomiko.github.io/Poko-Optimize-Tool/">Add to VCC VCC に追加</a> ·
+  <a href="https://pokomiko.github.io/Poko-Optimize-Tool/">Add to VCC</a> ·
   <a href="../../releases/latest">Download ダウンロード</a> ·
   <a href="CHANGELOG.md">Changelog 更新履歴</a> ·
   <a href="LICENSE.txt">MIT License</a>
