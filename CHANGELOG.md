@@ -2,7 +2,7 @@
 
 Small changes and fixes raise the last number (1.0.0 to 1.0.1), many new functions raise the middle one (1.0.0 to 1.1.0). The number is shown at the top right of the window.
 
-## 1.2.4 - 2027-01-01
+## 1.2.4 - 2027-01-02
 
 **What's Changed**
 
