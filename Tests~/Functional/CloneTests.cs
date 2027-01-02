@@ -192,7 +192,9 @@ namespace PokoOptimizedTool.FunctionalTests
                     Assert.IsTrue(a.Distinct().Count() > 3, PokoPictures.Views[v] + " shows something"); Assert.IsLess(1, a.Zip(b, (x, y) => (double)Math.Abs(x.r - y.r) + Math.Abs(x.g - y.g)).Average(), PokoPictures.Views[v] + ": both look the same");
                 }
                 Assert.AreEqual("Coat,Shirt,Hat", string.Join(",", PokoPictures.Seen(s.A.Root).Select(r => r.name)), "what is hidden is not in them");
-                PokoPictures.Forget(); var file = Directory.GetFiles(PokoPictures.Home, "*.png", SearchOption.AllDirectories)[0]; File.WriteAllText(file, "broken"); for (var i = 0; i < 6; i++) PokoPictures.Get(clone.Folder, i % 3, i > 2); Assert.IsFalse(PokoPictures.Has(clone.Folder), "a broken one is gone");
+                PokoPictures.Forget(); var file = Directory.GetFiles(PokoPictures.Home, "*.png", SearchOption.AllDirectories)[0]; File.WriteAllText(file, "broken"); int There() { var n = PokoPictures.Views.Length; return Enumerable.Range(0, n * 2).Count(i => PokoPictures.Get(clone.Folder, i % n, i >= n)); }
+                Assert.AreEqual(PokoPictures.Views.Length * 2 - 1, There(), "a broken one is not shown"); Assert.IsFalse(File.Exists(file), "a broken one is gone"); Assert.IsTrue(PokoPictures.Has(clone.Folder), "the other views are still there");
+                foreach (var f in Directory.GetFiles(PokoPictures.Home, "*.after.png", SearchOption.AllDirectories)) File.Delete(f); Assert.IsFalse(PokoPictures.Has(clone.Folder), "only from before"); Assert.IsTrue(PokoPictures.Take(s.A.Root, clone), "again"); Assert.AreEqual(PokoPictures.Views.Length * 2, There(), "all are back");
                 Assert.IsFalse(PokoPictures.Take(null, clone), "without the original"); var folder = clone.Folder; PokoPreview.Remove(clone); var next = PokoPreview.Create(s.A.Root, Settings(PokoPreset.Low), out var _); PokoPictures.Take(s.A.Root, next); Assert.IsFalse(Directory.Exists(PokoPictures.Home + "/" + Path.GetFileName(folder)), "those of the clone that is gone");
             }
             finally { PokoPictures.Forget(); PokoPictures.Home = home; }

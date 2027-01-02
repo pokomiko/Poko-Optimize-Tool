@@ -184,6 +184,25 @@ namespace PokoOptimizedTool.FunctionalTests
             foreach (var (type, x, want) in new[] { (EventType.MouseDown, 50f, .25f), (EventType.MouseDrag, 150f, .75f), (EventType.MouseDrag, 900f, 1f), (EventType.MouseUp, 900f, 1f), (EventType.MouseDrag, 10f, 1f) }) { View.Pass(EventType.Layout, draw); View.Pass(type, draw, new Vector2(x, 20)); Assert.AreClose(want, Split(), .001, type + " at " + x); View.Pass(EventType.Layout, draw); View.Pass(EventType.Repaint, draw); }
         }
 
+        [Test("Every view of the pictures has a tab, and a clone of an earlier version offers to take the view that it does not have")]
+        public void OffersMissingViews() => SafetyTests.Project(new string[0], links =>
+        {
+            var home = PokoPictures.Home; PokoPictures.Home = "Library/pictures"; var chosen = typeof(PokoPanel).GetField("_pictureView", Hidden);
+            try
+            {
+                Clean(); Simple(true); var a = Dressed(); var clone = PokoPreview.Create(a.Root, new PokoSettings { Preset = PokoPreset.Low, Options = PokoOptions.For(PokoPreset.Low) }, out _); Assert.IsTrue(PokoPictures.Take(a.Root, clone), "taken");
+                var body = Array.IndexOf(PokoPictures.Views, "torso"); foreach (var f in Directory.GetFiles(PokoPictures.Home, "torso.*", SearchOption.AllDirectories)) File.Delete(f); PokoPictures.Forget();
+                var w = Open(clone.gameObject); var draw = Draw(w); string take = PokoText.Get("ui.pictures.take"), drag = PokoText.Get("ui.pictures.drag");
+                for (var i = 0; i < PokoPictures.Views.Length; i++)
+                {
+                    chosen.SetValue(null, i); View.Show(draw); foreach (var v in PokoPictures.Views) Assert.Contains(PokoText.Get("ui.pictures." + v), View.All, "the tab of " + v);
+                    Assert.AreEqual(i == body, View.Texts.Contains(take), PokoPictures.Views[i] + " is offered"); Assert.AreEqual(i != body, View.Texts.Contains(drag), PokoPictures.Views[i] + " is shown");
+                }
+                Assert.IsTrue(PokoPictures.Take(a.Root, clone), "again"); chosen.SetValue(null, body); View.Show(draw); Assert.IsFalse(View.Texts.Contains(take), "nothing is missing any more"); Assert.IsTrue(View.Texts.Contains(drag), "and it is shown");
+            }
+            finally { chosen.SetValue(null, 0); PokoPictures.Forget(); PokoPictures.Home = home; }
+        });
+
         // ---------------------------------------------------------------- the benchmark
 
         [Test("The benchmark compares an avatar with its clone and with itself, leaves nothing behind, and says when something went wrong")]
@@ -200,6 +219,24 @@ namespace PokoOptimizedTool.FunctionalTests
                 Debug.Expected = new List<Exception>(); PokoOptimizer.Failing = _ => throw new InvalidOperationException("no step works"); try { PokoBench.Start(a.Root, settings, null); for (var i = 0; i < 99 && PokoBench.Running; i++) EditorApplication.Tick(); } finally { PokoOptimizer.Failing = null; } Assert.Contains("no step works", PokoBench.Of(a.Root).ToText(), "what went wrong");
             }
             finally { GlobalObjectId.Saved = false; PokoBench.Stop(); Clean(); }
+        });
+
+        [Test("The benchmark is in the window before an avatar is chosen, and measures the avatars in its own fields")]
+        public void ShowsTheBenchmarkWithoutAnAvatar() => SafetyTests.Project(new string[0], links =>
+        {
+            void Forget() { foreach (var k in new[] { "Of", "First", "Second" }) SessionState.EraseInt("PokoOptimizedTool.Bench." + k); }
+            try
+            {
+                Clean(); Forget(); Simple(false); var a = Dressed(); a.Root.name = "Mine"; var w = Open(null); var draw = Draw(w); string empty = PokoText.Get("ui.bench.noAvatar"), start = PokoText.Get("ui.bench.start"); View.Show(draw);
+                Assert.IsTrue(View.Texts.Contains("Benchmark"), "its card"); Assert.Contains(empty, View.All, "what to do"); Assert.Contains(start, View.All, "its button"); Assert.IsNull(Panel(w).Avatar, "nothing chosen"); var without = View.Buttons.Count;
+                void Put(string key, Object o) { var m = typeof(PokoPanel).GetMethod("PairField", Hidden); EditorGUI.Put = o; View.Pass(EventType.Layout, draw); View.Pass(EventType.DragPerform, () => { try { m.Invoke(Panel(w), new object[] { key, null, "ui.bench.first", Color.white }); } catch (TargetInvocationException e) when (e.InnerException is ExitGUIException) { GUIUtility.ExitGUI(); } }); EditorGUI.Put = null; View.Show(draw); }
+                Put("PokoOptimizedTool.Bench.First", a.Root); Assert.DoesNotContain(empty, View.All, "there is one now"); Assert.Contains(PokoText.Get("ui.bench.none"), View.All, "not measured"); Assert.AreEqual(without + 1, View.Buttons.Count, "only now it can be started"); Assert.IsNull(Panel(w).Avatar, "the window itself stays empty");
+                // from the bottom, because a click on a head above would fold the card and move everything below
+                var ran = false; foreach (var at in View.Buttons.ToArray().Reverse()) { View.Click(at, draw); Finish(); if (ran = PokoBench.Running) break; View.Show(draw); } Assert.IsTrue(ran, "a click starts it"); Assert.AreEqual(a.Root, PokoBench.Avatar, "with the avatar of the field"); View.Show(draw); PokoBench.Stop();
+                // another avatar at the top brings its own
+                EditorPrefs.Kept.Clear(); Simple(false); w = Open(a.Root); draw = Draw(w); View.Show(draw); Assert.DoesNotContain(empty, View.All, "with an avatar"); EditorApplication.isPlayingOrWillChangePlaymode = true; View.Show(draw); Assert.DoesNotContain(start, View.All, "not in play mode");
+            }
+            finally { EditorApplication.isPlayingOrWillChangePlaymode = false; PokoBench.Stop(); Forget(); Clean(); }
         });
 
         [Test("The benchmark only calls a difference real when it is larger than the noise")]
