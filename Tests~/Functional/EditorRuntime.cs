@@ -21,6 +21,8 @@ namespace UnityEditor
         public Type Type;
         public object Value;
         public FieldInfo Field;
+        /// <summary>A [SerializeReference] field that holds nothing, or a type that is not there any more.</summary>
+        public bool Nothing;
         public PokoNode Parent;
         public int Index;
         public List<PokoNode> Kids = new List<PokoNode>();
@@ -40,7 +42,12 @@ namespace UnityEditor
             Kids.Clear();
             Value = null;
             // such a field can hold any class that fits
-            if (value != null && Type.IsDefined(typeof(ManagedAttribute), false)) Type = value.GetType();
+            if (Type.IsDefined(typeof(ManagedAttribute), false))
+            {
+                Nothing = value == null;
+                if (Nothing) return;
+                Type = value.GetType();
+            }
             if (typeof(Object).IsAssignableFrom(Type)) Value = value;
             else if (IsLeaf(Type)) Value = value ?? (Type == typeof(string) ? "" : Type == typeof(AnimationCurve) ? new AnimationCurve() : Activator.CreateInstance(Type));
             else if (IsList)
@@ -68,6 +75,7 @@ namespace UnityEditor
 
         public object Get()
         {
+            if (Nothing) return null;
             if (IsLeaf(Type)) return Value;
             if (IsList)
             {
@@ -144,7 +152,7 @@ namespace UnityEditor
         public string propertyPath => _n.Path;
         public bool isArray => _n.IsList || _n.Type == typeof(string);
         public string arrayElementType => _n.IsList ? typeof(Object).IsAssignableFrom(_n.Item) ? "PPtr<$" + _n.Item.Name + ">" : _n.Item.Name : "char";
-        public string managedReferenceFullTypename => "Assembly " + _n.Type.FullName;
+        public string managedReferenceFullTypename => _n.Nothing ? "" : "Assembly " + _n.Type.FullName;
         public SerializedPropertyType propertyType =>
             _n.IsSize ? SerializedPropertyType.ArraySize : _n.Type.IsDefined(typeof(ManagedAttribute), false) ? SerializedPropertyType.ManagedReference : typeof(Object).IsAssignableFrom(_n.Type) ? SerializedPropertyType.ObjectReference : _n.Type.IsEnum ? SerializedPropertyType.Enum : _n.Type == typeof(bool) ? SerializedPropertyType.Boolean
             : _n.Type == typeof(float) ? SerializedPropertyType.Float : _n.Type == typeof(string) ? SerializedPropertyType.String : _n.Type == typeof(AnimationCurve) ? SerializedPropertyType.AnimationCurve : _n.Type == typeof(Color) ? SerializedPropertyType.Color
@@ -322,7 +330,10 @@ namespace UnityEditor
     /// <summary>There are no files. Objects made for a test count as stored when <see cref="Object.Stored"/> is set.</summary>
     public static class AssetDatabase
     {
-        public static string GetAssetPath(Object o) => o && o.Stored ? "Assets/Test/" + o.GetInstanceID() + "_" + o.name + ".asset" : "";
+        public static string GetAssetPath(Object o) => !o || !o.Stored ? "" : Places.TryGetValue(o, out var file) ? file : "Assets/Test/" + o.GetInstanceID() + "_" + o.name + ".asset";
+        /// <summary>The files of objects that were stored by <see cref="CreateAsset"/>.</summary>
+        static readonly Dictionary<Object, string> Places = new Dictionary<Object, string>();
+        static void Place(Object o, string path) { o.Stored = true; Places[o] = path; }
         public static string GUIDToAssetPath(string guid) => "";
         public static T LoadAssetAtPath<T>(string assetPath) where T : Object => null;
         public static Object LoadMainAssetAtPath(string assetPath) => null;
@@ -330,17 +341,31 @@ namespace UnityEditor
         internal static Dictionary<string, string[]> Links;
         internal static readonly List<string> Deleted = new List<string>(), Trash = new List<string>();
         static T Files<T>(Func<T> f) => Links == null ? throw new NotSupportedException() : f();
-        static bool Drop(string path, List<string> to) { if (!System.IO.Directory.Exists(path)) return false; System.IO.Directory.Delete(path, true); to.Add(path); return true; }
+        static bool Drop(string path, List<string> to)
+        {
+            if (!System.IO.Directory.Exists(path)) return false;
+            System.IO.Directory.Delete(path, true); to.Add(path);
+            // objects go together with their file
+            foreach (var o in Places.Where(p => p.Value.StartsWith(path + "/")).Select(p => p.Key).ToArray()) { Places.Remove(o); Object.DestroyImmediate(o, true); }
+            return true;
+        }
         public static bool IsValidFolder(string path) => Files(() => System.IO.Directory.Exists(path));
         public static string[] GetSubFolders(string path) => Files(() => System.IO.Directory.GetDirectories(path).Select(d => d.Replace('\\', '/')).ToArray());
-        public static string CreateFolder(string parentFolder, string newFolderName) => throw new NotSupportedException();
-        public static void CreateAsset(Object asset, string path) => throw new NotSupportedException();
-        public static void AddObjectToAsset(Object objectToAdd, Object assetObject) => throw new NotSupportedException();
-        public static void SaveAssetIfDirty(Object obj) => throw new NotSupportedException();
-        public static string GenerateUniqueAssetPath(string path) => path;
+        public static string CreateFolder(string parentFolder, string newFolderName) => Files(() => { System.IO.Directory.CreateDirectory(parentFolder + "/" + newFolderName); return ""; });
+        public static void CreateAsset(Object asset, string path) => Files(() => { System.IO.File.WriteAllText(path, ""); Place(asset, path); return true; });
+        public static void AddObjectToAsset(Object objectToAdd, Object assetObject) => Place(objectToAdd, GetAssetPath(assetObject));
+        public static void SaveAssetIfDirty(Object obj) { }
+        public static string GenerateUniqueAssetPath(string path)
+        {
+            var end = path.LastIndexOf('.');
+            if (end < path.LastIndexOf('/')) end = path.Length;
+            var free = path;
+            for (var i = 1; Links != null && (System.IO.File.Exists(free) || System.IO.Directory.Exists(free)); i++) free = path.Substring(0, end) + " " + i + path.Substring(end);
+            return free;
+        }
         public static bool DeleteAsset(string path) => Files(() => Drop(path, Deleted));
         public static bool MoveAssetToTrash(string path) => Files(() => Drop(path, Trash));
-        public static void ImportAsset(string path) => throw new NotSupportedException();
+        public static void ImportAsset(string path) { }
         public static string[] GetDependencies(string pathName, bool recursive) => Files(() => Links.TryGetValue(pathName, out var d) ? d : new string[0]);
         public static void StartAssetEditing() { }
         public static void StopAssetEditing() { }
@@ -370,21 +395,27 @@ namespace UnityEditor
 
     public struct GlobalObjectId
     {
-        public ulong targetObjectId => 0;
-        public static GlobalObjectId GetGlobalObjectIdSlow(Object targetObject) => default;
-        public static bool TryParse(string stringValue, out GlobalObjectId id) { id = default; return false; }
-        public override string ToString() => "";
+        /// <summary>Objects have no number before their scene is saved. And how often someone has asked.</summary>
+        internal static bool Saved;
+        internal static int Asked;
+        public ulong targetObjectId { get; private set; }
+        public static GlobalObjectId GetGlobalObjectIdSlow(Object targetObject) { Asked++; return new GlobalObjectId { targetObjectId = Saved ? (ulong)targetObject.GetInstanceID() : 0 }; }
+        public static bool TryParse(string stringValue, out GlobalObjectId id) { var good = ulong.TryParse(stringValue, out var n); id = new GlobalObjectId { targetObjectId = n }; return good; }
+        public override string ToString() => targetObjectId == 0 ? "" : targetObjectId.ToString();
     }
 
     public static class EditorApplication
     {
         public static bool isPlaying => false;
         public static bool isPlayingOrWillChangePlaymode { get; internal set; }
-        public static double timeSinceStartup => Environment.TickCount64 / 1000.0;
+        /// <summary>Time that a test lets pass.</summary>
+        internal static double Later;
+        public static double timeSinceStartup => Environment.TickCount64 / 1000.0 + Later;
 #pragma warning disable 67
         public static event Action update, hierarchyChanged, projectChanged, quitting;
         public static event Action<PlayModeStateChange> playModeStateChanged;
 #pragma warning restore 67
+        internal static void Change(PlayModeStateChange to) => playModeStateChanged?.Invoke(to);
         public static void QueuePlayerLoopUpdate() { }
         public static Action delayCall;
     }

@@ -216,7 +216,7 @@ namespace PokoOptimizedTool
             var sheets = s.Sheets(m).ToDictionary(x => x.Name);
             var main = s.MainTexture;
             var mst = s.MainHasTiling && m.HasProperty(main) ? St(m, main) : new Vector4(1, 1, 0, 0);
-            var moves = slot == null || s.WhyNotPack(m, animated) == "why.uvEffect" || animated.Contains(main + "_ST");
+            var moves = slot == null || s.MovesUv(m, animated) || animated.Contains(main + "_ST");
             var names = m.GetTexturePropertyNames().Where(n => m.HasProperty(n) && m.GetTexture(n) is Texture2D t && t && !s.Aliases.Contains(n) && !s.HasNoEffect(m, n, animated)).ToArray();
             var mirrors = names.Where(n => IsMatcap(s, m, n)).Select(n => (n, sharp: Contrast((Texture2D)m.GetTexture(n)) / 2)).ToArray();
             foreach (var n in names)
@@ -248,21 +248,22 @@ namespace PokoOptimizedTool
                     e.Unsure = true;
                     // a shader that is not known may unpack a normal map in its own way
                     if (!s.Packs) e.Locked |= normal;
-                    if (IsMatcap(s, m, n)) e.Matcap = true; else e.Unplaced = true;
+                    var place = moves ? null : s.PlaceOf(m, n, animated);
+                    if (IsMatcap(s, m, n)) e.Matcap = true; else if (place.HasValue) e.Uses.Add((slot, place.Value)); else e.Unplaced = true;
                     e.Reads.Add((new PokoShader.Sheet { Name = n, Read = normal ? "n" : "rgba" }, true, false));
                     e.SoftAlpha = e.SoftRed = true;
-                    Borrow(s, m, n, e, slot, null);
+                    Borrow(s, m, n, e, slot, place);
                     continue;
                 }
                 var alpha = sheet.HasAlpha && s.UsesAlpha(m, n);
-                var limit = animated.Contains("_Cutoff") ? -1 : s.Cutoff(m, n);
+                var limit = s.Cutoff(m, n, animated);
                 if (limit >= 0) e.Limits.Add((limit, sheet.Read == "r"));
                 var soft = limit < 0 || s.Fades(m, n);
                 e.SoftAlpha |= alpha && soft;
                 e.SoftRed |= soft || sheet.Read != "r";
                 e.Reads.Add((sheet, alpha, alpha && n == main && (PokoShader.OrderMatters(m) || m.renderQueue >= 2450)));
                 var own = St(m, n);
-                if (moves || sheet.Mode != null && m.HasProperty(sheet.Mode) && m.GetFloat(sheet.Mode) != 0 || m.HasProperty(n + "_ScrollRotate") && m.GetVector(n + "_ScrollRotate") != Vector4.zero || animated.Contains(n + "_ST") || animated.Contains(n + "_ScrollRotate"))
+                if (moves || s.IsElsewhere(m, sheet, animated))
                 {
                     e.Unplaced = true;
                     Borrow(s, m, n, e, slot, null);

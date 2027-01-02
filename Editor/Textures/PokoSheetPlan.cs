@@ -375,9 +375,14 @@ namespace PokoOptimizedTool
             take?.Invoke();
             plan.Misfits.Clear();
             foreach (var s in plan.Sheets) Refine(s);
-            // a material slot less is worth a little of the memory that was saved, but never more than there was at the start
-            return plan.Accepted = alone ? plan.After <= plan.Before * .8 && plan.Before - plan.After >= 1 << 18 : plan.After <= Math.Min(plan.Before * 1.03 + plan.Saved * SlotWorth, plan.Original);
+            return plan.Accepted = alone ? plan.After <= plan.Before * .8 && plan.Before - plan.After >= 1 << 18 : IsWorthIt(plan.Before, plan.Original, plan.Saved, plan.After);
         }
+
+        /// <summary>
+        /// A material slot less is worth a little of the memory that was saved, but never more than there was at the start.
+        /// Materials with nothing but plain colors start with no memory at all, so a small sheet is always allowed.
+        /// </summary>
+        internal static bool IsWorthIt(long before, long original, int saved, long after) => after <= Math.Min(before * 1.03 + saved * SlotWorth, Math.Max(original, 1 << 16));
 
         /// <summary>Remembers the sizes and places of this moment. The result brings them back.</summary>
         static Action Keep(Plan plan)

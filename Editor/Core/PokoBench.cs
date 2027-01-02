@@ -93,11 +93,23 @@ namespace PokoOptimizedTool
         {
             if (!avatar) return null;
             var path = PathOf(avatar.name);
-            if (Known.TryGetValue(path, out var r)) return r != null && PokoSize.IsOf(r.Id, avatar) ? r : null;
+            if (Known.TryGetValue(path, out var r)) return r != null && IsOf(r, avatar) ? r : null;
             try { r = File.Exists(path) ? JsonUtility.FromJson<PokoBenchResult>(File.ReadAllText(path)) : null; }
             catch (Exception e) when (e is IOException || e is ArgumentException || e is UnauthorizedAccessException) { r = null; }
             Known[path] = r;
-            return r != null && PokoSize.IsOf(r.Id, avatar) ? r : null;
+            return r != null && IsOf(r, avatar) ? r : null;
+        }
+
+        static readonly Dictionary<int, (PokoBenchResult of, bool yes, double time)> Asked = new Dictionary<int, (PokoBenchResult, bool, double)>();
+
+        /// <summary>Unity looks through the whole scene for the number of an object, and the panel asks for every move of the mouse. Once a second is enough, and only before a layout.</summary>
+        static bool IsOf(PokoBenchResult r, GameObject avatar)
+        {
+            var id = avatar.GetInstanceID(); var now = EditorApplication.timeSinceStartup;
+            if (Asked.TryGetValue(id, out var last) && last.of == r && (now - last.time < 1 || Event.current != null && Event.current.type != EventType.Layout)) return last.yes;
+            var yes = PokoSize.IsOf(r.Id, avatar);
+            Asked[id] = (r, yes, now);
+            return yes;
         }
 
         static void Remember(GameObject avatar, PokoBenchResult r)
@@ -200,7 +212,7 @@ namespace PokoOptimizedTool
             if (optimizes && report.After == null) throw new Exception(PokoText.Get("ui.bench.skipped"));
         }
 
-        static bool RunsLate(GameObject avatar) => avatar.GetComponentsInChildren<MonoBehaviour>(true).Any(m => PokoUsage.IsType(m, "d4rkAvatarOptimizer"));
+        static bool RunsLate(GameObject avatar) => PokoOthers.Find(avatar).Any(f => f.Kind == "d4rk");
 
         static IEnumerable<float> Run(GameObject avatar, PokoSettings settings, GameObject other, PokoBenchResult result)
         {

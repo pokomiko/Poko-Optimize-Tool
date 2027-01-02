@@ -337,7 +337,7 @@ namespace UnityEngine
         public IntPtr GetNativeTexturePtr() => throw new NotSupportedException();
     }
 
-    /// <summary>Only the size and the format. Pixels need a graphics card, so reading or writing them is not supported.</summary>
+    /// <summary>Only the size and the format. Pixels need a graphics card, so reading or writing them is not supported, except for what the <see cref="Camera"/> has drawn.</summary>
     public sealed class Texture2D : Texture
     {
         internal TextureFormat m_TextureFormat;
@@ -358,9 +358,10 @@ namespace UnityEngine
         public static Texture2D whiteTexture => throw new NotSupportedException();
         public static Texture2D CreateExternalTexture(int width, int height, TextureFormat format, bool mipChain, bool linear, IntPtr nativeTex) => throw new NotSupportedException();
         public NativeArray<T> GetRawTextureData<T>() where T : struct => throw new NotSupportedException();
-        public void ReadPixels(Rect source, int destX, int destY, bool recalculateMipMaps = true) => throw new NotSupportedException();
+        internal Color32[] Drawn;
+        public void ReadPixels(Rect source, int destX, int destY, bool recalculateMipMaps = true) => Drawn = (Color32[])(RenderTexture.active?.Pixels ?? throw new NotSupportedException()).Clone();
         public void SetPixels32(Color32[] colors, int miplevel = 0) => throw new NotSupportedException();
-        public Color32[] GetPixels32(int miplevel = 0) => throw new NotSupportedException();
+        public Color32[] GetPixels32(int miplevel = 0) => Drawn ?? throw new NotSupportedException();
         public void SetPixelData<T>(NativeArray<T> data, int mipLevel, int sourceDataStartIndex = 0) where T : struct => throw new NotSupportedException();
         public void SetPixelData<T>(T[] data, int mipLevel, int sourceDataStartIndex = 0) => throw new NotSupportedException();
         public bool Reinitialize(int width, int height) => throw new NotSupportedException();
@@ -370,7 +371,7 @@ namespace UnityEngine
     /// <summary>A shader is its name and its list of properties, and the tests write both.</summary>
     public sealed class Shader : Object
     {
-        internal sealed class Property { public string Name; public ShaderPropertyType Type; public float Number; public Vector4 Value; }
+        internal sealed class Property { public string Name; public ShaderPropertyType Type; public float Number; public Vector4 Value; public string[] Attributes = new string[0]; }
         [NonSerialized] internal readonly List<Property> Properties = new List<Property>();
         [NonSerialized] internal readonly List<string> Passes = new List<string> { "ForwardBase", "ShadowCaster" };
         [NonSerialized] internal int Queue = 2000;
@@ -387,7 +388,7 @@ namespace UnityEngine
         public string GetPropertyDescription(int i) => Properties[i].Name;
         public ShaderPropertyType GetPropertyType(int i) => Properties[i].Type;
         public ShaderPropertyFlags GetPropertyFlags(int i) => ShaderPropertyFlags.None;
-        public string[] GetPropertyAttributes(int i) => new string[0];
+        public string[] GetPropertyAttributes(int i) => Properties[i].Attributes;
         public string GetPropertyTextureDefaultName(int i) => "white";
         public ShaderTagId FindPassTagValue(int pass, ShaderTagId tag) => tag.name == "LightMode" ? new ShaderTagId(Passes[pass]) : default;
     }
@@ -398,12 +399,14 @@ namespace UnityEngine
         internal struct Slot { public string first; public Env second; }
         internal sealed class Saved { public List<Slot> m_TexEnvs = new List<Slot>(); }
         internal struct Number { public string first; public float second; }
+        internal struct Tag { public string first, second; }
         internal struct Tint { public string first; public Vector4 second; }
         internal Shader m_Shader;
         internal Saved m_SavedProperties = new Saved();
         List<Slot> m_TexEnvs => m_SavedProperties.m_TexEnvs;
         internal List<Number> m_Floats = new List<Number>();
         internal List<Tint> m_Colors = new List<Tint>();
+        [SerializeField] internal List<Tag> stringTagMap = new List<Tag>();
         internal List<string> m_ValidKeywords = new List<string>(), m_DisabledPasses = new List<string>();
         internal int m_CustomRenderQueue = -1;
         internal bool m_EnableInstancingVariants, m_DoubleSidedGI;
@@ -446,7 +449,8 @@ namespace UnityEngine
         public Color GetColor(string name) { var v = GetVector(name); return new Color(v.x, v.y, v.z, v.w); }
         public void SetColor(string name, Color value) => SetVector(name, value);
         public void SetVectorArray(string name, Vector4[] values) => throw new NotSupportedException();
-        public string GetTag(string tag, bool searchFallbacks, string defaultValue = "") => defaultValue;
+        public string GetTag(string tag, bool searchFallbacks, string defaultValue = "") => stringTagMap.Find(t => t.first == tag).second ?? defaultValue;
+        public void SetOverrideTag(string tag, string val) => Put(stringTagMap, t => t.first == tag, new Tag { first = tag, second = val });
         public bool GetShaderPassEnabled(string passName) => !m_DisabledPasses.Contains(passName);
         public bool IsKeywordEnabled(string keyword) => m_ValidKeywords.Contains(keyword);
         public void EnableKeyword(string keyword) { if (!IsKeywordEnabled(keyword)) m_ValidKeywords.Add(keyword); }
@@ -464,6 +468,8 @@ namespace UnityEngine
         internal sealed class Part { public int[] Indices = new int[0]; public MeshTopology Topology; }
         internal sealed class Channel { public int Dimension; public Vector4[] Values = new Vector4[0]; }
 
+        /// <summary>How many frames of blendshapes were written to any mesh. That takes most of the time in Unity.</summary>
+        internal static int FramesWritten;
         internal Vector3[] m_Vertices = new Vector3[0], m_Normals = new Vector3[0];
         internal Vector4[] m_Tangents = new Vector4[0];
         internal Color[] m_Colors = new Color[0];
@@ -533,6 +539,7 @@ namespace UnityEngine
         }
         public void AddBlendShapeFrame(string shapeName, float frameWeight, Vector3[] deltaVertices, Vector3[] deltaNormals, Vector3[] deltaTangents)
         {
+            FramesWritten++;
             var none = new Vector3[m_Vertices.Length];
             var shape = m_Shapes.LastOrDefault();
             if (shape?.Name != shapeName)
@@ -611,7 +618,26 @@ namespace UnityEngine
         void Check(int index) { if (!m_Mesh || index < 0 || index >= m_Mesh.blendShapeCount) throw new ArgumentOutOfRangeException(nameof(index), "Array index (" + index + ") is out of bounds (size=" + (m_Mesh ? m_Mesh.blendShapeCount : 0) + ")"); }
         public float GetBlendShapeWeight(int index) { Check(index); return index < m_BlendShapeWeights.Length ? m_BlendShapeWeights[index] : 0; }
         public void SetBlendShapeWeight(int index, float value) { Check(index); if (index >= m_BlendShapeWeights.Length) Array.Resize(ref m_BlendShapeWeights, index + 1); m_BlendShapeWeights[index] = value; }
-        public void BakeMesh(Mesh mesh, bool useScale = false) => throw new NotSupportedException();
+        /// <summary>The bones place the vertices. Without <paramref name="useScale"/> the result is relative to the position and rotation of the object.</summary>
+        public void BakeMesh(Mesh mesh, bool useScale = false)
+        {
+            if (useScale || m_Mesh.m_Shapes.Any(s => s.Frames.Count > 1)) throw new NotSupportedException();
+            PokoFields.CopyAll(m_Mesh, mesh);
+            mesh.m_Shapes = new List<Mesh.Shape>(); mesh.m_BindPose = new Matrix4x4[0]; mesh.m_BonesPerVertex = new byte[0]; mesh.m_Weights = new BoneWeight1[0];
+            var vertices = m_Mesh.vertices;
+            for (var i = 0; i < m_Mesh.blendShapeCount; i++)
+                for (var v = 0; v < vertices.Length; v++) vertices[v] += m_Mesh.m_Shapes[i].Frames[0].Vertices[v] * (GetBlendShapeWeight(i) / m_Mesh.m_Shapes[i].Frames[0].Weight);
+            var back = Matrix4x4.TRS(transform.position, transform.rotation, Vector3.one).inverse;
+            var place = m_Bones.Select((b, i) => i < m_Mesh.m_BindPose.Length ? back * b.localToWorldMatrix * m_Mesh.m_BindPose[i] : back).ToArray();
+            for (int v = 0, at = 0; v < vertices.Length; v++)
+            {
+                var sum = Vector3.zero;
+                for (var k = 0; k < m_Mesh.m_BonesPerVertex[v]; k++, at++) sum += place[m_Mesh.m_Weights[at].boneIndex].MultiplyPoint3x4(vertices[v]) * m_Mesh.m_Weights[at].weight;
+                vertices[v] = sum;
+            }
+            mesh.vertices = vertices;
+            mesh.RecalculateBounds();
+        }
     }
 
     // ---------------------------------------------------------------- animation
@@ -625,12 +651,19 @@ namespace UnityEngine
         internal List<Swap> m_PPtrCurves = new List<Swap>();
         internal float m_SampleRate = 60;
         internal bool m_LoopTime;
-        public float length => m_FloatCurves.SelectMany(c => c.curve.keys).Select(k => k.time).Concat(m_PPtrCurves.SelectMany(c => c.keys).Select(k => k.time)).DefaultIfEmpty(0).Max();
+        // without any curve Unity says one second
+        public float length => m_FloatCurves.Count + m_PPtrCurves.Count == 0 ? 1 : m_FloatCurves.SelectMany(c => c.curve.keys).Select(k => k.time).Concat(m_PPtrCurves.SelectMany(c => c.keys).Select(k => k.time)).DefaultIfEmpty(0).Max();
         public float frameRate { get => m_SampleRate; set => m_SampleRate = value; }
         public bool isLooping => m_LoopTime;
     }
 
     public class RuntimeAnimatorController : Object { public virtual AnimationClip[] animationClips => new AnimationClip[0]; }
+    public sealed class AnimatorOverrideController : RuntimeAnimatorController
+    {
+        internal RuntimeAnimatorController m_Controller;
+        public RuntimeAnimatorController runtimeAnimatorController { get => m_Controller; set => m_Controller = value; }
+        public override AnimationClip[] animationClips => m_Controller ? m_Controller.animationClips : new AnimationClip[0];
+    }
     public struct HumanBone { public string boneName, humanName; }
     public struct HumanDescription { public HumanBone[] human; }
     public sealed class Avatar : Object

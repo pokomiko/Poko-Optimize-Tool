@@ -4,6 +4,8 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
@@ -125,13 +127,19 @@ namespace PokoOptimizedTool
                 for (var f = 0; f < m.GetBlendShapeFrameCount(s); f++)
                 {
                     m.GetBlendShapeFrameVertices(s, f, p, n, t);
-                    for (var i = 0; i < p.Length; i++) if (Moves(p[i]) || Moves(n[i]) || Moves(t[i])) moved++;
+                    Parallel.For(0, (p.Length + Pack - 1) / Pack, k =>
+                    {
+                        var some = 0;
+                        for (int i = k * Pack, end = Math.Min(p.Length, i + Pack); i < end; i++) if (Moves(p[i]) || Moves(n[i]) || Moves(t[i])) some++;
+                        Interlocked.Add(ref moved, some);
+                    });
                 }
             return Moved[key] = moved;
         }
         /// <summary>Kept until Unity loads the scripts again, because the panel counts anew whenever anything on the avatar changes.</summary>
         static readonly Dictionary<(int mesh, int vertices, int shapes, int changes), long> Moved = new Dictionary<(int, int, int, int), long>();
 
+        const int Pack = 8192;
         static bool Moves(Vector3 v) => v.x != 0 || v.y != 0 || v.z != 0;
     }
 

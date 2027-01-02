@@ -62,6 +62,8 @@ namespace PokoOptimizedTool
         public virtual bool Packs => true;
         /// <summary>Text key of the reason why the textures of this material can not be moved, or null.</summary>
         public virtual string WhyNotPack(Material m, ISet<string> animated) => null;
+        /// <summary>True when the UV of the whole mesh is shifted or turned, so nobody knows where the textures lie. Also asked for materials that can not move to an Atlas for another reason.</summary>
+        public virtual bool MovesUv(Material m, ISet<string> animated) => WhyNotPack(m, animated) == "why.uvEffect";
         public virtual bool HasNoEffect(Material m, string property, ISet<string> animated = null) => false;
         /// <summary>False when both materials carry different instructions for the shader (for example which settings Poiyomi keeps animated).</summary>
         public virtual bool SameTags(Material a, Material b) => true;
@@ -71,13 +73,29 @@ namespace PokoOptimizedTool
         public virtual bool MainHasTiling => true;
         /// <summary>True when the alpha of this texture can be seen.</summary>
         public virtual bool UsesAlpha(Material m, string sheet) => true;
-        /// <summary>The alpha from which on this texture is drawn (for a mask the value in red), or -1 when there is no such limit.</summary>
-        public virtual float Cutoff(Material m, string sheet) => -1;
+        /// <summary>The alpha from which on this texture is drawn (for a mask the value in red), or -1 when there is no such limit or an animation moves it.</summary>
+        public virtual float Cutoff(Material m, string sheet, ISet<string> animated) => -1;
         /// <summary>True when the surface is also more or less see-through above that limit, so the value itself can be seen as well.</summary>
         public virtual bool Fades(Material m, string sheet) => false;
         /// <summary>How much finer the shader shows this texture than the mesh does: more than one when it draws the texture on something that is stretched, like fur.</summary>
         public virtual float Stretch(Material m, string sheet) => 1;
         protected static float Alpha(Material m, string color) => m.HasProperty(color) ? m.GetColor(color).a : 1;
+        protected static bool Has(ISet<string> animated, params string[] settings) => animated != null && settings.Any(animated.Contains);
+        /// <summary>
+        /// True when an animation gives a color another alpha than the material has. Its values stand behind the name ("_Color.a=0.5"), because most clips for a color
+        /// repeat the alpha it already has. Poiyomi can put the name of the material behind that of the setting.
+        /// </summary>
+        internal static bool AlphaMoves(Material m, string color, ISet<string> animated)
+        {
+            if (animated == null) return false;
+            foreach (var a in animated)
+            {
+                var at = a.StartsWith(color, StringComparison.Ordinal) ? a.IndexOf(".a=", StringComparison.Ordinal) : -1;
+                // not a number is never close
+                if (at >= 0 && (at == color.Length || a[color.Length] == '_') && !(Mathf.Abs(float.Parse(a.Substring(at + 3), CultureInfo.InvariantCulture) - Alpha(m, color)) < .002f)) return true;
+            }
+            return false;
+        }
         /// <summary>A limit this low only leaves out what can not be seen anyway.</summary>
         protected static float Limit(float cutoff) => cutoff > .02f && cutoff < 1 ? cutoff : -1;
         public virtual IEnumerable<Sheet> Sheets(Material m) => Enumerable.Empty<Sheet>();
@@ -88,6 +106,13 @@ namespace PokoOptimizedTool
         protected static Vector4 Then(Vector4 a, Vector4 b) => new Vector4(a.x * b.x, a.y * b.y, a.z * b.x + b.z, a.w * b.y + b.w);
         /// <summary>Where a texture lies, as tiling and offset of the mesh UV.</summary>
         internal static Vector4 Place(UvKind kind, Vector4 main, Vector4 own) => kind == UvKind.Main ? main : kind == UvKind.Own ? own : Then(main, own);
+        /// <summary>True when this texture runs or is turned on the surface.</summary>
+        internal static bool Scrolls(Material m, string texture, ISet<string> animated) => m.HasProperty(texture + "_ScrollRotate") && m.GetVector(texture + "_ScrollRotate") != Vector4.zero || Has(animated, texture + "_ScrollRotate");
+        /// <summary>True when this texture does not lie where its tiling says, although the UV of the mesh stays. What follows the main texture runs along with it.</summary>
+        public virtual bool IsElsewhere(Material m, Sheet sheet, ISet<string> animated) => sheet.Mode != null && m.HasProperty(sheet.Mode) && m.GetFloat(sheet.Mode) != 0
+            || Has(animated, sheet.Name + "_ST") || Scrolls(m, sheet.Name, animated) || sheet.Uv != UvKind.Own && Scrolls(m, MainTexture, animated);
+        /// <summary>Where a texture lies that is not one of the <see cref="Sheets"/>, as tiling and offset of the mesh UV. Null when that is not known.</summary>
+        public virtual Vector4? PlaceOf(Material m, string texture, ISet<string> animated) => null;
         public virtual IEnumerable<Reroute> Reroutes(Material m, ISet<string> animated) => Enumerable.Empty<Reroute>();
         /// <summary>Textures that do not follow the UV of the mesh at all (matcaps, gradients and so on).</summary>
         public virtual bool FollowsNoUv(Material m, string texture) => false;
@@ -258,8 +283,8 @@ namespace PokoOptimizedTool
         // switched on by many outfits, but without a target they do nothing
         static bool Moves(ISet<string> animated, string prefix) => animated != null && animated.Any(a => a.StartsWith(prefix, StringComparison.Ordinal));
         static bool AudioLinkWorks(Material m, ISet<string> animated) => Moves(animated, "_AudioLink2") || Moves(animated, "_UseAudioLink") || F(m, "_UseAudioLink") != 0 &&
-            (F(m, "_AudioLink2Vertex") != 0 || F(m, "_AudioLink2Main2nd") != 0 && F(m, "_UseMain2ndTex") != 0 || F(m, "_AudioLink2Main3rd") != 0 && F(m, "_UseMain3rdTex") != 0
-             || (F(m, "_AudioLink2Emission") != 0 || F(m, "_AudioLink2EmissionGrad") != 0) && F(m, "_UseEmission") != 0 || (F(m, "_AudioLink2Emission2nd") != 0 || F(m, "_AudioLink2Emission2ndGrad") != 0) && F(m, "_UseEmission2nd") != 0);
+            (F(m, "_AudioLink2Vertex") != 0 || F(m, "_AudioLink2Main2nd") != 0 && On(m, "_UseMain2ndTex", animated) || F(m, "_AudioLink2Main3rd") != 0 && On(m, "_UseMain3rdTex", animated)
+             || (F(m, "_AudioLink2Emission") != 0 || F(m, "_AudioLink2EmissionGrad") != 0) && On(m, "_UseEmission", animated) || (F(m, "_AudioLink2Emission2nd") != 0 || F(m, "_AudioLink2Emission2ndGrad") != 0) && On(m, "_UseEmission2nd", animated));
         /// <summary>Most of its ways to choose a sound only look at the angle or the place of the surface. These here read a UV or a mask.</summary>
         static bool AudioLinkReadsUv(Material m, ISet<string> animated) => AudioLinkWorks(m, animated) &&
             (Moves(animated, "_AudioLinkUVMode") || Moves(animated, "_AudioLinkVertexUVMode") || F(m, "_AudioLinkUVMode") >= 2 && F(m, "_AudioLinkUVMode") <= 4
@@ -320,14 +345,31 @@ namespace PokoOptimizedTool
         public override string WhyNotPack(Material m, ISet<string> animated)
         {
             if (new[] { "fur", "gem", "refraction", "fakeshadow", "lite", "overlay", "baker" }.Any(p => Is(m, p)) || IsMulti(m) && F(m, "_TransparentMode") > 2) return "why.shaderSpecial";
-            if (F(m, "_UseParallax") != 0 || F(m, "_ShiftBackfaceUV") != 0 || AudioLinkReadsUv(m, animated) || IdMaskWorks(m, animated) || UdimWorks(m, animated)) return "why.uvEffect";
-            // a glow that seems to lie below the surface is moved by a part of the UV, and on an Atlas that part is more of the picture. This works without the switch for parallax
-            foreach (var n in new[] { "_Emission", "_Emission2nd" })
-                if (On(m, n + "ParallaxDepth", animated) && !HasNoEffect(m, n + "Map", animated) && (F(m, n + "Map_UVMode") == 0 || Moves(animated, n + "Map_UVMode"))) return "why.uvEffect";
-            if (Moves(animated, "_ShadowColorType")) return "why.uvEffect";
+            if (MovesUv(m, animated) || IdMaskWorks(m, animated) || UdimWorks(m, animated)) return "why.uvEffect";
             foreach (var d in Dissolves)
                 if (m.HasProperty(d + "Params") && (m.GetVector(d + "Params").x != 0 || Moves(animated, d + "Params")) && !HasNoEffect(m, d + "Params", animated) && !ByPlace(m, d, animated)) return "why.uvEffect";
             return null;
+        }
+
+        // an ID mask, UDIM discard and a dissolve only hide parts of the surface, the textures on the rest stay where they are
+        public override bool MovesUv(Material m, ISet<string> animated) =>
+            On(m, "_UseParallax", animated) || On(m, "_ShiftBackfaceUV", animated) || AudioLinkReadsUv(m, animated) || Moves(animated, "_ShadowColorType")
+            // a glow that seems to lie below the surface is moved by a part of the UV, and on an Atlas that part is more of the picture. This works without the switch for parallax
+            || new[] { "_Emission", "_Emission2nd" }.Any(n => On(m, n + "ParallaxDepth", animated) && !HasNoEffect(m, n + "Map", animated) && (F(m, n + "Map_UVMode") == 0 || Moves(animated, n + "Map_UVMode")));
+
+        // on the outline the mask follows the texture of the outline
+        public override bool IsElsewhere(Material m, Sheet sheet, ISet<string> animated) => base.IsElsewhere(m, sheet, animated) || sheet.Name == "_AlphaMask" && HasOutline(m) && Scrolls(m, "_OutlineTex", animated);
+
+        static readonly string[] LayerMoves = { "_UVMode", "IsDecal", "IsLeftOnly", "IsRightOnly", "ShouldCopy", "ShouldFlipMirror", "ShouldFlipCopy", "IsMSDF", "Angle", "AlphaMode" };
+        /// <summary>
+        /// The second and the third color texture lie on the mesh UV with their own tiling. As a decal, mirrored, turned or played as a film they are somewhere else, and one that changes the alpha
+        /// decides what is cut out.
+        /// </summary>
+        public override Vector4? PlaceOf(Material m, string n, ISet<string> animated)
+        {
+            if (n != "_Main2ndTex" && n != "_Main3rdTex" || Moves(animated, n) || Scrolls(m, n, animated) || LayerMoves.Any(x => F(m, n + x) != 0)) return null;
+            bool Still(string setting, float z) => !m.HasProperty(setting) || (Vector3)m.GetVector(setting) == new Vector3(1, 1, z);
+            return Still(n + "DecalAnimation", 1) && Still(n + "DecalSubParam", 0) ? St(m, n) : (Vector4?)null;
         }
 
         /// <summary>True for a dissolve that goes by the place of the surface. Only its noise reads a UV.</summary>
@@ -335,10 +377,17 @@ namespace PokoOptimizedTool
             && !(m.HasProperty(dissolve + "NoiseMask") && m.GetTexture(dissolve + "NoiseMask"));
 
         public override bool UsesAlpha(Material m, string sheet) => !IsOpaque(m) || sheet != "_MainTex" && sheet != "_OutlineTex";
-        public override float Cutoff(Material m, string sheet)
+        public override float Cutoff(Material m, string sheet, ISet<string> animated)
         {
             var limit = F(m, "_Cutoff", -1);
-            if (Limit(limit) < 0) return -1;
+            // a dither shows every alpha as a share of the pixels, and the strands of fur are cut by another rule
+            if (Limit(limit) < 0 || On(m, "_UseDither", animated) || Is(m, "Fur") || Has(animated, "_Cutoff") || On(m, "_AlphaMaskMode", animated) && Has(animated, "_AlphaMaskMode", "_AlphaMaskValue", "_AlphaMaskScale")) return -1;
+            // the mask does not see the color whose alpha it replaces
+            var covers = sheet == "_AlphaMask" && F(m, "_AlphaMaskMode") == 1;
+            if (!covers && (sheet != "_OutlineTex" && AlphaMoves(m, "_Color", animated) || (sheet == "_OutlineTex" || sheet == "_AlphaMask" && HasOutline(m)) && AlphaMoves(m, "_OutlineColor", animated))) return -1;
+            if (!covers && sheet != "_OutlineTex")
+                foreach (var n in new[] { "2nd", "3rd" })
+                    if (On(m, "_UseMain" + n + "Tex", animated) && On(m, "_Main" + n + "TexAlphaMode", animated) && (Has(animated, "_UseMain" + n + "Tex", "_Main" + n + "TexAlphaMode") || AlphaMoves(m, "_Color" + n, animated))) return -1;
             if (sheet == "_MainTex" || sheet == "_OutlineTex") return Limit(limit / Mathf.Max(.01f, Alpha(m, sheet == "_MainTex" ? "_Color" : "_OutlineColor")));
             // 1 takes the place of the alpha, 2 multiplies, 3 adds and 4 subtracts
             float mode = F(m, "_AlphaMaskMode"), scale = F(m, "_AlphaMaskScale", 1);
@@ -465,6 +514,8 @@ namespace PokoOptimizedTool
                 case "_AlphaMask": return Scale(m, "_AlphaMaskScale");
                 case "_EmissionMap": return Bright(m, "_EmissionColor");
                 case "_Emission2ndMap": return Bright(m, "_Emission2ndColor");
+                case "_Main2ndTex": return Bright(m, "_Color2nd");
+                case "_Main3rdTex": return Bright(m, "_Color3rd");
                 case "_EmissionBlendMask": return Bright(m, "_EmissionColor") * Plain(m, texture);
                 case "_Emission2ndBlendMask": return Bright(m, "_Emission2ndColor") * Plain(m, texture);
                 // these decide how much of a color or a light is added
@@ -809,7 +860,7 @@ namespace PokoOptimizedTool
             }
         }
 
-        public override void Forget() => Sources.Clear();
+        public override void Forget() { Sources.Clear(); AllTags.Clear(); }
 
         // Poiyomi stores in tags which settings stay animated after locking
         static bool IsAnimated(Material m, string p, ISet<string> animated) => animated != null && animated.Contains(p) || m.GetTag(p + "Animated", false, "").Length > 0;
@@ -844,20 +895,39 @@ namespace PokoOptimizedTool
         public override string WhyNotPack(Material m, ISet<string> animated) =>
             !CanChange(m) ? "why.locked" : Special.Any(p => Has(m.shader.name, p)) ? "why.shaderSpecial" : NeedsUv(m, animated) != null ? "why.uvEffect" : null;
 
+        // these only hide parts of the surface, and the textures on the rest stay where they are
+        static readonly string[] Hiding = { "_EnableDissolve", "_EnableUDIMDiscardOptions" };
+        // each of these is only read for the pattern of its own effect, and the textures have other choices
+        static readonly HashSet<string> Patterns = new HashSet<string>
+        {
+            "_UDIMDiscardUV", "_UDIMFaceDiscardUV", "_UVTileDissolveUV", "_GlitterUV", "_ALDecalUV", "_ALVolumeColorUV", "_TextFPSUV", "_TextPositionUV", "_TextTimeUV", "_TextUTCTimeUV", "_TextNumericUV", "_TruchetUV"
+        };
+        static readonly string[] UvSettings = { "_UVSettingsTiling0", "_UVSettingsOffset0", "_UVSettingsPan0" };
+
+        /// <summary>A locked material keeps the settings of the effects that are on. One that stays animated can have another name there, then only its tag is left.</summary>
+        public override bool MovesUv(Material m, ISet<string> animated) => !CanChange(m) && Moving.Except(Hiding).Concat(UvSettings).Any(p => !m.HasProperty(p) && IsAnimated(m, p, null)) || NeedsUv(m, animated, true) != null;
+
+        static bool Dissolves(Source s, Material m, ISet<string> animated) => (F(m, "_EnableDissolve") != 0 || IsAnimated(m, "_EnableDissolve", animated)) && !IsOff(s, m, "_EnableDissolve", animated);
+        // a small error in the noise moves the hard border of a dissolve
+        public override bool IsElsewhere(Material m, Sheet sheet, ISet<string> animated) => base.IsElsewhere(m, sheet, animated) || sheet.Name.StartsWith("_Dissolve", StringComparison.Ordinal) && Dissolves(Read(m.shader), m, animated);
+
         /// <summary>The first effect that needs the UV as it is, or null.</summary>
-        string NeedsUv(Material m, ISet<string> animated)
+        /// <param name="moved">Only those that move the textures of the surface.</param>
+        string NeedsUv(Material m, ISet<string> animated, bool moved = false)
         {
             var s = Read(m.shader);
-            foreach (var p in Moving) if (m.HasProperty(p) && (F(m, p) != 0 || IsAnimated(m, p, animated)) && !IsOff(s, m, p, animated)) return p;
+            foreach (var p in moved ? Moving.Except(Hiding) : Moving) if (m.HasProperty(p) && (F(m, p) != 0 || IsAnimated(m, p, animated)) && !IsOff(s, m, p, animated)) return p;
+            // a mask for the whole material becomes a part of that hard border
+            if (moved && Dissolves(s, m, animated) && (F(m, "_DissolveMaskGlobalMask") != 0 || IsAnimated(m, "_DissolveMaskGlobalMask", animated))) return "_DissolveMaskGlobalMask";
             if (m.HasProperty("_UVSettingsTiling0") && ((Vector2)m.GetVector("_UVSettingsTiling0") != Vector2.one || (Vector2)m.GetVector("_UVSettingsOffset0") != Vector2.zero || (Vector2)m.GetVector("_UVSettingsPan0") != Vector2.zero
-                || new[] { "_UVSettingsTiling0", "_UVSettingsOffset0", "_UVSettingsPan0" }.Any(p => IsAnimated(m, p, animated)))) return "_UVSettingsTiling0";
+                || UvSettings.Any(p => IsAnimated(m, p, animated)))) return "_UVSettingsTiling0";
             // a picture that stands still now can be moved by an animation
             foreach (var t in Sheets(m).Select(x => x.Name).Where(n => m.GetTexture(n) && !IsOff(s, m, n, animated)))
                 foreach (var ending in new[] { "Pan", "Stochastic" })
                     if (Setting(m, t, ending) is string p && IsAnimated(m, p, animated)) return p;
             var textures = new HashSet<string>(m.GetTexturePropertyNames().Where(t => !Placed.Any(p => t.StartsWith(p, StringComparison.Ordinal))).Select(t => Setting(m, t, "UV")).Where(c => c != null));
             foreach (var choice in s.Choices.Keys)
-                if (!textures.Contains(choice) && m.HasProperty(choice) && !IsOff(s, m, choice, animated) && Counts(m, choice) && (Chosen(s, m, choice) != From.Elsewhere || IsAnimated(m, choice, animated))) return choice;
+                if (!textures.Contains(choice) && !(moved && Patterns.Contains(choice)) && m.HasProperty(choice) && !IsOff(s, m, choice, animated) && Counts(m, choice) && (Chosen(s, m, choice) != From.Elsewhere || IsAnimated(m, choice, animated))) return choice;
             return null;
         }
 
@@ -909,8 +979,12 @@ namespace PokoOptimizedTool
 
         public override bool SameTags(Material a, Material b) => Tags(a) == Tags(b);
 
+        // every pair of materials is compared, and nothing changes the tags meanwhile
+        static readonly Dictionary<Material, string> AllTags = new Dictionary<Material, string>();
+
         static string Tags(Material m)
         {
+            if (AllTags.TryGetValue(m, out var known)) return known;
             using (var so = new SerializedObject(m))
             {
                 var map = so.FindProperty("stringTagMap");
@@ -923,7 +997,7 @@ namespace PokoOptimizedTool
                     if (value.Length > 0 && name.EndsWith("Animated", StringComparison.Ordinal)) tags.Add(name + "=" + value);
                 }
                 tags.Sort(StringComparer.Ordinal);
-                return string.Join(";", tags);
+                return AllTags[m] = string.Join(";", tags);
             }
         }
 
@@ -936,7 +1010,16 @@ namespace PokoOptimizedTool
         }
 
         // rendering mode 1 is cutout
-        public override float Cutoff(Material m, string sheet) => sheet == "_MainTex" && F(m, "_Mode") == 1 ? Limit(F(m, "_Cutoff", -1) / Mathf.Max(.01f, Alpha(m, "_Color"))) : -1;
+        public override float Cutoff(Material m, string sheet, ISet<string> animated)
+        {
+            bool Moves(params string[] settings) => settings.Any(p => IsAnimated(m, p, animated));
+            bool On(string p) => F(m, p) != 0 || Moves(p);
+            if (sheet != "_MainTex" || F(m, "_Mode") != 1) return -1;
+            // a dither and the samples of a pixel show every alpha as a share of the surface, unless it gets a sharp border first
+            if (On("_AlphaDithering") || On("_AlphaToCoverage") && (F(m, "_AlphaSharpenedA2C") == 0 || Moves("_AlphaSharpenedA2C"))) return -1;
+            if (On("_AlphaMod") || Moves("_Cutoff") || On("_MainAlphaMaskMode") && Moves("_MainAlphaMaskMode", "_AlphaMaskValue", "_AlphaMaskBlendStrength", "_AlphaMaskInvert") || AlphaMoves(m, "_Color", animated)) return -1;
+            return Limit(F(m, "_Cutoff", -1) / Mathf.Max(.01f, Alpha(m, "_Color")));
+        }
 
         static readonly Factor[] Tint = { new Factor { Value = "_Color", Sheet = "_MainTex", Channels = "rgba" } };
         public override IReadOnlyList<Factor> Factors => Tint;
@@ -963,7 +1046,7 @@ namespace PokoOptimizedTool
 
         public override string WhyNotPack(Material m, ISet<string> animated) => Has(m.shader.name, "fur") ? "why.shaderSpecial" : null;
         public override bool UsesAlpha(Material m, string sheet) => sheet != "_BaseTexture" || F(m, "_RenderingMode", 1) != 0;
-        public override float Cutoff(Material m, string sheet) => sheet == "_BaseTexture" && F(m, "_RenderingMode", 1) == 1 ? Limit(F(m, "_Cutoff", -1)) : -1;
+        public override float Cutoff(Material m, string sheet, ISet<string> animated) => sheet == "_BaseTexture" && F(m, "_RenderingMode", 1) == 1 && !Has(animated, "_Cutoff") ? Limit(F(m, "_Cutoff", -1)) : -1;
 
         // modules put their own name in front of their settings, so these are found by their ending
         static readonly string[] BySuffix = { "_ReceiveMaskTex", "_CastMaskTex", "_ShadowColorOverrideTexture", "_ShadowBiasMaskTexture", "_PCSSBakedMask" };

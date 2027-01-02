@@ -80,3 +80,21 @@ namespace VRC.SDK3.Avatars.ScriptableObjects
         public int CalcTotalCost() => parameters.Sum(p => p.valueType == ValueType.Bool ? 1 : 8);
     }
 }
+
+namespace VRC.SDKBase.Validation.Performance
+{
+    /// <summary>Only counts PhysBones and their colliders, without what is removed on upload and what another tool asks to leave out.</summary>
+    public static class AvatarPerformance
+    {
+        public static Func<Component, bool> ShouldIgnoreComponent;
+        public static void CalculatePerformanceStats(string avatarName, GameObject avatarObject, Stats.AvatarPerformanceStats stats, bool isMobile)
+        {
+            bool Counts(Component c) { for (var t = c.transform; t; t = t.parent) if (t.CompareTag("EditorOnly")) return false; return ShouldIgnoreComponent?.Invoke(c) != true; }
+            stats.physBone = new Stats.AvatarPerformanceStatsLevelPhysBone
+            {
+                componentCount = avatarObject.GetComponentsInChildren<VRC.Dynamics.VRCPhysBoneBase>(true).Count(Counts),
+                colliderCount = avatarObject.GetComponentsInChildren<VRC.Dynamics.VRCPhysBoneColliderBase>(true).Count(Counts)
+            };
+        }
+    }
+}

@@ -246,6 +246,8 @@ namespace PokoOptimizedTool
         {
             var fx = Fx;
             if (!fx) return false;
+            // the layer controls and drivers in an override controller can not be seen here
+            if ((_avatar.baseAnimationLayers ?? new VRCAvatarDescriptor.CustomAnimLayer[0]).Concat(_avatar.specialAnimationLayers ?? new VRCAvatarDescriptor.CustomAnimLayer[0]).Any(l => !l.isDefault && l.animatorController && !(l.animatorController is AnimatorController))) return false;
             var layers = fx.layers;
             if (layers.Any(l => l.syncedLayerIndex >= 0)) return false;
             var controls = Controllers().SelectMany(c => c.layers).SelectMany(l => Behaviours(l.stateMachine)).OfType<VRCAnimatorLayerControl>().Where(c => c.playable == VRC.SDKBase.VRC_AnimatorLayerControl.BlendableLayer.FX).ToArray();
@@ -268,36 +270,51 @@ namespace PokoOptimizedTool
             var useless = remove.Count;
 
             var toggles = new List<Toggle>();
-            if (_o.Options.MergeToggleLayers)
+            var known = _o.Options.MergeToggleLayers ? Choices(fx) : null;
+            var idle = remove.ToArray();
+            for (var again = true; again;)
             {
-                var known = Choices(fx);
-                _base = Base(fx, layers, faded, live);
-                var users = new int[_curves.Count];
-                for (var i = 0; i < layers.Length; i++) if (!remove.Contains(i)) foreach (var id in live[i]) users[id]++;
-                // the merged layer is the last one, and an additive layer changes what the layers before it do to things that are on or off
-                var last = Array.FindLastIndex(layers, l => l.blendingMode == AnimatorLayerBlendingMode.Additive);
-                for (var i = Mathf.Max(first, last + 1); i < layers.Length; i++)
+                if (_o.Options.MergeToggleLayers)
                 {
-                    if (remove.Contains(i) || faded.Contains(i)) continue;
-                    var why = Read(layers[i], i, live, users, known, out var t);
-                    if (why == null) toggles.Add(t);
-                    else _o.Report.Debug($"[layer] {layers[i].name}: kept, {why}");
-                }
-                if (toggles.Count < 2) toggles.Clear();
-            }
-            if (!_defaults)
-            {
-                // Write defaults work differently as soon as one state is without them. When the last such state would go, another layer could
-                // start to give values back that it kept before, so those layers stay as they are.
-                bool Keeps(int i) => States(layers[i].stateMachine).Any(s => !s.writeDefaultValues);
-                var stay = Enumerable.Range(0, layers.Length).Where(i => !remove.Contains(i) && toggles.All(t => t.Layer != i)).ToArray();
-                if (!stay.Any(Keeps) && stay.Any(i => live[i].Count > 0 && !IsComplete(layers[i].stateMachine, live[i])))
-                {
-                    toggles.RemoveAll(t => Keeps(t.Layer));
+                    _base = Base(fx, layers, faded, live);
+                    var users = new int[_curves.Count];
+                    for (var i = 0; i < layers.Length; i++) if (!remove.Contains(i)) foreach (var id in live[i]) users[id]++;
+                    // the merged layer is the last one, and an additive layer changes what the layers before it do to things that are on or off
+                    var last = Array.FindLastIndex(layers, l => l.blendingMode == AnimatorLayerBlendingMode.Additive);
+                    for (var i = Mathf.Max(first, last + 1); i < layers.Length; i++)
+                    {
+                        if (remove.Contains(i) || faded.Contains(i)) continue;
+                        var why = Read(layers[i], i, live, users, known, out var t);
+                        if (why == null) toggles.Add(t);
+                        else _o.Report.Debug($"[layer] {layers[i].name}: kept, {why}");
+                    }
                     if (toggles.Count < 2) toggles.Clear();
-                    remove.RemoveWhere(Keeps);
-                    useless = remove.Count;
                 }
+                if (!_defaults)
+                {
+                    // Write defaults work differently as soon as one state is without them. When the last such state would go, another layer could
+                    // start to give values back that it kept before, so those layers stay as they are.
+                    bool Keeps(int i) => States(layers[i].stateMachine).Any(s => !s.writeDefaultValues);
+                    var stay = Enumerable.Range(0, layers.Length).Where(i => !remove.Contains(i) && toggles.All(t => t.Layer != i)).ToArray();
+                    if (!stay.Any(Keeps) && stay.Any(i => live[i].Count > 0 && !IsComplete(layers[i].stateMachine, live[i])))
+                    {
+                        toggles.RemoveAll(t => Keeps(t.Layer));
+                        if (toggles.Count < 2) toggles.Clear();
+                        remove.RemoveWhere(Keeps);
+                        useless = remove.Count;
+                    }
+                }
+                // "not equal" would need two transitions once the number has decimals, so a number that a remaining layer compares like that stays whole.
+                // Every layer that needs it remains then as well, and can hold on to the next number
+                var whole = new HashSet<string>(Enumerable.Range(0, layers.Length).Where(i => !remove.Contains(i) && toggles.All(t => t.Layer != i)).SelectMany(i => Transitions(layers[i].stateMachine))
+                    .SelectMany(t => t.conditions).Where(c => c.mode == AnimatorConditionMode.NotEqual).Select(c => c.parameter));
+                whole.IntersectWith(toggles.SelectMany(t => t.Choices).Select(c => c.Name));
+                again = whole.Count > 0;
+                if (!again) continue;
+                foreach (var name in whole) known.Remove(name);
+                toggles.Clear();
+                remove.UnionWith(idle);
+                useless = remove.Count;
             }
             if (remove.Count + toggles.Count == 0) return false;
 
@@ -353,6 +370,8 @@ namespace PokoOptimizedTool
         readonly HashSet<string> _whole = new HashSet<string>();
         /// <summary>For every number: zero and the values that a menu or a driver sets. Anything else can only come from outside, for example over OSC.</summary>
         readonly Dictionary<string, HashSet<float>> _set = new Dictionary<string, HashSet<float>>();
+        /// <summary>Numbers that are compared with "not equal" somewhere. Such a layer has an answer for every number, also for one that nothing on the avatar sets, so no number may be left to chance.</summary>
+        readonly HashSet<string> _exact = new HashSet<string>();
 
         T Part<T>(T o) where T : Object { o.hideFlags = HideFlags.HideInHierarchy; return _o.Store.AddPart(o); }
 
@@ -364,7 +383,7 @@ namespace PokoOptimizedTool
         {
             var known = new Dictionary<string, HashSet<float>>();
             var numbers = new HashSet<string>();
-            _whole.Clear(); _set.Clear();
+            _whole.Clear(); _set.Clear(); _exact.Clear();
             var synced = new Dictionary<string, VRCExpressionParameters.Parameter>();
             if (_avatar.expressionParameters && _avatar.expressionParameters.parameters != null)
                 foreach (var p in _avatar.expressionParameters.parameters) if (!string.IsNullOrEmpty(p.name)) synced[p.name] = p;
@@ -433,8 +452,9 @@ namespace PokoOptimizedTool
                         }
                     }
                 }
-            // "not equal" would need two transitions once the number has decimals
-            foreach (var c in fx.layers.SelectMany(l => Transitions(l.stateMachine)).SelectMany(t => t.conditions)) if (c.mode == AnimatorConditionMode.NotEqual) known.Remove(c.parameter);
+            // only whole numbers can be compared with "not equal"
+            foreach (var c in fx.layers.SelectMany(l => Transitions(l.stateMachine)).SelectMany(t => t.conditions))
+                if (c.mode == AnimatorConditionMode.NotEqual) { if (fx.parameters.Any(p => p.name == c.parameter && p.type == AnimatorControllerParameterType.Int)) _exact.Add(c.parameter); else known.Remove(c.parameter); }
             // a copy of a switch is a switch, a copy of anything else can be any number
             for (var again = true; again;)
             {
@@ -490,8 +510,8 @@ namespace PokoOptimizedTool
             var names = conditions.Select(c => c.parameter).Distinct().ToArray();
             if (names.Length > MaxParameters) return "too many parameters";
             foreach (var n in names) if (!known.ContainsKey(n)) return "parameter " + n;
-            var choices = names.Select(n => new Choice { Name = n, Values = known[n].Concat(conditions.Where(c => c.parameter == n && c.mode == AnimatorConditionMode.Equals).Select(c => c.threshold)).Concat(_whole.Contains(n) ? conditions.Where(c => c.parameter == n).Select(Nearest) : new float[0]).Distinct().OrderBy(v => v).ToArray() }).ToArray();
-            foreach (var c in conditions) if (_set.TryGetValue(c.parameter, out var set) && !Covers(set, choices.First(x => x.Name == c.parameter).Values, c)) return "parameter " + c.parameter + " gets its numbers from outside";
+            var choices = names.Select(n => new Choice { Name = n, Values = known[n].Concat(conditions.Where(c => c.parameter == n && c.mode == AnimatorConditionMode.Equals).Select(c => c.threshold)).Concat(_whole.Contains(n) ? conditions.Where(c => c.parameter == n).Select(Nearest) : new float[0]).Concat(_exact.Contains(n) ? conditions.Where(c => c.parameter == n).SelectMany(Around) : new float[0]).Distinct().OrderBy(v => v).ToArray() }).ToArray();
+            foreach (var c in conditions) if (!_exact.Contains(c.parameter) && _set.TryGetValue(c.parameter, out var set) && !Covers(set, choices.First(x => x.Name == c.parameter).Values, c)) return "parameter " + c.parameter + " gets its numbers from outside";
             var count = choices.Aggregate(1, (a, c) => a * c.Values.Length);
             if (count > MaxResults) return "too many values";
             foreach (var s in states)
@@ -540,6 +560,16 @@ namespace PokoOptimizedTool
             var over = c.mode == AnimatorConditionMode.Less ? Mathf.Ceil(c.threshold) : Mathf.Floor(c.threshold) + 1;
             return values.Contains(over - 1) && values.Contains(over) || set.Any(v => v < over) && set.Any(v => v >= over)
                 || set.Count > 1 && (set.Contains(over - 1) || set.Contains(over));
+        }
+
+        /// <summary>
+        /// The whole numbers on both sides of every place where a comparison changes. With all of them in a tree, the numbers it blends between
+        /// lead to the same state, and so does everything beyond the last one.
+        /// </summary>
+        static IEnumerable<float> Around(AnimatorCondition c)
+        {
+            var at = c.mode == AnimatorConditionMode.Less ? Mathf.Ceil(c.threshold) : Mathf.Floor(c.threshold);
+            return new[] { c.mode == AnimatorConditionMode.Greater ? at : at - 1, at, c.mode == AnimatorConditionMode.Less ? at : at + 1 }.Where(v => v >= 0);
         }
 
         /// <summary>The next whole number for which a comparison with a number in between holds.</summary>
@@ -810,9 +840,9 @@ namespace PokoOptimizedTool
                 var copy = copies[clip] = _o.Store.Add(Object.Instantiate(clip), clip.name);
                 if (targets.Count > 0) AnimationUtility.SetEditorCurves(copy, targets.Concat(added).ToArray(), curves.Concat(moved).ToArray());
                 foreach (var b in swaps) { AnimationUtility.SetObjectReferenceCurve(copy, b, null); gone++; }
-                // transitions with an exit time count in lengths of the clip
-                if (Mathf.Abs(copy.length - clip.length) > 1e-5f && clip.length > 0)
-                    AnimationUtility.SetEditorCurve(copy, EditorCurveBinding.FloatCurve("Poko/Length", typeof(GameObject), "m_IsActive"), new AnimationCurve(new Keyframe(0, 1, 0, 0), new Keyframe(clip.length, 1, 0, 0)));
+                // transitions with an exit time count in lengths of the clip, and one without any curve lasts a whole second
+                if (Mathf.Abs(copy.length - clip.length) > 1e-5f)
+                    AnimationUtility.SetEditorCurve(copy, EditorCurveBinding.FloatCurve("Poko/Length", typeof(GameObject), "m_IsActive"), clip.length > 0 ? new AnimationCurve(new Keyframe(0, 1, 0, 0), new Keyframe(clip.length, 1, 0, 0)) : new AnimationCurve(new Keyframe(0, 1, 0, 0)));
             }
             if (copies.Count > 0) Replace(Own(controller), copies);
             return gone;
@@ -923,8 +953,9 @@ namespace PokoOptimizedTool
                     // the new curve would find the other object with the same path, and this one would never be switched on again
                     || !_o.Usage.IsReachedByPath(t) || t.GetComponents<VRCPhysBoneBase>().Length > 1) continue;
                 var family = p.GetRootTransform().GetComponentsInChildren<Transform>(true);
-                if (family.Any(x => _o.Usage.IsHumanoid(x) || x.GetComponents<Component>().Any(c => !(c is Transform || c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase)) || _o.Usage.ReferencesTo(x).Any(c => !(c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase)))) continue;
                 var renderers = family.SelectMany(x => movedBy.TryGetValue(x, out var l) ? l : new List<SkinnedMeshRenderer>()).Distinct().ToArray();
+                // a mesh that moves with these bones may use one as its root bone or probe anchor as well, because it is hidden whenever they stop
+                if (family.Any(x => _o.Usage.IsHumanoid(x) || x.GetComponents<Component>().Any(c => !(c is Transform || c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase)) || _o.Usage.ReferencesTo(x).Any(c => !(c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase || c is SkinnedMeshRenderer s && renderers.Contains(s))))) continue;
                 if (renderers.Length == 0) continue;
                 var common = Owners(renderers[0].transform);
                 foreach (var r in renderers.Skip(1)) { var o = Owners(r.transform); common.RemoveAll(x => !o.Contains(x)); }

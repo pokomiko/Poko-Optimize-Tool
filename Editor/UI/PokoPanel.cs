@@ -117,8 +117,9 @@ namespace PokoOptimizedTool
                 var r = Columns(_simple ? 2 : 3, 30);
                 using (new EditorGUI.DisabledScope(!clone.Source))
                     if (S.Button(r[0], T("ui.toOriginal"), S.Look.Primary, T("tip.toOriginal"))) { var s = clone.Source; Later(() => Select(s)); }
-                using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
-                    if (S.Button(r[1], T("ui.revert"), S.Look.Remove, T(EditorApplication.isPlayingOrWillChangePlaymode ? "ui.playMode" : "tip.revert"), S.Find("TreeEditor.Trash"))) Later(() => RevertClones(new[] { clone }, clone.Source, null));
+                var stays = Stays(clone);
+                using (new EditorGUI.DisabledScope(stays != null))
+                    if (S.Button(r[1], T("ui.revert"), S.Look.Remove, T(stays ?? "tip.revert"), S.Find("TreeEditor.Trash"))) Later(() => RevertClones(new[] { clone }, clone.Source, null));
                 if (_simple) return;
                 DebugButton(r[2]);
                 Leftovers();
@@ -129,6 +130,9 @@ namespace PokoOptimizedTool
             if (!_simple) DebugCard(clone);
             Footer();
         }
+
+        /// <summary>Why this clone can not be taken away, as a text key. Null when it can. Unity does not destroy a file, and Prefab Mode needs its root.</summary>
+        static string Stays(Component clone) => EditorApplication.isPlayingOrWillChangePlaymode ? "ui.playMode" : EditorUtility.IsPersistent(clone) ? "ui.prefabFile" : PokoFiles.IsPrefabRoot(clone.gameObject) ? "ui.prefabMode" : null;
 
         string Problem()
         {

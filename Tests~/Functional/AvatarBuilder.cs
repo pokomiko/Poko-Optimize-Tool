@@ -207,6 +207,8 @@ namespace PokoOptimizedTool.FunctionalTests
             var copy = Object.Instantiate(Root);
             try
             {
+                // VRChat never gets these
+                foreach (var t in copy.GetComponentsInChildren<Transform>(true)) if (t && t != copy.transform && t.CompareTag("EditorOnly")) Object.DestroyImmediate(t.gameObject);
                 Play(copy, parameters);
                 foreach (var t in copy.GetComponentsInChildren<Transform>(true).Where(t => t.name == "Hips" || t.name == "Chest" || t.name.StartsWith("Move")))
                 {
@@ -267,33 +269,61 @@ namespace PokoOptimizedTool.FunctionalTests
             {
                 if (parameters.TryGetValue(name, out var v)) return v;
                 var p = fx.parameters.Single(x => x.name == name);
-                return p.type == AnimatorControllerParameterType.Float ? p.defaultFloat : p.defaultBool ? 1 : 0;
+                return p.type == AnimatorControllerParameterType.Float ? p.defaultFloat : p.type == AnimatorControllerParameterType.Int ? p.defaultInt : p.defaultBool ? 1 : 0;
             }
-            bool Holds(AnimatorCondition c) => c.mode == AnimatorConditionMode.If ? Value(c.parameter) != 0 : c.mode == AnimatorConditionMode.IfNot ? Value(c.parameter) == 0
-                : c.mode == AnimatorConditionMode.Greater ? Value(c.parameter) > c.threshold : c.mode == AnimatorConditionMode.Less ? Value(c.parameter) < c.threshold : c.mode == AnimatorConditionMode.Equals ? Value(c.parameter) == c.threshold : throw new NotSupportedException();
-            void Move(Motion motion)
+            bool Holds(AnimatorCondition c)
             {
-                if (motion is BlendTree tree)
+                var v = Value(c.parameter);
+                // the animator only knows these two for whole numbers
+                if (c.mode == AnimatorConditionMode.Equals || c.mode == AnimatorConditionMode.NotEqual) Assert.AreEqual(AnimatorControllerParameterType.Int, fx.parameters.Single(x => x.name == c.parameter).type, c.mode + " with " + c.parameter);
+                return c.mode == AnimatorConditionMode.If ? v != 0 : c.mode == AnimatorConditionMode.IfNot ? v == 0 : c.mode == AnimatorConditionMode.Greater ? v > c.threshold : c.mode == AnimatorConditionMode.Less ? v < c.threshold
+                    : c.mode == AnimatorConditionMode.Equals ? v == c.threshold : v != c.threshold;
+            }
+            // what a motion writes
+            Dictionary<EditorCurveBinding, float> Read(Motion motion)
+            {
+                var all = new Dictionary<EditorCurveBinding, float>();
+                if (motion is AnimationClip clip) foreach (var b in AnimationUtility.GetCurveBindings(clip)) all[b] = AnimationUtility.GetEditorCurve(clip, b).Evaluate(0);
+                if (!(motion is BlendTree tree) || tree.children.Length == 0) return all;
+                if (tree.blendType == BlendTreeType.Direct)
+                    foreach (var c in tree.children)
+                    {
+                        Assert.AreEqual(1f, Value(c.directBlendParameter), "a toggle always counts in full");
+                        foreach (var x in Read(c.motion)) all[x.Key] = (all.TryGetValue(x.Key, out var sum) ? sum : 0) + x.Value;
+                    }
+                else if (tree.blendType == BlendTreeType.Simple1D)
                 {
-                    if (tree.blendType == BlendTreeType.Direct) foreach (var c in tree.children) { Assert.AreEqual(1f, Value(c.directBlendParameter), "a toggle always counts in full"); Move(c.motion); }
-                    else if (tree.blendType == BlendTreeType.Simple1D) Move(tree.children.Single(c => c.threshold == Value(tree.blendParameter)).motion);
-                    else throw new NotSupportedException();
+                    // beyond its ends a tree stays at the first or the last motion, and in between it blends the two beside the value
+                    var v = Value(tree.blendParameter);
+                    int from = Array.FindLastIndex(tree.children, c => c.threshold <= v), to = Array.FindIndex(tree.children, c => c.threshold >= v);
+                    if (from < 0) from = to;
+                    if (to < 0) to = from;
+                    ChildMotion low = tree.children[from], high = tree.children[to];
+                    var one = Read(low.motion);
+                    if (from == to) return one;
+                    var two = Read(high.motion);
+                    Assert.IsTrue(one.Count == two.Count && one.Keys.All(two.ContainsKey), "blends with something that is missing");
+                    foreach (var x in one) all[x.Key] = x.Value + (two[x.Key] - x.Value) * (v - low.threshold) / (high.threshold - low.threshold);
                 }
-                if (!(motion is AnimationClip clip)) return;
-                foreach (var b in AnimationUtility.GetCurveBindings(clip))
-                {
-                    var o = AnimationUtility.GetAnimatedObject(avatar, b);
-                    var v = AnimationUtility.GetEditorCurve(clip, b).Evaluate(0);
-                    if (o is GameObject g) g.SetActive(v != 0);
-                    else if (o is SkinnedMeshRenderer r && b.propertyName.StartsWith("blendShape.")) { var i = r.sharedMesh.GetBlendShapeIndex(b.propertyName.Substring(11)); if (i >= 0) r.SetBlendShapeWeight(i, v); }
-                    else if (o is Behaviour c && b.propertyName == "m_Enabled") c.enabled = v != 0;
-                }
+                else throw new NotSupportedException();
+                return all;
             }
             foreach (var layer in fx.layers)
             {
-                var state = layer.stateMachine.defaultState;
-                for (var i = 0; i < 9 && state; i++) state = state.transitions.FirstOrDefault(t => t.conditions.All(Holds))?.destinationState ?? state;
-                if (state && layer.defaultWeight > 0) Move(state.motion);
+                var machine = layer.stateMachine;
+                var state = machine.defaultState;
+                for (var i = 0; i < 9 && state; i++)
+                    state = machine.anyStateTransitions.Where(t => t.destinationState != state).Concat(state.transitions).FirstOrDefault(t => t.conditions.All(Holds))?.destinationState ?? state;
+                if (!state || layer.defaultWeight <= 0) continue;
+                foreach (var x in Read(state.motion))
+                {
+                    var o = AnimationUtility.GetAnimatedObject(avatar, x.Key);
+                    var name = x.Key.propertyName; var v = x.Value;
+                    if (name == "m_IsActive" || name == "m_Enabled") Assert.IsTrue(v == 0 || v == 1, x.Key.path + " is half on");
+                    if (o is GameObject g) g.SetActive(v != 0);
+                    else if (o is SkinnedMeshRenderer r && name.StartsWith("blendShape.")) { var i = r.sharedMesh.GetBlendShapeIndex(name.Substring(11)); if (i >= 0) r.SetBlendShapeWeight(i, v); }
+                    else if (o is Behaviour c && name == "m_Enabled") c.enabled = v != 0;
+                }
             }
         }
     }

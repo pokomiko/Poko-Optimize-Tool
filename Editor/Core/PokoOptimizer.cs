@@ -32,6 +32,8 @@ namespace PokoOptimizedTool
 
         /// <summary>Knows the textures that were made for a blur. Null while no textures are changed.</summary>
         public PokoBlur Blur { get; private set; }
+        /// <summary>For the last stage: materials that had to wait in the first one, because a setup component or an animation named them.</summary>
+        public HashSet<Material> Waited = new HashSet<Material>();
         readonly HashSet<Transform> _excluded = new HashSet<Transform>();
         readonly PokoForeign _foreign;
         readonly Action<string, float> _progress;
@@ -187,6 +189,7 @@ namespace PokoOptimizedTool
         public void Baked()
         {
             Step("scan", .02f);
+            DropHiddenTwins();
             var others = PokoOthers.On(Root);
             Clips = new PokoClips(PokoClips.Finished(Root), CurvesOf);
             Refresh();
@@ -199,9 +202,8 @@ namespace PokoOptimizedTool
                 Step("animator", .2f, nameof(PokoOptions.MergeToggleLayers), nameof(PokoOptions.RemoveUselessLayers), nameof(PokoOptions.StopHiddenPhysBones));
                 animator = new PokoAnimator(this);
             }
-            if (others.OptimizesFx) Report.Note(PokoZone.Animator, "log.fxOther", others.Names);
+            if (others.OptimizesFx) Report.Note(PokoZone.Animator, others.FxText, others.Names);
             else if (Options.MergeToggleLayers || Options.RemoveUselessLayers) { Step("animator", .3f, nameof(PokoOptions.MergeToggleLayers), nameof(PokoOptions.RemoveUselessLayers)); changed |= animator.Change(animator.Layers); }
-            if (Options.StopHiddenPhysBones && !others.StopsPhysBones) { Step("physbones", .6f, nameof(PokoOptions.StopHiddenPhysBones)); changed |= animator.Change(animator.StopHiddenPhysBones); }
             if (changed) { Clips = new PokoClips(PokoClips.Finished(Root), CurvesOf); Refresh(); }
             if (Options.RemoveUnusedPhysBones) { Step("physbones", .63f, nameof(PokoOptions.RemoveUnusedPhysBones)); if (new PokoPhysBones(this).RemoveUnused()) Refresh(); }
             if (others.Names.Length == 0 && (Options.MergeMeshes || Options.RemoveBlendShapes || Options.MergeSameShapes || Options.RemoveBones))
@@ -209,11 +211,31 @@ namespace PokoOptimizedTool
                 Step("meshes", .65f, nameof(PokoOptions.MergeMeshes), nameof(PokoOptions.RemoveBlendShapes), nameof(PokoOptions.MergeSameShapes), nameof(PokoOptions.RemoveHiddenPolygons), nameof(PokoOptions.RemoveBones));
                 using (Look = Settings.CheckLook && Options.MergeMeshes ? new PokoLook() : null) new PokoFinish(this, animator ?? new PokoAnimator(this)).Run();
                 Look = null;
+                // skin that was shrunk away may have been the last thing that a PhysBone moved
+                if (Options.RemoveUnusedPhysBones && Options.RemoveHiddenPolygons && Options.RemoveBlendShapes) { Step("physbones", .73f, nameof(PokoOptions.RemoveUnusedPhysBones)); Refresh(); if (new PokoPhysBones(this).RemoveUnused()) Refresh(); }
             }
+            // also without joined meshes: some slots only became free or equal when the other tools were done
+            if (Options.MergeSlots && others.Names.Length == 0) { Step("slots", .735f, nameof(PokoOptions.MergeSlots)); Refresh(); new PokoMeshes(this).MergeSlots(); }
+            // after the meshes: one that is made of several has a single switch for all of its PhysBones
+            if (Options.StopHiddenPhysBones && !others.StopsPhysBones) { Step("physbones", .74f, nameof(PokoOptions.StopHiddenPhysBones)); if (animator.Change(animator.StopHiddenPhysBones)) { Clips = new PokoClips(PokoClips.Finished(Root), CurvesOf); Refresh(); } }
             if (Options.RemoveUselessLayers && !others.OptimizesFx) { Step("animator", .75f, nameof(PokoOptions.RemoveUselessLayers)); if (animator.Change(animator.Leftovers)) { Clips = new PokoClips(PokoClips.Finished(Root), CurvesOf); Refresh(); } }
             if (Options.RemoveBones) { Step("bones", .8f, nameof(PokoOptions.RemoveBones)); new PokoCleaner(this).RemoveUnusedBones(); }
-            if (others.Names.Length == 0) Swaps(animator ?? new PokoAnimator(this));
+            Swaps(animator ?? new PokoAnimator(this));
             Report.Step(null);
+        }
+
+        /// <summary>
+        /// VRChat removes EditorOnly objects right after this. Until then an animation finds such an object instead of the real one with the same path,
+        /// so those go now. The others stay, because another tool may still read them.
+        /// </summary>
+        void DropHiddenTwins()
+        {
+            var all = Root.GetComponentsInChildren<Transform>(true).ToLookup(t => PokoStats.EditorOnly(t, Root.transform));
+            if (!all[true].Any()) return;
+            string Path(Transform t) => AnimationUtility.CalculateTransformPath(t, Root.transform);
+            var real = new HashSet<string>(all[false].Select(Path));
+            // one that was below another is gone together with it
+            foreach (var t in all[true]) if (t && real.Contains(Path(t))) Object.DestroyImmediate(t.gameObject);
         }
 
         /// <summary>Textures of materials that a menu swaps. They had to wait until only the animator names these materials.</summary>
@@ -246,8 +268,10 @@ namespace PokoOptimizedTool
     {
         public readonly bool OptimizesFx, StopsPhysBones;
         public readonly string Names;
+        /// <summary>What the report says about the FX layers, as a text key.</summary>
+        public readonly string FxText;
 
-        PokoOthers(bool fx, bool pb, string names) { OptimizesFx = fx; StopsPhysBones = pb; Names = names; }
+        PokoOthers(bool fx, bool pb, string names, string text) { OptimizesFx = fx; StopsPhysBones = pb; Names = names; FxText = text; }
 
         /// <summary>One of them, for the panel. The kind is the end of the text keys.</summary>
         internal sealed class Found { public GameObject Object; public MonoBehaviour Component; public string Name, Kind; }
@@ -261,7 +285,7 @@ namespace PokoOptimizedTool
                 if (!c) continue;
                 switch (c.GetType().Name)
                 {
-                    case "d4rkAvatarOptimizer" when Uploads(c) && IsActive(c.transform, root.transform): found.Add(new Found { Object = c.gameObject, Component = c, Name = "d4rkAvatarOptimizer", Kind = "d4rk" }); break;
+                    case "d4rkAvatarOptimizer" when IsActive(c.transform, root.transform) && IsOn(c, D4rkSwitch): found.Add(new Found { Object = c.gameObject, Component = c, Name = "d4rkAvatarOptimizer", Kind = "d4rk" }); break;
                     case "TraceAndOptimize": case "AAOTraceAndOptimize": found.Add(new Found { Object = c.gameObject, Component = c, Name = "AAO: Avatar Optimizer", Kind = "aao" }); break;
                     case "TextureCompressor": found.Add(new Found { Object = c.gameObject, Component = c, Name = "LAC: Avatar Compressor", Kind = "lac" }); break;
                 }
@@ -270,13 +294,13 @@ namespace PokoOptimizedTool
         }
 
         const string D4rkSwitch = "settings.ApplyOnUpload";
-        /// <summary>d4rkAvatarOptimizer stays on the avatar without doing anything when its own switch for uploads is off.</summary>
-        static bool Uploads(Component d4rk)
+        /// <summary>A switch in the settings of another tool. One that its version does not have counts as on.</summary>
+        static bool IsOn(Component c, string setting)
         {
-            using (var so = new SerializedObject(d4rk)) return so.FindProperty(D4rkSwitch)?.boolValue ?? true;
+            using (var so = new SerializedObject(c)) return so.FindProperty(setting)?.boolValue ?? true;
         }
 
-        /// <summary>d4rkAvatarOptimizer does not look at objects that are switched off. The avatar itself is always on while it is uploaded.</summary>
+        /// <summary>d4rkAvatarOptimizer does nothing on an object that is switched off. The avatar itself can be hidden in the scene and is still uploaded.</summary>
         static bool IsActive(Transform t, Transform root)
         {
             for (; t && t != root; t = t.parent) if (!t.gameObject.activeSelf) return false;
@@ -379,7 +403,8 @@ namespace PokoOptimizedTool
         {
             // Avatar Compressor takes no step away: it gets the textures that are left, see PokoUpload.ExcludeFromCompressor
             var found = Find(root).Where(f => f.Kind != "lac").ToArray();
-            return new PokoOthers(found.Length > 0, found.Any(f => f.Kind == "d4rk"), string.Join(", ", found.Select(f => f.Name).Distinct().OrderBy(n => n)));
+            return new PokoOthers(found.Length > 0, found.Any(f => f.Kind == "d4rk"), string.Join(", ", found.Select(f => f.Name).Distinct().OrderBy(n => n)),
+                found.Any(f => IsOn(f.Component, f.Kind == "d4rk" ? "settings.OptimizeFXLayer" : "optimizeAnimator")) ? "log.fxOther" : "log.fxOff");
         }
     }
 }

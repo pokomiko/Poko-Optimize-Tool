@@ -27,6 +27,8 @@ namespace PokoOptimizedTool
         readonly Dictionary<(string path, string property), List<(int clip, AnimationCurve curve)>> _curves = new Dictionary<(string, string), List<(int, AnimationCurve)>>();
         /// <summary>Curves that swap objects, like materials.</summary>
         readonly HashSet<string> _swaps = new HashSet<string>();
+        /// <summary>The materials that any clip puts on a renderer, with the path in that clip.</summary>
+        (string path, Material m)[] _worn;
         /// <summary>Clips that are not part of these controllers. They can not be rewritten, so what they animate keeps its name.</summary>
         PokoClips _foreign;
         readonly Dictionary<(string path, string property), (string path, string property)?> _map = new Dictionary<(string, string), (string, string)?>();
@@ -38,6 +40,7 @@ namespace PokoOptimizedTool
         {
             if (!_avatar) return;
             _order = _o.Root.GetComponentsInChildren<Transform>(true);
+            _worn = _o.Clips.Read.SelectMany(c => AnimationUtility.GetObjectReferenceCurveBindings(c).SelectMany(b => AnimationUtility.GetObjectReferenceCurve(c, b).Select(k => (b.path, m: k.value as Material)))).Where(x => x.m).Distinct().ToArray();
             var all = _o.Root.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(IsFree).ToList();
             if (all.Count == 0) return;
             // one without bones is only looked at when it can join one that has them
@@ -47,9 +50,7 @@ namespace PokoOptimizedTool
             var merged = false;
             foreach (var set in Sets(all, loose)) merged |= Join(set);
             if (_map.Count > 0) _animator.Rename(_map);
-            if (!merged) return;
-            _o.Refresh();
-            if (Options.MergeSlots) new PokoMeshes(_o).MergeSlots();
+            if (merged) _o.Refresh();
         }
 
         /// <summary>Joins a set, or as much of it as looks the same. False when all of them stay apart.</summary>
@@ -103,7 +104,15 @@ namespace PokoOptimizedTool
         {
             if (!r.sharedMesh || PokoStats.EditorOnly(r.transform, _o.Root.transform)) return false;
             var why = PokoMeshes.WhySlotsFixed(_o, r);
-            return why == null || why == "why.slotsFixed";
+            // a shader that knows the vertices by their numbers can also come with a material that a menu puts on
+            return why == null || why == "why.slotsFixed" && !Worn(r).Any(PokoMeshes.NeedsNumbers);
+        }
+
+        /// <summary>Materials that an animation puts on this renderer. A clip can be relative to an object below the avatar, like in <see cref="PokoClips.Properties"/>.</summary>
+        IEnumerable<Material> Worn(Renderer r)
+        {
+            var path = "/" + Usage.Path(r.transform);
+            return _worn.Where(x => path.EndsWith("/" + x.path, StringComparison.Ordinal)).Select(x => x.m);
         }
 
         // ---------------------------------------------------------------- reading the animator
@@ -118,6 +127,8 @@ namespace PokoOptimizedTool
                 foreach (var b in AnimationUtility.GetCurveBindings(clips[i]))
                 {
                     if (!paths.Contains(b.path) || b.type == typeof(Transform)) continue;
+                    // the switch of a PhysBone on the same object does not hide the mesh
+                    if (b.propertyName == "m_Enabled" && !typeof(Renderer).IsAssignableFrom(b.type)) continue;
                     if (!_curves.TryGetValue((b.path, b.propertyName), out var l)) _curves[(b.path, b.propertyName)] = l = new List<(int, AnimationCurve)>();
                     l.Add((i, AnimationUtility.GetEditorCurve(clips[i], b)));
                 }
@@ -323,7 +334,8 @@ namespace PokoOptimizedTool
                 var part = PokoMeshBuilder.Part.Of(one);
                 part.OutSlot = Enumerable.Range(materials.Count, part.Mesh.subMeshCount).ToArray();
                 part.Flip = PokoMeshBuilder.Mirrored(one) != PokoMeshBuilder.Mirrored(host);
-                part.DropShrunk = Options.RemoveHiddenPolygons;
+                // such a mesh is never joined with others, so all of its vertices can keep their numbers
+                if (Worn(one).Any(PokoShader.UsesVertexNumbers)) part.Numbered = part.OutSlot.Select(_ => true).ToArray();
                 materials.AddRange(one.sharedMaterials);
                 var p = parts.Count;
                 parts.Add(part);
@@ -384,10 +396,19 @@ namespace PokoOptimizedTool
             if (set.Count > 1)
                 foreach (var k in _curves.Keys.Where(k => k.path == home && k.property.StartsWith("blendShape.", StringComparison.Ordinal) && host.sharedMesh.GetBlendShapeIndex(k.property.Substring(11)) < 0)) map[k] = null;
 
-            // only for a picture, and a shape without weight can not be seen in one
-            if (!keep) shapes.RemoveAll(s => s.Weight == 0);
-            var built = PokoMeshBuilder.Build(Usage, host.sharedMesh.name, parts, materials.Count, shapes);
-            _o.Store.Add(built.Mesh, host.name);
+            // A mesh for a picture is built without the shapes that have no weight, because they can not be seen and take most of the time. It still has the skin that was
+            // shrunk away: the clothes over it are not in the picture, so what is left of it could be seen there and would keep the meshes apart
+            var pictures = set.Count > 1 && _o.Look != null;
+            PokoMeshBuilder built = null;
+            List<PokoMeshBuilder.Shape> used = null;
+            void Make(bool last)
+            {
+                used = last ? shapes : shapes.Where(s => s.Weight != 0).ToList();
+                foreach (var p in parts) p.DropShrunk = last && Options.RemoveHiddenPolygons;
+                built = PokoMeshBuilder.Build(Usage, host.sharedMesh.name, parts, materials.Count, used);
+                _o.Store.Add(built.Mesh, host.name);
+            }
+            Make(keep && !pictures);
             var always = skinned.All(r => r.updateWhenOffscreen);
             var bounds = set.Count == 1 ? host.localBounds : PokoMeshes.MergeBounds(set, host.rootBone ? host.rootBone : host.transform);
             PokoMeshes.MakeRoom(ref bounds, set, host.rootBone ? host.rootBone : host.transform, Usage);
@@ -400,9 +421,9 @@ namespace PokoOptimizedTool
                 r.sharedMaterials = materials.ToArray();
                 r.localBounds = bounds;
                 r.updateWhenOffscreen = always;
-                for (var i = 0; i < shapes.Count; i++) r.SetBlendShapeWeight(i, shapes[i].Weight);
+                for (var i = 0; i < used.Count; i++) r.SetBlendShapeWeight(i, used[i].Weight);
             }
-            if (set.Count > 1 && _o.Look != null)
+            if (pictures)
             {
                 var trial = new GameObject(host.name) { hideFlags = HideFlags.HideAndDontSave };
                 try
@@ -418,6 +439,7 @@ namespace PokoOptimizedTool
                 finally { if (trial) Object.DestroyImmediate(trial); }
             }
             if (!keep) { _o.Store.Drop(built.Mesh); return true; }
+            if (pictures) { _o.Store.Drop(built.Mesh); Make(true); }
             MoveEyelids(set, shapes);
             Fill(host);
             foreach (var kv in map) _map[kv.Key] = kv.Value;

@@ -504,6 +504,7 @@ namespace UnityEngine
         public static byte[] EncodeToPNG(this Texture2D tex) => throw new NotSupportedException();
     }
 
+#if !POKO_FUNCTIONAL
     public sealed class RenderTexture : Texture
     {
         public RenderTexture(int width, int height, int depth) { }
@@ -518,6 +519,7 @@ namespace UnityEngine
         public bool Create() => throw new NotSupportedException();
         public void Release() => throw new NotSupportedException();
     }
+#endif
 
     public sealed class Texture2DArray : Texture { public int depth => throw new NotSupportedException(); }
     public sealed class Texture3D : Texture { public int depth => throw new NotSupportedException(); }
@@ -720,6 +722,7 @@ namespace UnityEngine
     public class StateMachineBehaviour : ScriptableObject { }
 #endif
 
+#if !POKO_FUNCTIONAL
     public sealed class Camera : Behaviour
     {
         public CameraClearFlags clearFlags { get; set; }
@@ -739,6 +742,7 @@ namespace UnityEngine
         public void Render() => throw new NotSupportedException();
         public static Camera main => throw new NotSupportedException();
     }
+#endif
 
     public sealed class Light : Behaviour { public LightType type { get; set; } public float intensity { get; set; } public LightShadows shadows { get; set; } }
     public sealed class Cloth : Component { }
@@ -812,7 +816,7 @@ namespace UnityEngine
 
     public static class GL
     {
-        public static void Flush() => throw new NotSupportedException();
+        public static void Flush() { }
         public static void Clear(bool clearDepth, bool clearColor, Color backgroundColor) => throw new NotSupportedException();
     }
 
@@ -939,7 +943,7 @@ namespace UnityEngine
 
     public sealed class Event
     {
-        public static Event current => throw new NotSupportedException();
+        public static Event current { get; set; }
         public EventType type { get; set; }
         public Vector2 mousePosition { get; set; }
         public int button { get; set; }

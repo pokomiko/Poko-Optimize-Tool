@@ -179,18 +179,24 @@ namespace PokoOptimizedTool
         bool TryMerge(List<Renderer> set)
         {
             var before = _o.Look.Take(set);
-            var merged = Join(set, out var apply, out var discard);
+            // the clothes over the skin that was shrunk away are not in the picture, so it only goes when the meshes are joined for good
+            var merged = Join(set, out var apply, out var discard, false);
             if (merged == null) return false;
             var difference = _o.Look.Compare(before, _o.Look.Take(new[] { merged }, before));
             var ok = _o.Look.Judge(_o.Report, set[0].transform.parent.name, difference);
-            if (ok) apply(); else discard();
-            return ok;
+            if (!ok) { discard(); return false; }
+            if (_o.Options.RemoveHiddenPolygons && set.OfType<SkinnedMeshRenderer>().Any(Shrinks)) { discard(); Join(set, out apply, out _); }
+            apply();
+            return true;
         }
+
+        static bool Shrinks(SkinnedMeshRenderer r) => Enumerable.Range(0, r.sharedMesh.blendShapeCount).Any(i => r.GetBlendShapeWeight(i) != 0 && PokoMeshBuilder.IsShrink(r.sharedMesh.GetBlendShapeName(i)));
 
         void MergeGroup(List<Renderer> set) { if (Join(set, out var apply, out _) != null) apply(); }
 
         /// <summary>Builds the joined mesh on its own object. The caller decides whether it replaces the sources.</summary>
-        Renderer Join(List<Renderer> set, out Action apply, out Action discard)
+        /// <param name="last">False for a try, which still has the skin that was shrunk away.</param>
+        Renderer Join(List<Renderer> set, out Action apply, out Action discard, bool last = true)
         {
             apply = discard = null;
             var first = set.OfType<SkinnedMeshRenderer>().First();
@@ -200,7 +206,7 @@ namespace PokoOptimizedTool
             {
                 var part = PokoMeshBuilder.Part.Of(r);
                 part.OutSlot = Enumerable.Range(materials.Count, part.Mesh.subMeshCount).ToArray();
-                part.DropShrunk = _o.Options.RemoveHiddenPolygons;
+                part.DropShrunk = last && _o.Options.RemoveHiddenPolygons;
                 if (!(r is SkinnedMeshRenderer)) part.Rigid = r.transform;
                 parts.Add(part);
                 materials.AddRange(r.sharedMaterials);
@@ -458,21 +464,23 @@ namespace PokoOptimizedTool
             if (PokoStats.EditorOnly(r.transform, o.Root.transform) || !PlainMesh(r)) return "why.format";
             if (!PokoMeshBuilder.Part.Of(r).Mesh.isReadable) return "why.unreadable";
             if (r.sharedMaterials.Any(m => m && NeedsNumbers(m))) return "why.shader";
-            if (!r.GetComponents<Component>().All(c => c && (c is Transform || c == r || c is MeshFilter || c is VRC.Dynamics.VRCPhysBoneBase || SafeReferences.Contains(c.GetType().Name)))) return "why.component";
-            if (!o.Usage.ReferencesTo(r.transform).All(c => SafeReferences.Contains(c.GetType().Name) || c is SkinnedMeshRenderer || c is VRC.Dynamics.VRCPhysBoneBase)) return "why.referenced";
+            if (!r.GetComponents<Component>().All(c => c && (c is Transform || c == r || c is MeshFilter || c is VRC.Dynamics.VRCPhysBoneBase || SafeReferences.Contains(c.GetType().Name) || o.Usage.IsPlainToggle(c)))) return "why.component";
+            if (!o.Usage.ReferencesTo(r.transform).All(c => SafeReferences.Contains(c.GetType().Name) || c is SkinnedMeshRenderer || c is VRC.Dynamics.VRCPhysBoneBase || o.Usage.IsPlainToggle(c))) return "why.referenced";
             return o.Usage.AnimatedProperties(r.transform).Any(p => p.StartsWith("m_Materials")) ? "why.slotsFixed" : null;
         }
 
-        /// <summary>Material settings that an animation changes on this renderer (on all of its slots at once), now or when other tools have made theirs.</summary>
+        /// <summary>Material settings that an animation changes on this renderer (on all of its slots at once), now or when other tools have made theirs. For the alpha of a color the values are there too, see <see cref="PokoShader.AlphaMoves"/>.</summary>
         public static HashSet<string> AnimatedSettings(PokoOptimizer o, Renderer r)
         {
-            var set = new HashSet<string>(o.Usage.SettingsToCome(r.transform));
+            // nobody knows the values of clips that do not exist yet
+            var set = new HashSet<string>(o.Usage.SettingsToCome(r.transform).SelectMany(n => new[] { n, n + ".a=NaN" }));
             foreach (var p in o.Usage.AnimatedProperties(r.transform))
             {
                 if (!p.StartsWith("material.")) continue;
                 var n = p.Substring(9);
                 var dot = n.IndexOf('.');
                 set.Add(dot < 0 ? n : n.Substring(0, dot));
+                if (dot > 0 && n.IndexOf(".a=", dot, StringComparison.Ordinal) == dot) set.Add(n);
             }
             return set;
         }

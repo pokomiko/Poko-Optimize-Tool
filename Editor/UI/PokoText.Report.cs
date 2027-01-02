@@ -58,6 +58,7 @@ namespace PokoOptimizedTool
             Add("log.toggleLayers", "Merged {0} toggle layers into one", "切り替え用の FX レイヤー {0} 個を1つに統合", "รวม Layer ของปุ่มเปิดปิด {0} อัน เหลืออันเดียว", "토글 Layer {0}개를 하나로 합침", "把 {0} 个开关 Layer 合并为一个");
             Add("log.replaced", "Did the work of {0}, which was switched off for this upload", "{0} をこのアップロードではオフにし、代わりに処理しました", "ทำงานแทน {0} ซึ่งปิดไว้สำหรับการอัปโหลดครั้งนี้", "이번 업로드에서 {0}을(를) 끄고 대신 처리함", "本次上传关闭了 {0}，由本工具代替处理");
             Add("log.fxOther", "FX layers were left to {0}, which already optimizes them on this avatar", "FX レイヤーは、このアバターですでに最適化を行う {0} に任せました", "ปล่อย FX Layer ให้ {0} ทำ เพราะตัวนั้นจัดการให้อวตารนี้อยู่แล้ว", "FX Layer는 이 아바타에서 이미 최적화하는 {0}에 맡겼습니다", "FX Layer 交给 {0} 处理，它已经在优化此模型");
+            Add("log.fxOff", "FX layers stay as they are, because optimizing them is switched off in {0}", "{0} の設定で最適化がオフになっているため、FX レイヤーはそのままにしました", "FX Layer คงไว้ตามเดิม เพราะ {0} ปิดการจัดการส่วนนี้ไว้", "{0}에서 최적화가 꺼져 있어 FX Layer를 그대로 두었습니다", "FX Layer 保持不变，因为 {0} 中关闭了这项优化");
 
             Add("log.noGraphics", "The graphics card could not compare textures, so they were not packed or made smaller", "グラフィックカードでテクスチャを比較できなかったため、アトラス化と縮小は行いませんでした", "การ์ดจอเทียบภาพ Texture ไม่ได้ จึงไม่ได้รวมหรือย่อ Texture", "그래픽 카드로 Texture를 비교할 수 없어 묶거나 줄이지 않았습니다", "显卡无法对比 Texture，因此没有合并或缩小");
             Add("log.skipped", "Left out because it failed: {0} ({1})", "失敗したため省略：{0} ({1})", "ข้ามไปเพราะเกิดข้อผิดพลาด: {0} ({1})", "실패해서 건너뜀: {0} ({1})", "因失败而跳过：{0} ({1})");

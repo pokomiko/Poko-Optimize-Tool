@@ -180,8 +180,9 @@ namespace PokoOptimizedTool
                 var shown = !source || PokoPreview.IsShown(source);
                 if (S.Button(r[2], T(shown ? "ui.outfit.hide" : "ui.outfit.show"), S.Look.Normal, T("tip.outfit.hide"))) PokoPreview.Show(source, !shown);
             }
-            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
-                if (S.Button(r[3], T("ui.revert"), S.Look.Remove, T(EditorApplication.isPlayingOrWillChangePlaymode ? "ui.playMode" : "tip.outfit.revert"))) Later(() => RevertOutfit(clone, source));
+            var stays = Stays(clone);
+            using (new EditorGUI.DisabledScope(stays != null))
+                if (S.Button(r[3], T("ui.revert"), S.Look.Remove, T(stays ?? "tip.outfit.revert"))) Later(() => RevertOutfit(clone, source));
             GUILayout.Space(5);
             S.Message(T(source ? "ui.outfit.use" : "ui.outfit.useFile"), S.Blue, "console.infoicon.sml");
             if (report == null) return;

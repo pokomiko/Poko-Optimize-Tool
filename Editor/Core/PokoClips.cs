@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
@@ -33,7 +34,16 @@ namespace PokoOptimizedTool
             {
                 var ways = rewrites?[clip].ToArray() ?? new Func<string, string>[0];
                 IEnumerable<string> Ways(string path) => ways.Select(w => w(path)).Where(p => p != null).Prepend(path);
-                foreach (var b in curves(clip)) foreach (var path in Ways(b.path)) { Add(path, b); if (b.propertyName.StartsWith("m_LocalScale.", StringComparison.Ordinal)) Scale(clip, b, path); }
+                foreach (var b in curves(clip))
+                {
+                    var alphas = b.propertyName.StartsWith("material.", StringComparison.Ordinal) && b.propertyName.EndsWith(".a", StringComparison.Ordinal) ? Alphas(clip, b) : null;
+                    foreach (var path in Ways(b.path))
+                    {
+                        Add(path, b);
+                        if (alphas != null) foreach (var a in alphas) Add(path, a);
+                        if (b.propertyName.StartsWith("m_LocalScale.", StringComparison.Ordinal)) Scale(clip, b, path);
+                    }
+                }
                 foreach (var b in AnimationUtility.GetObjectReferenceCurveBindings(clip))
                 {
                     foreach (var path in Ways(b.path)) Add(path, b);
@@ -91,6 +101,17 @@ namespace PokoOptimizedTool
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// The smallest and the largest alpha that a clip gives a color, written behind the name of the setting ("material._Color.a=0.5"). A recorded color always has all four
+        /// channels, so the name alone does not tell whether the alpha changes as well. Not a number when it can not be read.
+        /// </summary>
+        static EditorCurveBinding[] Alphas(AnimationClip clip, EditorCurveBinding b)
+        {
+            var keys = AnimationUtility.GetEditorCurve(clip, b)?.keys;
+            return (keys == null || keys.Length == 0 ? new[] { float.NaN } : new[] { keys.Min(k => k.value), keys.Max(k => k.value) }).Distinct()
+                .Select(v => { var a = b; a.propertyName += "=" + v.ToString("R", CultureInfo.InvariantCulture); return a; }).ToArray();
         }
 
         void Scale(AnimationClip clip, EditorCurveBinding b, string path)

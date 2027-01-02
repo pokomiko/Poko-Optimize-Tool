@@ -256,7 +256,7 @@ namespace UnityEditor
         public delegate void UndoRedoCallback();
         public static UndoRedoCallback undoRedoPerformed;
         public static void ClearUndo(Object identifier) { }
-        public static void RegisterCreatedObjectUndo(Object objectToUndo, string name) => throw new NotSupportedException();
+        public static void RegisterCreatedObjectUndo(Object objectToUndo, string name) { }
         public static void RecordObject(Object objectToUndo, string name) => throw new NotSupportedException();
         public static T AddComponent<T>(GameObject gameObject) where T : Component => throw new NotSupportedException();
         public static void DestroyObjectImmediate(Object objectToUndo) => throw new NotSupportedException();
@@ -371,13 +371,14 @@ namespace UnityEditor.SceneManagement
 {
     public sealed class PrefabStage : ScriptableObject
     {
-        public GameObject prefabContentsRoot => throw new NotSupportedException();
+        public GameObject prefabContentsRoot { get; internal set; }
         public string assetPath => throw new NotSupportedException();
     }
 
     public static class PrefabStageUtility
     {
-        public static PrefabStage GetCurrentPrefabStage() => null;
+        internal static PrefabStage Current;
+        public static PrefabStage GetCurrentPrefabStage() => Current;
     }
 
 #if !POKO_FUNCTIONAL
