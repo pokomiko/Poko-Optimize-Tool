@@ -900,4 +900,4 @@ Two people helped with Poko itself. Thank you to [overgodev](https://github.com/
 
 <a name="license"></a>
 
-Poko itself is under the [MIT License](LICENSE.txt), Copyright (c) 2026 pokomiko. The fonts in `Editor/UI/Fonts` have their own license, the SIL Open Font License 1.1, see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).<br>Poko 本体は [MIT License](LICENSE.txt) です。`Editor/UI/Fonts` のフォントには SIL Open Font License 1.1 が適用されます。[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) をご覧ください。
+Poko itself is under the [MIT License](LICENSE.txt), Copyright (c) 2027 pokomiko. The fonts in `Editor/UI/Fonts` have their own license, the SIL Open Font License 1.1, see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).<br>Poko 本体は [MIT License](LICENSE.txt) です。`Editor/UI/Fonts` のフォントには SIL Open Font License 1.1 が適用されます。[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) をご覧ください。
