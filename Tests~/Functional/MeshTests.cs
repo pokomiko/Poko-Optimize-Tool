@@ -192,6 +192,53 @@ namespace PokoOptimizedTool.FunctionalTests
             Assert.SequenceEqual(new[] { "Unused", "Fixed" }, Shapes(a.Only), "blendshapes");
         }
 
+        /// <summary>A body whose first triangle a shape pulls together to the given part of its size.</summary>
+        static TestAvatar Body(string shape, float size, int bones = 2)
+        {
+            var a = new TestAvatar();
+            var r = a.Skinned("Skin", a.Root.transform, new[] { a.Hips, a.Chest }.Take(bones).ToArray(), TestAvatar.Material("Skin"));
+            var at = r.sharedMesh.vertices;
+            r.sharedMesh.AddBlendShapeFrame(shape, 100, at.Select((v, i) => i < 3 ? (at[0] + new Vector3(.1f, .1f, 0) - v) * (1 - size) : Vector3.zero).ToArray(), null, null);
+            r.SetBlendShapeWeight(0, 100);
+            return a;
+        }
+        static int Triangles(TestAvatar a) => ((SkinnedMeshRenderer)a.Only).sharedMesh.GetIndices(0).Length / 3;
+
+        [Test("RemoveHiddenPolygons: skin that a shape has shrunk away goes, in both stages")]
+        public void RemoveHiddenPolygons()
+        {
+            foreach (var last in new[] { false, true })
+            {
+                var a = Body("Shrink_Arm", .01f);
+                a.Looks.Clear();                                // the speck that is left of this triangle is what goes
+                if (last) a.Baked("RemoveBlendShapes", "RemoveHiddenPolygons"); else a.Outfit("RemoveBlendShapes", "RemoveHiddenPolygons");
+                Assert.AreEqual(1, Triangles(a), "triangles");
+                Assert.AreEqual(3, ((SkinnedMeshRenderer)a.Only).sharedMesh.vertexCount, "vertices");
+                a.Expect("log.hiddenPolygons", "Skin 1");
+            }
+        }
+
+        [Test("RemoveHiddenPolygons: nothing goes when it is off, for a slimmer waist, another name or a whole mesh")]
+        public void KeepsPolygonsThatCanBeSeen()
+        {
+            foreach (var (shape, size, bones, on) in new[] { ("Shrink_Arm", .01f, 2, false), ("Shrink_Waist", .8f, 2, true), ("Arm", .01f, 2, true), ("Shrink_Arm", .01f, 1, true) })
+            {
+                var a = Body(shape, size, bones);
+                a.Outfit(on ? new[] { "RemoveBlendShapes", "RemoveHiddenPolygons" } : new[] { "RemoveBlendShapes" });
+                Assert.AreEqual(bones, Triangles(a), shape + " triangles");
+                a.Expect("log.hiddenPolygons", null);
+            }
+        }
+
+        [Test("RemoveHiddenPolygons: skin that a menu shows again stays")]
+        public void KeepsPolygonsOfAToggle()
+        {
+            var a = Body("Shrink_Arm", .01f);
+            a.Toggle("Coat", TestAvatar.Clip("off", ("Skin", typeof(SkinnedMeshRenderer), "blendShape.Shrink_Arm", 0)), TestAvatar.Clip("on", ("Skin", typeof(SkinnedMeshRenderer), "blendShape.Shrink_Arm", 100)));
+            a.Baked("RemoveBlendShapes", "RemoveHiddenPolygons");
+            Assert.AreEqual(2, Triangles(a), "triangles");
+        }
+
         static TestAvatar MovingTogether(float second)
         {
             var a = new TestAvatar();

@@ -323,6 +323,7 @@ namespace PokoOptimizedTool
                 var part = PokoMeshBuilder.Part.Of(one);
                 part.OutSlot = Enumerable.Range(materials.Count, part.Mesh.subMeshCount).ToArray();
                 part.Flip = PokoMeshBuilder.Mirrored(one) != PokoMeshBuilder.Mirrored(host);
+                part.DropShrunk = Options.RemoveHiddenPolygons;
                 materials.AddRange(one.sharedMaterials);
                 var p = parts.Count;
                 parts.Add(part);
@@ -434,6 +435,8 @@ namespace PokoOptimizedTool
             if (removed > 0) _o.Report.Done(PokoZone.Mesh, "log.shapes", host.name, removed);
             if (joined > 0) _o.Report.Done(PokoZone.Mesh, "log.sameShapes", host.name, joined);
             if (bones > 0) _o.Report.Done(PokoZone.Bone, "log.boneSlots", host.name, bones);
+            var dropped = parts.Sum(x => x.Dropped);
+            if (dropped > 0) _o.Report.Done(PokoZone.Mesh, "log.hiddenPolygons", host.name, dropped);
             return true;
         }
 

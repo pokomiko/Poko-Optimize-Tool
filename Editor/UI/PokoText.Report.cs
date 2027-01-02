@@ -26,6 +26,7 @@ namespace PokoOptimizedTool
             Add("log.merged", "{0}: {1} meshes became one ({2})", "{0}：{1} 個のメッシュを1つに結合 ({2})", "{0}: รวม {1} Mesh เหลือชิ้นเดียว ({2})", "{0}: Mesh {1}개를 하나로 합침 ({2})", "{0}：{1} 个 Mesh 合并为一个 ({2})");
             Add("log.shapes", "{0}: removed {1} unused Blendshapes", "{0}：未使用のブレンドシェイプを {1} 個削除", "{0}: ลบ Blendshape ที่ไม่ได้ใช้ {1} อัน", "{0}: 쓰지 않는 Blendshape {1}개 제거", "{0}：移除了 {1} 个未使用的 Blendshape");
             Add("log.sameShapes", "{0}: merged {1} Blendshapes that move together", "{0}：一緒に動くブレンドシェイプを {1} 個統合", "{0}: รวม Blendshape ที่ขยับพร้อมกัน {1} อัน", "{0}: 함께 움직이는 Blendshape {1}개 합침", "{0}：合并了 {1} 个同步变化的 Blendshape");
+            Add("log.hiddenPolygons", "{0}: removed {1} polygons hidden under clothes", "{0}：服の下に隠れたポリゴンを {1} 個削除", "{0}: ลบ Polygon ที่ซ่อนอยู่ใต้ชุด {1} อัน", "{0}: 옷 아래 숨은 Polygon {1}개 제거", "{0}：移除了 {1} 个服装下隐藏的 Polygon");
             Add("log.slots", "{0}: material slots {1} → {2}", "{0}：マテリアルスロット {1} → {2}", "{0}: Material Slot {1} → {2}", "{0}: Material Slot {1} → {2}", "{0}：Material Slot {1} → {2}");
             Add("log.sameMaterials", "Replaced {0} materials that look the same as another one", "見た目が同じマテリアルを {0} 個統合", "รวม Material ที่หน้าตาเหมือนกัน {0} อัน", "똑같이 보이는 Material {0}개를 합침", "合并了 {0} 个外观相同的 Material");
             Add("log.sameTextures", "Left out {0} textures that are copies of another one: {1} MB less", "同じ内容のテクスチャ {0} 枚を共有：{1} MB 削減", "ใช้ Texture ที่เหมือนกันร่วมกัน ตัดออก {0} อัน: ลดลง {1} MB", "똑같은 텍스처 {0}개를 함께 사용: {1} MB 감소", "共用相同的贴图，去掉 {0} 张：减少 {1} MB");

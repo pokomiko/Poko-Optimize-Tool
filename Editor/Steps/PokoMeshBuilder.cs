@@ -29,6 +29,10 @@ namespace PokoOptimizedTool
             public bool Flip;
             /// <summary>Submeshes with a shader that uses the number of a vertex, like fur does for the direction of its strands.</summary>
             public bool[] Numbered;
+            /// <summary>Leaves out the skin that a baked shape has shrunk away below the clothes, see <see cref="Shrunk"/>.</summary>
+            public bool DropShrunk;
+            /// <summary>How many triangles were left out.</summary>
+            public int Dropped;
 
             public static Part Of(Renderer r)
             {
@@ -72,11 +76,13 @@ namespace PokoOptimizedTool
             {
                 var mesh = parts[p].Mesh;
                 var seen = new Dictionary<long, int>();
+                var gone = parts[p].DropShrunk ? Shrunk(parts[p]) : null;
                 for (var s = 0; s < mesh.subMeshCount; s++)
                 {
                     var move = parts[p].Move?[s];
                     var target = indices[parts[p].OutSlot[s]];
                     var corners = mesh.GetIndices(s);
+                    if (gone != null) { var all = corners.Length; corners = Visible(corners, gone); parts[p].Dropped += (all - corners.Length) / 3; }
                     if (parts[p].Flip) for (var i = 0; i + 2 < corners.Length; i += 3) (corners[i + 1], corners[i + 2]) = (corners[i + 2], corners[i + 1]);
                     foreach (var v in corners)
                     {
@@ -185,6 +191,40 @@ namespace PokoOptimizedTool
             float most = Mathf.Max(turn.m00, Mathf.Max(turn.m11, turn.m22)), least = Mathf.Min(turn.m00, Mathf.Min(turn.m11, turn.m22));
             if (most - least + Mathf.Abs(turn.m01) + Mathf.Abs(turn.m02) + Mathf.Abs(turn.m12) < most * .002f) return;
             for (var i = 0; i < normals.Length; i++) normals[i] = turn.MultiplyVector(normals[i]).normalized;
+        }
+
+        /// <summary>
+        /// Tells which triangles a baked shape has shrunk away. Bodies have shapes like "Shrink_Arm" that pull the skin together below a sleeve. The name alone
+        /// is not enough, because it can also be a slider for a slimmer waist, so the triangle must have lost nearly all of its area as well. Null when there is no such shape.
+        /// </summary>
+        static System.Func<int, int, int, bool> Shrunk(Part part)
+        {
+            var mesh = part.Mesh;
+            var shapes = part.Bake.Where(i => IsShrink(mesh.GetBlendShapeName(i))).ToArray();
+            // fur needs all of its vertices, see KeepNumbers
+            if (shapes.Length == 0 || part.Numbered != null && part.Numbered.Any(n => n)) return null;
+            var was = mesh.vertices; var now = mesh.vertices;
+            var moved = new bool[was.Length];
+            var dv = new Vector3[was.Length];
+            foreach (var i in shapes)
+            {
+                mesh.GetBlendShapeFrameVertices(i, 0, dv, null, null);
+                var w = part.Weights[i] / mesh.GetBlendShapeFrameWeight(i, 0);
+                for (var v = 0; v < dv.Length; v++) { now[v] += dv[v] * w; moved[v] |= dv[v] != Vector3.zero; }
+            }
+            float Area(Vector3[] at, int a, int b, int c) => Vector3.Cross(at[b] - at[a], at[c] - at[a]).magnitude;
+            return (a, b, c) => moved[a] && moved[b] && moved[c] && Area(now, a, b, c) < Area(was, a, b, c) * .1f;
+        }
+
+        internal static bool IsShrink(string shape) => shape.IndexOf("shrink", System.StringComparison.OrdinalIgnoreCase) >= 0 || shape.Contains("シュリンク");
+
+        // ponytail: a material slot is never emptied, because other steps expect something in each. Remove the whole slot if that turns out to matter.
+        static int[] Visible(int[] corners, System.Func<int, int, int, bool> gone)
+        {
+            var left = new List<int>(corners.Length);
+            for (var i = 0; i + 2 < corners.Length; i += 3)
+                if (!gone(corners[i], corners[i + 1], corners[i + 2])) { left.Add(corners[i]); left.Add(corners[i + 1]); left.Add(corners[i + 2]); }
+            return left.Count > 0 ? left.ToArray() : corners;
         }
 
         static void BakeShapes(Part part, Vector3[] pos, Vector3[] nor, Vector4[] tan)

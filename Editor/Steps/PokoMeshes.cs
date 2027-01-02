@@ -200,6 +200,7 @@ namespace PokoOptimizedTool
             {
                 var part = PokoMeshBuilder.Part.Of(r);
                 part.OutSlot = Enumerable.Range(materials.Count, part.Mesh.subMeshCount).ToArray();
+                part.DropShrunk = _o.Options.RemoveHiddenPolygons;
                 if (!(r is SkinnedMeshRenderer)) part.Rigid = r.transform;
                 parts.Add(part);
                 materials.AddRange(r.sharedMaterials);
@@ -305,6 +306,8 @@ namespace PokoOptimizedTool
                 }
                 if (count > 0) _o.Report.Done(PokoZone.Mesh, "log.shapes", name, count);
                 if (same > 0) _o.Report.Done(PokoZone.Mesh, "log.sameShapes", name, same);
+                var dropped = parts.Sum(x => x.Dropped);
+                if (dropped > 0) _o.Report.Done(PokoZone.Mesh, "log.hiddenPolygons", name, dropped);
             };
             return target;
         }

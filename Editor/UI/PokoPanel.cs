@@ -20,7 +20,7 @@ namespace PokoOptimizedTool
 
         static readonly (PokoZone zone, string[] options)[] Zones =
         {
-            (PokoZone.Mesh, new[] { nameof(PokoOptions.MergeMeshes), nameof(PokoOptions.MergeStaticMeshes), nameof(PokoOptions.RemoveBlendShapes), nameof(PokoOptions.MergeSameShapes) }),
+            (PokoZone.Mesh, new[] { nameof(PokoOptions.MergeMeshes), nameof(PokoOptions.MergeStaticMeshes), nameof(PokoOptions.RemoveBlendShapes), nameof(PokoOptions.MergeSameShapes), nameof(PokoOptions.RemoveHiddenPolygons) }),
             (PokoZone.Material, new[] { nameof(PokoOptions.MergeSlots), nameof(PokoOptions.MergeMaterials) }),
             (PokoZone.Texture, new[] { nameof(PokoOptions.PackTextures), nameof(PokoOptions.FitTextures), nameof(PokoOptions.ShrinkTextures), nameof(PokoOptions.CompactFormats), nameof(PokoOptions.RemoveUnusedTextures) }),
             (PokoZone.Bone, new[] { nameof(PokoOptions.RemoveBones), nameof(PokoOptions.RemoveEndBones) }),
@@ -447,6 +447,7 @@ namespace PokoOptimizedTool
             {
                 case nameof(PokoOptions.MergeStaticMeshes): return o.MergeMeshes;
                 case nameof(PokoOptions.MergeSameShapes): return o.MergeMeshes || o.RemoveBlendShapes;
+                case nameof(PokoOptions.RemoveHiddenPolygons): return o.RemoveBlendShapes;
                 case nameof(PokoOptions.MergeGrabbable): return o.MergePhysBones;
                 default: return true;
             }

@@ -230,6 +230,8 @@ namespace PokoOptimizedTool
             Traditional.Add("tip.RemoveBlendShapes", "移除服裝上沒有被任何選單、Animation 或元件使用的 Blendshape，並保留目前的外形。\n\n作用：模型檔案更小，佔用記憶體更少，Mesh 變形時的負擔也更小。\n\n說明：用於表情、口型、眨眼、Face Tracking 和 MMD 舞蹈的 Blendshape 會保留。臉部在上傳時處理。在最佳化後的模型上，已移除的滑桿不能再手動調整。");
             Traditional.Add("opt.MergeSameShapes", "合併同步變化的 Blendshape");
             Traditional.Add("tip.MergeSameShapes", "如果所有 Animation 總是以相同的比例同時驅動某些 Blendshape，就把它們合併為一個。\n\n作用：GPU 需要計算的 Blendshape 更少。\n\n說明：動作完全不變。");
+            Traditional.Add("opt.RemoveHiddenPolygons", "移除服裝下隱藏的身體部分");
+            Traditional.Add("tip.RemoveHiddenPolygons", "移除身體上被 Shrink Blendshape 收縮到服裝下面的 Polygon。\n\n作用：Polygon 更少，檔案更小，身體移動時的負擔也更小。\n\n說明：只處理名字中有 Shrink 並且始終開啟的 Blendshape。選單可以重新顯示的部分會保留。需要開啟「移除未使用的 Blendshape」。");
             Traditional.Add("opt.MergeSlots", "合併相同的 Material Slot");
             Traditional.Add("tip.MergeSlots", "同一個 Mesh 上使用相同 Material 的 Slot 會合併為一個。\n\n作用：每個 Slot 都要單獨繪製，Slot 越少，Draw Call 就越少。\n\n說明：選單會切換的 Slot 保持不變。");
             Traditional.Add("opt.MergeMaterials", "合併設定相同的 Material");
@@ -288,6 +290,7 @@ namespace PokoOptimizedTool
             Traditional.Add("log.merged", "{0}：{1} 個 Mesh 合併為一個 ({2})");
             Traditional.Add("log.shapes", "{0}：移除了 {1} 個未使用的 Blendshape");
             Traditional.Add("log.sameShapes", "{0}：合併了 {1} 個同步變化的 Blendshape");
+            Traditional.Add("log.hiddenPolygons", "{0}：移除了 {1} 個服裝下隱藏的 Polygon");
             Traditional.Add("log.slots", "{0}：Material Slot {1} → {2}");
             Traditional.Add("log.sameMaterials", "合併了 {0} 個外觀相同的 Material");
             Traditional.Add("log.sameTextures", "共用相同的貼圖，去掉 {0} 張：減少 {1} MB");
