@@ -287,6 +287,7 @@ namespace PokoOptimizedTool
                 }
                 else
                 {
+                    var changed = Usage.ShapeEntries.Any(e => e.Changer && set.Any(r => r.transform == e.Target || r.transform == e.Changer.transform));
                     WriteSync(set, go, bindings);
                     MoveShapeEntries(set, go, renamed);
                     foreach (var r in set.Where(r => r is SkinnedMeshRenderer))
@@ -303,6 +304,8 @@ namespace PokoOptimizedTool
                         var f = r.GetComponent<MeshFilter>();
                         Object.DestroyImmediate(r); Object.DestroyImmediate(f);
                     }
+                    // entries have been moved or taken out, and the next group has to find them where they are now
+                    if (changed) _o.Refresh();
                 }
                 if (count > 0) _o.Report.Done(PokoZone.Mesh, "log.shapes", name, count);
                 if (same > 0) _o.Report.Done(PokoZone.Mesh, "log.sameShapes", name, same);

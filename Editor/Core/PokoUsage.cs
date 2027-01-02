@@ -32,6 +32,8 @@ namespace PokoOptimizedTool
         readonly List<(Transform bone, string suffix)> _linked = new List<(Transform, string)>();
         List<HashSet<Transform>> _byLink;
         public readonly List<ShapeEntry> ShapeEntries = new List<ShapeEntry>();
+        /// <summary>Scales that toggles of VRCFury give an object. Their clips are only made later in the build.</summary>
+        readonly Dictionary<Transform, Vector3> _promisedScales = new Dictionary<Transform, Vector3>();
         /// <summary>Materials used by an animation or by a single (non list) field: these must stay the same asset.</summary>
         public readonly HashSet<Material> LockedMaterials;
         /// <summary>Materials in a list of exceptions: their textures can change, but they must not be mixed with other materials.</summary>
@@ -112,7 +114,7 @@ namespace PokoOptimizedTool
                     }
                     if (type == SerializedPropertyType.ManagedReference) 
                     {
-                        if (!it.managedReferenceFullTypename.EndsWith("ArmatureLink")) continue;
+                        if (!it.managedReferenceFullTypename.EndsWith("ArmatureLink")) { Promise(it); continue; }
                         _armatureLinks++;
                         if (it.FindPropertyRelative("propBone")?.objectReferenceValue is GameObject bone && bone && bone.transform.IsChildOf(Root.transform)) _linked.Add((bone.transform, it.FindPropertyRelative("removeBoneSuffix")?.stringValue ?? ""));
                     }
@@ -160,11 +162,22 @@ namespace PokoOptimizedTool
                 // VRCFury lists what it switches in the same component, but its clips start at the component or at the avatar
                 if (!IsType(c, "VRCFury")) { _starts.UnionWith(direct); _starts.UnionWith(pathOnly); }
             }
+            // it bends one mesh vertex by vertex, which has to be the same one with the same vertices until then
+            if (IsType(c, "VRCFuryHapticPlug")) foreach (var r in PokoFury.MeshesOf(c, Root.transform)) Add(_refs, r.transform, c);
             pathOnly.ExceptWith(direct);
             foreach (var x in pathOnly) for (var t = x; t && t != Root.transform; t = t.parent) _byPath.Add(t);
             if (!isMerge) return;
             if (mergePath != null && byPath.TryGetValue(mergePath, out var target)) mergeTarget = target;
             if (mergeTarget) Pair(c.transform, mergeTarget, prefix, suffix);
+        }
+
+        /// <summary>Notes how large an action of VRCFury will make an object. Its clips do not exist yet. Material settings are noted by their name, see <see cref="SettingsToCome"/>.</summary>
+        void Promise(SerializedProperty action)
+        {
+            if (!action.managedReferenceFullTypename.EndsWith(".ScaleAction") || !(action.FindPropertyRelative("obj")?.objectReferenceValue is GameObject grown) || !grown) return;
+            var scale = grown.transform.localScale * (action.FindPropertyRelative("scale")?.floatValue ?? 1);
+            _promisedScales.TryGetValue(grown.transform, out var most);
+            _promisedScales[grown.transform] = Vector3.Max(most, new Vector3(Mathf.Abs(scale.x), Mathf.Abs(scale.y), Mathf.Abs(scale.z)));
         }
 
         /// <summary>The meshes whose material setting is named here. VRCFury has the mesh beside the name, lilycalInventory has a list further up. Null when all are meant, or when it can not be read.</summary>
@@ -293,11 +306,12 @@ namespace PokoOptimizedTool
             return false;
         }
 
-        /// <summary>The largest scale that an animation gives this object, zero when there is none.</summary>
+        /// <summary>The largest scale that an animation gives this object, or will give it when VRCFury has made it. Zero when there is none.</summary>
         public Vector3 LargestScale(Transform t)
         {
-            if (_clips.Scales.Count == 0) return Vector3.zero;
-            var most = _clips.LargestScale(Path(t));
+            _promisedScales.TryGetValue(t, out var most);
+            if (_clips.Scales.Count == 0) return most;
+            most = Vector3.Max(most, _clips.LargestScale(Path(t)));
             if (_starts.Contains(t) && _clips.Scales.TryGetValue("", out var own)) most = Vector3.Max(most, own);
             for (var p = t; p && p != Root.transform; p = p.parent)
                 if (_replaces.TryGetValue(p, out var old)) most = Vector3.Max(most, _clips.LargestScale(Path(old) + Path(t).Substring(Path(p).Length)));
@@ -372,8 +386,10 @@ namespace PokoOptimizedTool
                 _byLink = _linked.Distinct().Select(link =>
                 {
                     var inside = new HashSet<Transform>(link.bone.GetComponentsInChildren<Transform>(true));
-                    // the bones of a prop can have an addition to their names that VRCFury takes away
-                    string[] Names(Transform x) => !inside.Contains(x) || link.suffix.Length == 0 ? new[] { x.name } : new[] { x.name, x.name.Replace(link.suffix, "") };
+                    // the bones of a prop can have an addition to their names that VRCFury takes away. When it is not told which one, it is what the linked bone has more in its name than the one it joins
+                    var extra = !string.IsNullOrWhiteSpace(link.suffix) ? new[] { link.suffix }
+                        : all.Where(x => !inside.Contains(x) && x.name.Length > 0 && link.bone.name.Contains(x.name)).Select(x => link.bone.name.Replace(x.name, "")).Where(s => s.Length > 0).Distinct().ToArray();
+                    IEnumerable<string> Names(Transform x) => inside.Contains(x) ? extra.Select(s => x.name.Replace(s, "")).Prepend(x.name) : new[] { x.name };
                     var names = new HashSet<string>(inside.SelectMany(Names));
                     names.IntersectWith(all.Where(x => !inside.Contains(x)).Select(x => x.name));
                     return new HashSet<Transform>(all.Where(x => Names(x).Any(names.Contains)));

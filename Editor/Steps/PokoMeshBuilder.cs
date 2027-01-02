@@ -76,7 +76,7 @@ namespace PokoOptimizedTool
             {
                 var mesh = parts[p].Mesh;
                 var seen = new Dictionary<long, int>();
-                var gone = parts[p].DropShrunk ? Shrunk(parts[p]) : null;
+                var gone = parts[p].DropShrunk ? Shrunk(parts[p], p, shapes) : null;
                 for (var s = 0; s < mesh.subMeshCount; s++)
                 {
                     var move = parts[p].Move?[s];
@@ -195,9 +195,11 @@ namespace PokoOptimizedTool
 
         /// <summary>
         /// Tells which triangles a baked shape has shrunk away. Bodies have shapes like "Shrink_Arm" that pull the skin together below a sleeve. The name alone
-        /// is not enough, because it can also be a slider for a slimmer waist, so the triangle must have lost nearly all of its area as well. Null when there is no such shape.
+        /// is not enough, because it can also be a slider for a slimmer waist, so the triangle must have lost nearly all of its area as well. Other shapes count too:
+        /// one that is baked or still moves can pull the same place apart again. Null when nothing was shrunk away.
         /// </summary>
-        static System.Func<int, int, int, bool> Shrunk(Part part)
+        /// <param name="p">The number of this part in the sources of the shapes that stay.</param>
+        static System.Func<int, int, int, bool> Shrunk(Part part, int p, List<Shape> stay)
         {
             var mesh = part.Mesh;
             var shapes = part.Bake.Where(i => IsShrink(mesh.GetBlendShapeName(i))).ToArray();
@@ -206,14 +208,66 @@ namespace PokoOptimizedTool
             var was = mesh.vertices; var now = mesh.vertices;
             var moved = new bool[was.Length];
             var dv = new Vector3[was.Length];
-            foreach (var i in shapes)
+            foreach (var i in part.Bake)
             {
                 mesh.GetBlendShapeFrameVertices(i, 0, dv, null, null);
                 var w = part.Weights[i] / mesh.GetBlendShapeFrameWeight(i, 0);
-                for (var v = 0; v < dv.Length; v++) { now[v] += dv[v] * w; moved[v] |= dv[v] != Vector3.zero; }
+                var shrinks = System.Array.IndexOf(shapes, i) >= 0;
+                for (var v = 0; v < dv.Length; v++) { now[v] += dv[v] * w; moved[v] |= shrinks && dv[v] != Vector3.zero; }
             }
             float Area(Vector3[] at, int a, int b, int c) => Vector3.Cross(at[b] - at[a], at[c] - at[a]).magnitude;
-            return (a, b, c) => moved[a] && moved[b] && moved[c] && Area(now, a, b, c) < Area(was, a, b, c) * .1f;
+            // a triangle that is only smaller all around can still be seen, so it must be pressed together to less than a tenth in one direction as well
+            bool Flat(int a, int b, int c)
+            {
+                Vector3 x = was[b] - was[a], y = was[c] - was[a], nx = now[b] - now[a], ny = now[c] - now[a];
+                float along = x.magnitude; if (along == 0) return false;
+                float side = Vector3.Dot(y, x) / along, up = (y - x / along * side).magnitude; if (up == 0) return false;
+                Vector3 u = nx / along, v = (ny - u * side) / up;
+                float p0 = u.sqrMagnitude, q0 = v.sqrMagnitude, r0 = Vector3.Dot(u, v);
+                return (p0 + q0 - Mathf.Sqrt((p0 - q0) * (p0 - q0) + 4 * r0 * r0)) / 2 < .01f;
+            }
+            var small = new Dictionary<(int, int, int), (float b, float c)>();
+            for (var s = 0; s < mesh.subMeshCount; s++)
+            {
+                var corners = mesh.GetIndices(s);
+                for (var i = 0; i + 2 < corners.Length; i += 3)
+                {
+                    int a = corners[i], b = corners[i + 1], c = corners[i + 2];
+                    if (moved[a] && moved[b] && moved[c] && Area(now, a, b, c) < Area(was, a, b, c) * .1f && Flat(a, b, c)) small[(a, b, c)] = default;
+                }
+            }
+            if (small.Count == 0) return null;
+            // how far the shapes that stay can pull two sides of each triangle apart, all of them together
+            var all = small.Keys.ToArray();
+            foreach (var shape in stay)
+            {
+                var own = Enumerable.Range(0, shape.Sources.Count).Where(i => shape.Sources[i].part == p).ToArray();
+                if (own.Length == 0) continue;
+                var most = new (float b, float c)[all.Length];
+                for (var f = 0; f < mesh.GetBlendShapeFrameCount(shape.Sources[own[0]].index); f++)
+                {
+                    var sum = new Vector3[dv.Length];
+                    foreach (var i in own)
+                    {
+                        mesh.GetBlendShapeFrameVertices(shape.Sources[i].index, f, dv, null, null);
+                        var scale = i < shape.Scales.Count ? shape.Scales[i] : 1;
+                        for (var v = 0; v < dv.Length; v++) sum[v] += dv[v] * scale;
+                    }
+                    for (var i = 0; i < all.Length; i++)
+                    {
+                        var (a, b, c) = all[i];
+                        most[i] = (Mathf.Max(most[i].b, (sum[b] - sum[a]).magnitude), Mathf.Max(most[i].c, (sum[c] - sum[a]).magnitude));
+                    }
+                }
+                for (var i = 0; i < all.Length; i++) { var (b, c) = small[all[i]]; small[all[i]] = (b + most[i].b, c + most[i].c); }
+            }
+            foreach (var t in all)
+            {
+                var (a, b, c) = t; var open = small[t];
+                var more = (now[b] - now[a]).magnitude * open.c + (now[c] - now[a]).magnitude * open.b + open.b * open.c;
+                if (more >= Area(was, a, b, c) * .02f) small.Remove(t);
+            }
+            return (a, b, c) => small.ContainsKey((a, b, c));
         }
 
         internal static bool IsShrink(string shape) => shape.IndexOf("shrink", System.StringComparison.OrdinalIgnoreCase) >= 0 || shape.Contains("シュリンク");

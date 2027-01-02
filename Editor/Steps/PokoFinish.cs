@@ -163,7 +163,7 @@ namespace PokoOptimizedTool
             {
                 var key = Together(r);
                 // when the bounds are measured again in every frame, the bone that carries them does not matter
-                var home = key == null ? null : result.Where(x => x.key == key && Skin(x.set[0]) == Skin(r) && (r.rootBone && r.rootBone == x.set[0].rootBone || !PokoMeshes.UsesPlace(_o, r) && !x.set.Any(s => PokoMeshes.UsesPlace(_o, s))) && !(IsFixed(r) && x.set.Any(IsFixed)) && !x.set.Any(s => FixedNames(s).Overlaps(FixedNames(r)) || Disturbs(s, r) || Disturbs(r, s))
+                var home = key == null ? null : result.Where(x => x.key == key && Skin(x.set[0]) == Skin(r) && (r.rootBone && x.set.All(s => s.rootBone == r.rootBone) || !PokoMeshes.UsesPlace(_o, r) && !x.set.Any(s => PokoMeshes.UsesPlace(_o, s))) && !(IsFixed(r) && x.set.Any(IsFixed)) && !x.set.Any(s => FixedNames(s).Overlaps(FixedNames(r)) || Disturbs(s, r) || Disturbs(r, s))
                     && (Follows(r) == Follows(x.set[0]) || r.probeAnchor && (r.updateWhenOffscreen || x.set.Any(s => s.updateWhenOffscreen)))).Select(x => x.set).FirstOrDefault();
                 if (home != null) home.Add(r); else result.Add((key, new List<SkinnedMeshRenderer> { r }));
             }

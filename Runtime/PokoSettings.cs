@@ -68,6 +68,8 @@ namespace PokoOptimizedTool
         public PokoOptions Options = PokoOptions.For(PokoPreset.Medium);
         /// <summary>These objects and everything below them are left exactly as they are.</summary>
         public List<GameObject> Excluded = new List<GameObject>();
+        /// <summary>Only these objects themselves, not what is below them. Other optimizers can exclude like this; it is read from them for every run and never stored.</summary>
+        [NonSerialized] public List<GameObject> ExcludedAlone = new List<GameObject>();
         /// <summary>These textures keep their size, their format and their place.</summary>
         public List<Texture2D> KeptTextures = new List<Texture2D>();
         /// <summary>Compares pictures before and after every risky merge and takes the merge back when they differ.</summary>
@@ -92,6 +94,7 @@ namespace PokoOptimizedTool
             s.Options = Options.Copy();
             s.Renew();
             s.Excluded = new List<GameObject>(Excluded);
+            s.ExcludedAlone = new List<GameObject>(ExcludedAlone ?? new List<GameObject>());
             s.KeptTextures = new List<Texture2D>(KeptTextures);
             return s;
         }

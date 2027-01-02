@@ -756,13 +756,15 @@ namespace PokoOptimizedTool
 
         const string FoundUnused = "PokoOptimizedTool.Unused";
         static string _savedOf;
+        static readonly HashSet<string> _savedIn = new HashSet<string>();
 
-        /// <summary>Until the scene is saved, its file still uses the folder of a copy that was deleted in it. One more search after that is enough.</summary>
+        /// <summary>Until the scene is saved, its file still uses the folder of a copy that was deleted in it. One more search after that is enough, for every scene that is open.</summary>
         [InitializeOnLoadMethod]
         static void WatchSaves() => UnityEditor.SceneManagement.EditorSceneManager.sceneSaved += s => EditorApplication.delayCall += () =>
         {
-            if (string.IsNullOrEmpty(_unusedOf) || _savedOf == _unusedOf) return;
-            _savedOf = _unusedOf;
+            if (string.IsNullOrEmpty(_unusedOf)) return;
+            if (_savedOf != _unusedOf) { _savedOf = _unusedOf; _savedIn.Clear(); }
+            if (!_savedIn.Add(s.path)) return;
             _unusedOf = null;
             SessionState.SetString(FoundUnused, "");
         };

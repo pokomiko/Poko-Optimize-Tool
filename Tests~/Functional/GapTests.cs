@@ -78,18 +78,19 @@ namespace PokoOptimizedTool.FunctionalTests
         [Test("An Armature Link only holds back PhysBones with names that it can join")]
         public void ArmatureLinkOnlyBlocksItsOwnBones()
         {
-            foreach (var (linked, suffix) in new[] { (false, ""), (true, ""), (true, "_Hat"), (false, "_Hat") })
+            // without a suffix VRCFury takes what the linked bone has more in its name than the bone it joins
+            foreach (var (linked, suffix, told) in new[] { (false, "", true), (true, "", true), (true, "_Hat", true), (false, "_Hat", true), (true, ".Hat", false), (false, ".Hat", false) })
             {
                 var a = new TestAvatar();
                 var ribbons = new[] { .1f, .2f }.Select((x, i) => TestAvatar.Chain("Ribbon" + i, a.Chest, 3, x)).ToArray();
                 a.Skinned("Skirt", a.Root.transform, ribbons.SelectMany(r => r).ToArray(), Red);
                 foreach (var r in ribbons) TestAvatar.PhysBone(r[0]);
                 // the same names a second time, somewhere else on the avatar
-                var other = TestAvatar.Bone("Other", a.Root.transform);
+                var other = TestAvatar.Bone(told ? "Other" : a.Chest.name + suffix, a.Root.transform);
                 TestAvatar.Chain("Ribbon0" + suffix, other, 1); TestAvatar.Chain("Ribbon1" + suffix, other, 1);
                 var hat = TestAvatar.Bone("HatArmature", a.Root.transform);
                 var link = hat.gameObject.AddComponent<VF.Model.VRCFury>().content;
-                link.propBone = linked ? other.gameObject : hat.gameObject; link.removeBoneSuffix = suffix;
+                link.propBone = linked ? other.gameObject : hat.gameObject; link.removeBoneSuffix = told ? suffix : "";
                 a.Outfit("MergePhysBones");
                 Assert.AreEqual(linked ? 2 : 1, a.Count<VRCPhysBone>(), linked ? "these bones get joined by name" : "the link has nothing to do with them");
             }

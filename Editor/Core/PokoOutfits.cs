@@ -153,6 +153,10 @@ namespace PokoOptimizedTool
                 var mine = settings.Copy();
                 mine.Excluded = settings.Excluded.Select(g => Inside(g, outfit, copy)).Where(g => g).ToList();
                 mine.KeptTextures.AddRange(marks.SelectMany(m => m.Textures));
+                PokoOthers.Respect(root, mine);
+                // everything around the outfit is left alone anyway
+                mine.Excluded.RemoveAll(g => !g.transform.IsChildOf(copy.transform));
+                mine.ExcludedAlone.RemoveAll(g => !g.transform.IsChildOf(copy.transform));
                 if (!avatar || file)
                 {
                     // nobody knows yet which parts will get a switch, and which shapes will fit the outfit to the body
@@ -172,7 +176,7 @@ namespace PokoOptimizedTool
                     foreach (var r in real.ToArray()) if (now.TryGetValue(r.Key, out var n)) { real.Remove(r.Key); if (n) real[n] = r.Value; }
                 });
                 // the rest of the avatar was only left out because this is about one outfit
-                var excluded = new HashSet<string>(mine.Excluded.Select(g => g.name));
+                var excluded = new HashSet<string>(mine.Excluded.Concat(mine.ExcludedAlone).Select(g => g.name));
                 report.Lines.RemoveAll(l => l.Kind == PokoLineKind.Kept && l.Args[1] == "@why.excluded" && !excluded.Contains(l.Args[0]));
                 // outfits have no single switches, only their preset
                 foreach (var l in report.Lines) if (l.Key == "log.pbGrab") l.Key = "log.outfit.pbGrab";

@@ -258,13 +258,13 @@ namespace PokoOptimizedTool
             var remove = new HashSet<int>();
             if (_o.Options.RemoveUselessLayers)
                 for (var i = first; i < layers.Length; i++)
-                    // a control that fades an empty layer would fade the next one when it is gone, and an additive layer changes the ones before it even without curves
-                    if (layers[i].blendingMode != AnimatorLayerBlendingMode.Additive && !Behaviours(layers[i].stateMachine).Any() && !faded.Contains(i) && (live[i].Count == 0 || layers[i].defaultWeight == 0)) remove.Add(i);
-            // Unity takes over a setting of a material as soon as any layer has a curve for it, whatever the weight of that layer is.
-            // Additive layers do that with everything else, too.
-            var additive = layers.Any(l => l.blendingMode == AnimatorLayerBlendingMode.Additive);
+                    // a control that fades an empty layer would fade the next one when it is gone
+                    if (!Behaviours(layers[i].stateMachine).Any() && !faded.Contains(i) && (live[i].Count == 0 || layers[i].defaultWeight == 0)) remove.Add(i);
+            // With an additive layer even empty layers, below and above it, decide when Unity gives a bone its own pose back. Hardly any avatar has one, so they all stay there.
+            if (layers.Any(l => l.blendingMode == AnimatorLayerBlendingMode.Additive)) remove.Clear();
+            // Unity takes over a setting of a material as soon as any layer has a curve for it, whatever the weight of that layer is
             var elsewhere = new HashSet<int>(Enumerable.Range(0, layers.Length).Where(i => !remove.Contains(i)).SelectMany(i => live[i]));
-            remove.RemoveWhere(i => live[i].Any(n => (additive || _curves[n].propertyName.StartsWith("material.", StringComparison.Ordinal)) && !elsewhere.Contains(n)));
+            remove.RemoveWhere(i => live[i].Any(n => _curves[n].propertyName.StartsWith("material.", StringComparison.Ordinal) && !elsewhere.Contains(n)));
             var useless = remove.Count;
 
             var toggles = new List<Toggle>();

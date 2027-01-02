@@ -85,12 +85,14 @@ namespace PokoOptimizedTool
                 // one that is switched off moves nothing, and nothing can switch it on
                 if (p.enabled && (moves || root.GetComponentsInChildren<Transform>(true).Any(t => NeedsMovement(t, weighted)))) continue;
                 // a PhysBone further up skips bones that have one of their own. It must not get them now, or the bone where they start would swing in another way
-                foreach (var q in _o.Root.GetComponentsInChildren<VRCPhysBoneBase>(true))
+                var above = _o.Root.GetComponentsInChildren<VRCPhysBoneBase>(true).Where(q => q != p && root.parent && root.parent.IsChildOf(q.GetRootTransform())).Where(q =>
                 {
-                    if (q == p || !root.parent || !root.parent.IsChildOf(q.GetRootTransform())) continue;
                     q.InitTransforms(true);
-                    if (q.bones.Any(b => b.transform == root.parent) && q.bones.All(b => b.transform != root) && !q.ignoreTransforms.Contains(root)) q.ignoreTransforms = q.ignoreTransforms.Append(root).ToList();
-                }
+                    return q.bones.Any(b => b.transform == root.parent) && q.bones.All(b => b.transform != root) && !q.ignoreTransforms.Contains(root);
+                }).ToArray();
+                // one that may not change, like those of the avatar around the copy of an outfit, can not be told. So this one stays
+                if (above.Any(q => _o.IsExcluded(q.transform))) continue;
+                foreach (var q in above) q.ignoreTransforms = q.ignoreTransforms.Append(root).ToList();
                 Object.DestroyImmediate(p);
                 removed++;
             }

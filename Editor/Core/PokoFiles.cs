@@ -21,7 +21,7 @@ namespace PokoOptimizedTool
         /// <summary>Folders the user has given up while something still used them. They go together with their last user.</summary>
         const string GivenUp = "PokoOptimizedTool.GivenUp";
 
-        /// <summary>The saved scene can be the last user, so the next save is a reason to look again.</summary>
+        /// <summary>The saved scene can be the last user, so the next save of every scene that was open is a reason to look again. Their paths, and nothing while nobody waits.</summary>
         const string Waits = "PokoOptimizedTool.GivenUpWaits";
 
         static readonly Regex Name = new Regex(@"_(\d{8}_\d{6})( \d+)?$");
@@ -156,9 +156,11 @@ namespace PokoOptimizedTool
             gone.ExceptWith(trash);
             Remember(trash);
             SessionState.SetString(GivenUp, string.Join("|", gone));
-            if (gone.Overlaps(folders)) SessionState.SetBool(Waits, true);
+            if (gone.Overlaps(folders)) SessionState.SetString(Waits, string.Join("|", SessionState.GetString(Waits, "").Split('|').Union(Open()).Where(p => p.Length > 0)));
             foreach (var f in gone.Intersect(folders)) Debug.Log("[" + PokoInfo.Title + "] " + PokoText.Format("log.filesKept", f), AssetDatabase.LoadMainAssetAtPath(f));
         }
+
+        static IEnumerable<string> Open() => Enumerable.Range(0, SceneManager.sceneCount).Select(SceneManager.GetSceneAt).Where(s => s.isLoaded).Select(s => s.path);
 
         /// <summary>Puts folders that nothing uses into the recycle bin.</summary>
         public static void Clean(IEnumerable<string> folders)
@@ -180,9 +182,10 @@ namespace PokoOptimizedTool
             // Unity has to read the saved file first
             EditorSceneManager.sceneSaved += s => EditorApplication.delayCall += () =>
             {
-                // once is enough: the search is slow in a large project, and what is still used then goes with the next copy or as an unused folder
-                if (!SessionState.GetBool(Waits, false)) return;
-                SessionState.SetBool(Waits, false);
+                // once for every scene is enough: the search is slow in a large project, and what is still used then goes with the next copy or as an unused folder
+                var waits = SessionState.GetString(Waits, "").Split('|').ToList();
+                if (!waits.Remove(s.path)) return;
+                SessionState.SetString(Waits, string.Join("|", waits));
                 GiveUp(new string[0]);
             };
         }

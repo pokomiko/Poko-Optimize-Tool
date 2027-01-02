@@ -46,6 +46,7 @@ namespace PokoOptimizedTool
             if (only) _excluded.UnionWith(root.GetComponentsInChildren<Transform>(true).Where(t => !t.IsChildOf(only)));
             foreach (var g in settings.Excluded)
                 if (g && g.transform.IsChildOf(root.transform)) _excluded.UnionWith(g.GetComponentsInChildren<Transform>(true));
+            foreach (var g in Settings.ExcludedAlone) if (g && g.transform.IsChildOf(root.transform)) _excluded.Add(g.transform);
             _foreign = new PokoForeign(root);
             _excluded.UnionWith(_foreign.Own);
         }
@@ -260,7 +261,7 @@ namespace PokoOptimizedTool
                 if (!c) continue;
                 switch (c.GetType().Name)
                 {
-                    case "d4rkAvatarOptimizer" when Uploads(c): found.Add(new Found { Object = c.gameObject, Component = c, Name = "d4rkAvatarOptimizer", Kind = "d4rk" }); break;
+                    case "d4rkAvatarOptimizer" when Uploads(c) && IsActive(c.transform, root.transform): found.Add(new Found { Object = c.gameObject, Component = c, Name = "d4rkAvatarOptimizer", Kind = "d4rk" }); break;
                     case "TraceAndOptimize": case "AAOTraceAndOptimize": found.Add(new Found { Object = c.gameObject, Component = c, Name = "AAO: Avatar Optimizer", Kind = "aao" }); break;
                     case "TextureCompressor": found.Add(new Found { Object = c.gameObject, Component = c, Name = "LAC: Avatar Compressor", Kind = "lac" }); break;
                 }
@@ -275,9 +276,50 @@ namespace PokoOptimizedTool
             using (var so = new SerializedObject(d4rk)) return so.FindProperty(D4rkSwitch)?.boolValue ?? true;
         }
 
+        /// <summary>d4rkAvatarOptimizer does not look at objects that are switched off. The avatar itself is always on while it is uploaded.</summary>
+        static bool IsActive(Transform t, Transform root)
+        {
+            for (; t && t != root; t = t.parent) if (!t.gameObject.activeSelf) return false;
+            return true;
+        }
+
         /// <summary>True when this tool does the work of the other one. Not with settings that leave out what the other one is there for.</summary>
         public static bool Replaces(PokoSettings s, string kind) =>
             s.ReplaceOthers && (kind == "lac" ? s.Options.FitTextures || s.Options.ShrinkTextures : s.Options.MergeMeshes && s.Options.MergeToggleLayers);
+
+        /// <summary>
+        /// Adds what the other optimizers were told to leave alone to the exclusions here, when this tool does their work. Changes nothing on the avatar,
+        /// so a clone can ask for it as well: most of its steps are done long before the upload.
+        /// </summary>
+        public static void Respect(GameObject root, PokoSettings settings)
+        {
+            foreach (var f in Find(root).Where(f => Replaces(settings, f.Kind)))
+                using (var so = new SerializedObject(f.Component)) Respect(root, settings, so, f.Kind);
+        }
+
+        static void Respect(GameObject root, PokoSettings settings, SerializedObject so, string kind)
+        {
+            var list = so.FindProperty(kind == "d4rk" ? "ExcludeTransforms" : "debugOptions.exclusions");
+            var below = so.FindProperty("ExcludeTransformChildren");
+            for (var i = 0; list != null && list.isArray && i < list.arraySize; i++)
+            {
+                var o = list.GetArrayElementAtIndex(i).objectReferenceValue;
+                var g = o is Transform t && t ? t.gameObject : o as GameObject;
+                if (!g) continue;
+                // AAO only means the object itself, and d4rkAvatarOptimizer asks about the children
+                var all = g.transform.childCount == 0 || kind == "d4rk" && (below == null || !below.isArray || i >= below.arraySize || below.GetArrayElementAtIndex(i).boolValue);
+                (all ? settings.Excluded : settings.ExcludedAlone).Add(g);
+            }
+            settings.KeptTextures.AddRange(Listed(so, "ExcludedTextures").OfType<Texture2D>());
+            settings.KeptTextures.AddRange(Frozen(so));
+            var paths = so.FindProperty("ExcludedPaths");
+            var starts = Enumerable.Range(0, paths != null && paths.isArray ? paths.arraySize : 0).Select(i => paths.GetArrayElementAtIndex(i).stringValue).Where(s => !string.IsNullOrEmpty(s)).ToArray();
+            if (starts.Length == 0) return;
+            // the dependencies also have the materials that only an animation puts on, and the renderers those that are no files
+            var materials = root.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials).Concat(EditorUtility.CollectDependencies(new Object[] { root }).OfType<Material>()).Where(m => m).Distinct();
+            settings.KeptTextures.AddRange(materials.SelectMany(m => m.GetTexturePropertyNames().Where(m.HasProperty).Select(m.GetTexture)).OfType<Texture2D>().Where(t => t).Distinct()
+                .Where(t => AssetDatabase.GetAssetPath(t) is string at && starts.Any(s => at.StartsWith(s, StringComparison.Ordinal))));
+        }
 
         /// <summary>
         /// Switches the other optimizers off on the copy that is uploaded. What they were told to leave alone is left alone here as well.
@@ -297,10 +339,7 @@ namespace PokoOptimizedTool
                 var c = f.Component;
                 using (var so = new SerializedObject(c))
                 {
-                    foreach (var o in Listed(so, f.Kind == "d4rk" ? "ExcludeTransforms" : "debugOptions.exclusions"))
-                        if ((o is Transform t ? t.gameObject : o as GameObject) is GameObject g && g) settings.Excluded.Add(g);
-                    settings.KeptTextures.AddRange(Listed(so, "ExcludedTextures").OfType<Texture2D>());
-                    settings.KeptTextures.AddRange(Frozen(so));
+                    Respect(root, settings, so, f.Kind);
                     if (f.Kind == "d4rk")
                     {
                         var on = so.FindProperty(D4rkSwitch);

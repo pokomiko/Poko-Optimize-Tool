@@ -344,6 +344,18 @@ namespace PokoOptimizedTool
                 foreach (var u in plan.Units) FindFlat(u);
             }
             Sheets(plan);
+            // a sheet is smoothed as a whole, so pixel art can not share one with textures that are smooth
+            foreach (var s in plan.Sheets)
+            {
+                var pixels = s.Content.Where(c => c.Value.Tex && c.Value.Tex.filterMode == FilterMode.Point).ToArray();
+                if (pixels.Length < s.Content.Count(c => c.Value.Tex)) foreach (var c in pixels) plan.Misfits.Add(c.Key.Page);
+            }
+            if (plan.Misfits.Count > 0)
+            {
+                plan.Problem = "textures with and without smoothing: " + string.Join(", ", plan.Misfits.Select(i => i.M.name));
+                plan.After = long.MaxValue / 4;
+                return plan;
+            }
             if (!Try(plan, alone) && !alone && Trim(plan)) Try(plan, false);
             return plan;
         }

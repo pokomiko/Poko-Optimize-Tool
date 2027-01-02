@@ -226,6 +226,8 @@ namespace PokoOptimizedTool
             foreach (var n in lead.Sheets.Keys)
             {
                 var sheet = b.Content.ContainsKey(n) ? plan.Sheets.First(x => x.Props.Contains(n)) : null;
+                // another member reads it with a UV of its own, so it stays beside the sheets and was taken over above
+                if (sheet == null && b.Members.Any(m => !m.Sheets.ContainsKey(n) && Active(m, n))) continue;
                 result.SetTexture(n, sheet?.Result);
                 result.SetTextureScale(n, sheet == null ? Vector2.one : new Vector2(1, (float)plan.H / sheet.Rows));
                 result.SetTextureOffset(n, Vector2.zero);

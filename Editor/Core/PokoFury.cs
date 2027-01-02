@@ -78,6 +78,52 @@ namespace PokoOptimizedTool
         static IEnumerable<MonoBehaviour> Components(GameObject avatar) => !avatar ? Enumerable.Empty<MonoBehaviour>() :
             avatar.GetComponentsInChildren<MonoBehaviour>(true).Where(c => c && c.GetType().FullName == "VF.Model.VRCFury" && !PokoStats.EditorOnly(c.transform, avatar.transform));
 
+        /// <summary>
+        /// The mesh that an SPS plug (VRCFuryHapticPlug) finds by itself, in the same way as VRCFury: the one on its object, or the one with the most
+        /// vertices on the bones below. When the others together have more of them, joining these could change the choice, so they are in the list as well.
+        /// Meshes that are named in the plug are not.
+        /// </summary>
+        public static IReadOnlyList<Renderer> MeshesOf(Component plug, Transform root)
+        {
+            bool old;
+            using (var so = new SerializedObject(plug))
+            {
+                if (!(so.FindProperty("autoRenderer") is SerializedProperty auto) || !auto.boolValue) return new Renderer[0];
+                old = so.FindProperty("useLegacyRendererFinder") is SerializedProperty way && way.boolValue;
+            }
+            SkinnedMeshRenderer[] skins = null;
+            for (var t = plug.transform; t; t = t == root ? null : t.parent)
+            {
+                var own = t.GetComponents<Renderer>();
+                if (own.Length > 0) return own;
+                if (old)
+                {
+                    var near = t == plug.transform ? t.GetComponentsInChildren<Renderer>(true) : t.Cast<Transform>().SelectMany(x => x.GetComponents<Renderer>()).ToArray();
+                    if (near.Length > 0) return near;
+                    continue;
+                }
+                skins = skins ?? root.GetComponentsInChildren<SkinnedMeshRenderer>(true).Where(r => r.sharedMesh && !PokoStats.EditorOnly(r.transform, root)).ToArray();
+                var below = new HashSet<Transform>(t.GetComponentsInChildren<Transform>(true));
+                var found = skins.Where(r => !below.Contains(r.transform)).Select(r => (mesh: r, count: VerticesOn(r, below))).Where(x => x.count > 0).OrderByDescending(x => x.count).ToArray();
+                if (found.Length > 0) return found.Take(found.Skip(1).Sum(x => x.count) > found[0].count ? found.Length : 1).Select(x => x.mesh).ToArray();
+            }
+            return new Renderer[0];
+        }
+
+        static int VerticesOn(SkinnedMeshRenderer r, HashSet<Transform> bones)
+        {
+            var all = r.bones.Select(b => b && bones.Contains(b)).ToArray();
+            if (!all.Any(x => x)) return 0;
+            var weights = r.sharedMesh.GetAllBoneWeights();
+            int count = 0, at = 0;
+            foreach (var per in r.sharedMesh.GetBonesPerVertex())
+            {
+                for (var i = at; i < at + per; i++) if (weights[i].weight > 0 && weights[i].boneIndex < all.Length && all[weights[i].boneIndex]) { count++; break; }
+                at += per;
+            }
+            return count;
+        }
+
         /// <summary>How Full Controllers change the paths in their clips while building. A way gives null for a curve that VRCFury removes.</summary>
         public static ILookup<AnimationClip, Func<string, string>> Rewrites(GameObject avatar)
         {

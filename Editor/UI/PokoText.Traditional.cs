@@ -300,7 +300,7 @@ namespace PokoOptimizedTool
             Traditional.Add("log.sheet", "{0}：合併 {1} 個 Material 的 Texture，剩 {2} 個。Atlas {3}，{4} → {5} MB");
             Traditional.Add("log.crop", "{0}：裁掉 Texture 的空白區域，{1} → {2} MB");
             Traditional.Add("log.unusedTextures", "移除了 {0} 個已關閉效果的 Texture");
-            Traditional.Add("log.oldTextures", "移除了 {0} 個舊 Shader 遺留的 Texture");
+            Traditional.Add("log.oldTextures", "移除了 {0} 個先前 Shader 留下的 Texture");
             Traditional.Add("log.formats", "{0} 個 Texture 改用更小的格式，減少 {1} MB");
             Traditional.Add("log.fit", "{0} 個 Texture 按細節縮小，減少 {1} MB");
             Traditional.Add("log.blur", "{0} 個設為模糊的 Texture 只保留實際顯示的部分，減少 {1} MB");

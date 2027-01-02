@@ -42,7 +42,9 @@ namespace PokoOptimizedTool
                             var left = settings.Options.Copy();
                             var now = spare.PutBack();
                             settings.Options = left;
-                            settings.Excluded = settings.Excluded.Where(g => !ReferenceEquals(g, null)).Select(g => g && !now.ContainsKey(g) ? g : now.TryGetValue(g, out var n) ? n as GameObject : null).Where(g => g).ToList();
+                            List<GameObject> Now(List<GameObject> old) => old.Where(g => !ReferenceEquals(g, null)).Select(g => g && !now.ContainsKey(g) ? g : now.TryGetValue(g, out var n) ? n as GameObject : null).Where(g => g).ToList();
+                            settings.Excluded = Now(settings.Excluded);
+                            settings.ExcludedAlone = Now(settings.ExcludedAlone);
                             moved?.Invoke(now);
                             report.BackTo(start);
                             foreach (var s in skipped) { if (!report.Skipped.Any(l => l.Args[0] == "@step." + s.step && l.Args[1] == s.reason)) report.Note(s.zone, "log.skipped", "@step." + s.step, s.reason); report.Debug($"[skipped] {s.step}: {s.all}"); }

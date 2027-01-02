@@ -53,7 +53,10 @@ namespace PokoOptimizedTool
                 store = PokoStore.InFolder(folder);
                 foreach (var i in PokoFury.Find(source)) report.Note(PokoZone.Avatar, "log.issue." + i.Kind, i.Path, i.Info);
                 var made = clone; var log = report; var files = store;
-                var optimizer = PokoGuard.Run(clone, own, report, () => new PokoOptimizer(made, own, log, files, Progress), o => o.Outfit(), store,
+                // not stored on the clone: the user has chosen it in the other tool, and it can change there
+                var run = own.Copy();
+                PokoOthers.Respect(clone, run);
+                var optimizer = PokoGuard.Run(clone, run, report, () => new PokoOptimizer(made, run, log, files, Progress), o => o.Outfit(), store,
                     now => { foreach (var m in marks) if (!ReferenceEquals(m.At, null) && now.TryGetValue(m.At, out var at)) m.At = at as Transform; });
                 Progress("step.save", .96f);
                 report.Step("save");
@@ -132,7 +135,7 @@ namespace PokoOptimizedTool
             var excluded = s.Excluded.Where(g => g).Select(Way).Distinct().OrderBy(x => x, StringComparer.Ordinal);
             // the finished textures of single outfits are added by the tool itself
             var kept = s.KeptTextures.Where(t => t).Select(t => (name: t.name, path: AssetDatabase.GetAssetPath(t))).Where(t => PokoInfo.PlaceOf(t.path) == null).Select(t => t.path + ":" + t.name).Distinct().OrderBy(x => x, StringComparer.Ordinal);
-            return JsonUtility.ToJson(s.Options) + s.CheckLook + s.KeepMmd + "|" + string.Join("|", excluded) + "||" + string.Join("|", kept);
+            return JsonUtility.ToJson(s.Options) + s.CheckLook + s.KeepMmd + s.ReplaceOthers + "|" + string.Join("|", excluded) + "||" + string.Join("|", kept);
         }
 
         /// <summary>The same object inside the copy. The copy has the same order of children, so the way down from the root is the same.</summary>

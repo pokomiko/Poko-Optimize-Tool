@@ -65,6 +65,13 @@ namespace PokoOptimizedTool
             if (avatar)
                 foreach (var layers in new[] { avatar.baseAnimationLayers, avatar.specialAnimationLayers })
                     if (layers != null) foreach (var l in layers) if (l.animatorController) clips.UnionWith(l.animatorController.animationClips.Where(x => x));
+            Brought(root, clips, null);
+            return clips;
+        }
+
+        /// <summary>Adds the clips that components below the avatar bring along. With <paramref name="controllers"/> the clips of those are left out, because they can get others.</summary>
+        public static void Brought(GameObject root, HashSet<AnimationClip> clips, HashSet<RuntimeAnimatorController> controllers)
+        {
             var seen = new HashSet<Object>();
             foreach (var c in root.GetComponentsInChildren<Component>(true))
             {
@@ -79,12 +86,11 @@ namespace PokoOptimizedTool
                         var o = it.objectReferenceValue;
                         // objects of the scene are looked at by themselves
                         if (!o || o is GameObject || o is Component || !(o is Motion || o is RuntimeAnimatorController || o is ScriptableObject) || !seen.Add(o)) continue;
-                        if (o is RuntimeAnimatorController r) clips.UnionWith(r.animationClips.Where(x => x));
+                        if (o is RuntimeAnimatorController r) { if (controllers != null) controllers.Add(r); else clips.UnionWith(r.animationClips.Where(x => x)); }
                         else clips.UnionWith(EditorUtility.CollectDependencies(new[] { o }).OfType<AnimationClip>());
                     }
                 }
             }
-            return clips;
         }
 
         void Scale(AnimationClip clip, EditorCurveBinding b, string path)
