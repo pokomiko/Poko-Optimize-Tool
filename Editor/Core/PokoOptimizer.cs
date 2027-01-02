@@ -212,7 +212,7 @@ namespace PokoOptimizedTool
                 Step("meshes", .65f, nameof(PokoOptions.MergeMeshes), nameof(PokoOptions.RemoveBlendShapes), nameof(PokoOptions.MergeSameShapes), nameof(PokoOptions.RemoveHiddenPolygons), nameof(PokoOptions.RemoveBones));
                 using (Look = Settings.CheckLook && Options.MergeMeshes ? new PokoLook() : null) new PokoFinish(this, animator ?? new PokoAnimator(this)).Run();
                 Look = null;
-                Refresh();
+                // no Refresh: only meshes that nothing refers to are gone, and PokoUsage leaves those out by itself
                 // skin that was shrunk away may have been the last thing that a PhysBone moved
                 if (Options.RemoveUnusedPhysBones && Options.RemoveHiddenPolygons && Options.RemoveBlendShapes) { Step("physbones", .73f, nameof(PokoOptions.RemoveUnusedPhysBones)); if (new PokoPhysBones(this).RemoveUnused()) Refresh(); }
             }

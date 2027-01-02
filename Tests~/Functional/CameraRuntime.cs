@@ -28,6 +28,8 @@ namespace UnityEngine
         public static Camera main => throw new NotSupportedException();
         /// <summary>Draws nothing, for tests that only count pictures.</summary>
         internal static bool Asleep;
+        /// <summary>Takes a hundredth of a millisecond. The benchmark reads its clock in steps of 100 ns, and work that is faster than that counts as not measured on a fast computer.</summary>
+        internal static void Moment() { var time = System.Diagnostics.Stopwatch.StartNew(); while (time.Elapsed.Ticks < 100) { } }
         /// <summary>For a test: says for which pictures, counted from the first one, something has gone wrong.</summary>
         internal static Func<int, bool> Broken { set { _broken = value; _drawn = 0; } }
         static Func<int, bool> _broken;
@@ -36,7 +38,7 @@ namespace UnityEngine
         /// <summary>Like Unity: solid materials first, and they hide what is behind them. Then the see-through ones by queue and from far to near, measured to the middle of their meshes.</summary>
         public void Render()
         {
-            if (Asleep) return;
+            if (Asleep) { Moment(); return; }
             int w = targetTexture.width, h = targetTexture.height;
             var pixels = targetTexture.Pixels = Enumerable.Repeat((Color32)backgroundColor, w * h).ToArray();
             var depth = Enumerable.Repeat(farClipPlane, w * h).ToArray();
