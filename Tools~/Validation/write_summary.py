@@ -14,6 +14,22 @@ def _load_json(path):
         return json.load(handle)
 
 
+def _load_shards(paths):
+    """The results of all shards as one. None when one of them is missing, because a part must not look like the whole."""
+    parts = [_load_json(p) for p in paths]
+    if not parts or any(p is None for p in parts):
+        return None
+    whole = {key: sum(p.get(key, 0) for p in parts) for key in ("discovered", "passed", "failed", "skipped", "filtered")}
+    whole["groups"] = {}
+    for part in parts:
+        for name, counts in part.get("groups", {}).items():
+            group = whole["groups"].setdefault(name, {})
+            for key, count in counts.items():
+                group[key] = group.get(key, 0) + count
+    whole["tests"] = [t for p in parts for t in p.get("tests", [])]
+    return whole
+
+
 def _format_size(num_bytes):
     if num_bytes is None:
         return "n/a"
@@ -65,7 +81,7 @@ def main():
     parser.add_argument("--tag", default=None)
     parser.add_argument("--commit-sha", default=None)
     parser.add_argument("--results", default="test-results/offline-tests.json")
-    parser.add_argument("--functional-results", default=None)
+    parser.add_argument("--functional-results", nargs="+", default=None, help="One file, or those of all shards")
     parser.add_argument("--vpm-results", default=None)
     parser.add_argument("--reach", default=None, help="Numbers written by check_reach.py")
     parser.add_argument("--mutations", default=None, help="Results written by run_mutations.py")
@@ -114,7 +130,7 @@ def main():
         _render_test_table(lines, "Offline & Regression Tests (C#)", None)
 
     if args.functional_results:
-        _render_test_table(lines, "Functional Tests of the Optimizer (C#)", _load_json(args.functional_results))
+        _render_test_table(lines, "Functional Tests of the Optimizer (C#)", _load_shards(args.functional_results))
 
     reach = _load_json(args.reach)
     if reach:

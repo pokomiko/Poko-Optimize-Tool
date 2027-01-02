@@ -3,6 +3,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 
 namespace PokoOptimizedTool.OfflineTests
@@ -19,7 +20,7 @@ namespace PokoOptimizedTool.OfflineTests
             var junitPath = "";
             var reachPath = "";
             var outcomesPath = "";
-            int part = 0, parts = 1, parallel = 1;
+            int part = 0, parts = 1, shard = 1, shards = 1, parallel = 1;
             var listOnly = false;
 
             for (var i = 0; i < args.Length; i++)
@@ -54,6 +55,10 @@ namespace PokoOptimizedTool.OfflineTests
                         var of = i + 1 < args.Length ? args[++i].Split('/') : new string[0];
                         if (of.Length != 2 || !int.TryParse(of[0], out part) || !int.TryParse(of[1], out parts) || part < 0 || part >= parts) return BadArg("--part requires a value like 0/4");
                         break;
+                    case "--shard":
+                        var share = i + 1 < args.Length ? args[++i].Split('/') : new string[0];
+                        if (share.Length != 2 || !int.TryParse(share[0], out shard) || !int.TryParse(share[1], out shards) || shard < 1 || shard > shards) return BadArg("--shard requires a value like 1/4");
+                        break;
                     case "--parallel":
                         if (i + 1 >= args.Length || !int.TryParse(args[++i], out parallel) || parallel < 0 || parallel > 64) return BadArg("--parallel requires a number, and 0 stands for the computer");
                         if (parallel == 0) parallel = Math.Min(8, Environment.ProcessorCount);
@@ -75,6 +80,7 @@ namespace PokoOptimizedTool.OfflineTests
                         Console.WriteLine("  --junit <path>    write JUnit XML results");
                         Console.WriteLine("  --reach <path>    write which functions of the tool were called");
                         Console.WriteLine("  --parallel <n>    share the tests between n processes, 0 lets the computer decide");
+                        Console.WriteLine("  --shard <k/n>     run only the tests of computer k of n, beginning with 1; --parallel shares those between processes");
                         Console.WriteLine("  --part <k/n>      run only every n-th test, beginning with number k");
                         Console.WriteLine("  --trace           show every error with its place, also those that are caught");
                         Console.WriteLine("  --list            list discovered tests and exit");
@@ -89,6 +95,8 @@ namespace PokoOptimizedTool.OfflineTests
             Console.WriteLine("Poko Optimized Tool v" + PokoInfo.Version + " - " + Assembly.GetExecutingAssembly().GetName().Name);
             Console.WriteLine("Runtime: " + System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription);
             Console.WriteLine("Discovered " + tests.Count.ToString(CultureInfo.InvariantCulture) + " test(s).");
+            // every process of --parallel gets this option as well, so all of them count the same tests
+            if (shards > 1) { tests = tests.Where((_, n) => n % shards == shard - 1).ToList(); Console.WriteLine($"Shard {shard} of {shards}: {tests.Count} test(s)."); }
             Console.WriteLine();
 
             if (tests.Count == 0)

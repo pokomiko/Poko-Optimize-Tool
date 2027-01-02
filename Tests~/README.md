@@ -45,6 +45,9 @@ dotnet run --project Tests~/Functional/PokoOptimizedTool.FunctionalTests.csproj 
   --json test-results/functional-tests.json \
   --junit test-results/functional-tests.xml
 
+# Only the first quarter of them, as one of the jobs of CI does
+dotnet run --project Tests~/Functional/PokoOptimizedTool.FunctionalTests.csproj -c Release -- --parallel 0 --shard 1/4
+
 # Show every error with its place, also those that the tool catches
 dotnet run --project Tests~/Functional/PokoOptimizedTool.FunctionalTests.csproj -c Release -- --filter AtlasTests.KeepsPalettes --trace
 

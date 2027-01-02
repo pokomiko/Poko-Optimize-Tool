@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.join(ROOT, "Tools~", "Validation"))
 
 import check_reach  # noqa: E402
 import run_mutations  # noqa: E402
+import write_summary  # noqa: E402
 
 
 class ReachTests(unittest.TestCase):
@@ -85,6 +86,18 @@ class MutationTests(unittest.TestCase):
             tried.assert_not_called()
 
 
+    def test_shards_become_one_table(self):
+        with tempfile.TemporaryDirectory() as temp:
+            paths = []
+            for number, failed in enumerate((0, 1)):
+                paths.append(os.path.join(temp, f"{number}.json"))
+                with open(paths[-1], "w", encoding="utf-8") as handle:
+                    json.dump({"discovered": 3, "passed": 3 - failed, "failed": failed, "groups": {"Atlas": {"passed": 3 - failed, "failed": failed, "skipped": 0}}, "tests": [{"name": "A.B", "status": "failed", "message": "why"}] * failed}, handle)
+            whole = write_summary._load_shards(paths)
+            self.assertEqual([6, 5, 1, {"passed": 5, "failed": 1, "skipped": 0}, 1], [whole["discovered"], whole["passed"], whole["failed"], whole["groups"]["Atlas"], len(whole["tests"])])
+            self.assertIsNone(write_summary._load_shards(paths + [os.path.join(temp, "gone.json")]))
+
+
 class WorkflowTests(unittest.TestCase):
     """What is easy to forget in one of the workflows."""
 
@@ -96,6 +109,16 @@ class WorkflowTests(unittest.TestCase):
             text = self.read(name)
             for part in ("validate_package.py", "PokoPureCore.NetStandard.csproj", "PokoApiCheck.Ndmf.csproj", "PokoOptimizedTool.OfflineTests.csproj", "PokoOptimizedTool.FunctionalTests.csproj", "check_reach.py", "test_vpm_listing.py", "test_validation_scripts.py"):
                 self.assertIn(part, text, name)
+
+    def test_the_shards_of_ci_are_complete(self):
+        text = self.read("ci.yml")
+        shards = [int(n) for n in re.search(r"shard: \[([\d, ]+)\]", text).group(1).split(",")]
+        self.assertEqual(list(range(1, len(shards) + 1)), shards)
+        self.assertEqual({str(len(shards))}, set(re.findall(r"--shard \$\{\{ matrix\.shard \}\}/(\d+)", text)))
+        # every shard has to arrive at the end, or a function that only it calls would seem to have no test
+        for n in shards:
+            self.assertIn(f"functional-reach-{n}.txt", text)
+            self.assertIn(f"functional-tests-{n}.json", text)
 
     def test_deep_tests_refuse_seeds_that_make_no_avatars(self):
         found = re.search(r'"\$SEEDS" =~ (\S+) && "\$SEEDS" -le (\d+)', self.read("deep-tests.yml"))

@@ -16,11 +16,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  offline-checks:
-    name: Offline Validation, Build, and Tests
+  # The jobs go to whichever of our runners is free. They differ a lot in speed, so there are more shards than runners: the fast one simply takes more of them
+  checks:
+    name: Validation, build and offline tests
     # Pull requests from forks stay on GitHub's runner: they run code nobody has reviewed
     runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'self-hosted' }}
-    timeout-minutes: 30
+    timeout-minutes: 15
+    outputs:
+      metadata: ${{ steps.metadata.outcome }}
+      compile: ${{ steps.compile.outcome }}
+      package: ${{ steps.package.outcome }}
 
     steps:
       - name: Check out repository
@@ -61,24 +66,6 @@ jobs:
             --junit test-results/offline-tests.xml \
             --reach test-results/offline-reach.txt
 
-      - name: Run functional tests of the optimizer (C#)
-        id: functional_tests
-        run: |
-          mkdir -p test-results
-          dotnet run --project Tests~/Functional/PokoOptimizedTool.FunctionalTests.csproj -c Release -- \
-            --parallel 0 \
-            --json test-results/functional-tests.json \
-            --junit test-results/functional-tests.xml \
-            --reach test-results/functional-reach.txt
-
-      - name: Check that every function is called by a test
-        id: reach
-        run: |
-          python3 Tools~/Validation/check_reach.py \
-            --reach test-results/offline-reach.txt \
-            --reach test-results/functional-reach.txt \
-            --json test-results/reach.json
-
       - name: Run VPM listing, release automation and script tests (Python)
         id: vpm_tests
         run: |
@@ -91,12 +78,102 @@ jobs:
         run: |
           python3 Tools~/Build/build_packages.py --repo . --out-dir dist
 
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-checks
+          path: |
+            test-results/
+            dist/
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+
+  functional:
+    name: Functional tests (${{ matrix.shard }} of 4)
+    runs-on: ${{ github.event.pull_request.head.repo.fork && 'ubuntu-latest' || 'self-hosted' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET 8 SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '8.0.x'
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.tool_cache }}/dotnet # the default needs root
+
+      - name: Run functional tests of the optimizer (C#)
+        run: |
+          mkdir -p test-results
+          dotnet run --project Tests~/Functional/PokoOptimizedTool.FunctionalTests.csproj -c Release -- \
+            --parallel 0 \
+            --shard ${{ matrix.shard }}/4 \
+            --json test-results/functional-tests-${{ matrix.shard }}.json \
+            --junit test-results/functional-tests-${{ matrix.shard }}.xml \
+            --reach test-results/functional-reach-${{ matrix.shard }}.txt
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: results-functional-${{ matrix.shard }}
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
+          overwrite: true
+
+  # Keeps the name that the whole workflow had before, so it still is the one check to look at
+  result:
+    name: Offline Validation, Build, and Tests
+    needs: [checks, functional]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Collect the results of all jobs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: results-functional-*
+          path: test-results
+          merge-multiple: true
+
+      - name: Collect the results of the checks
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: results-checks
+
+      - name: Check that every function is called by a test
+        run: |
+          python3 Tools~/Validation/check_reach.py \
+            --reach test-results/offline-reach.txt \
+            --reach test-results/functional-reach-1.txt \
+            --reach test-results/functional-reach-2.txt \
+            --reach test-results/functional-reach-3.txt \
+            --reach test-results/functional-reach-4.txt \
+            --json test-results/reach.json
+
       - name: Write job summary
         if: always()
         env:
-          METADATA_STATUS: ${{ steps.metadata.outcome }}
-          COMPILE_STATUS: ${{ steps.compile.outcome }}
-          BUILD_STATUS: ${{ steps.package.outcome }}
+          METADATA_STATUS: ${{ needs.checks.outputs.metadata }}
+          COMPILE_STATUS: ${{ needs.checks.outputs.compile }}
+          BUILD_STATUS: ${{ needs.checks.outputs.package }}
           COMMIT_SHA: ${{ github.sha }}
         run: |
           python3 Tools~/Validation/write_summary.py \
@@ -104,7 +181,7 @@ jobs:
             --package-name "com.poko.optimized-tool" \
             --commit-sha "$COMMIT_SHA" \
             --results test-results/offline-tests.json \
-            --functional-results test-results/functional-tests.json \
+            --functional-results test-results/functional-tests-1.json test-results/functional-tests-2.json test-results/functional-tests-3.json test-results/functional-tests-4.json \
             --vpm-results test-results/vpm-tests.json \
             --reach test-results/reach.json \
             --checksums dist/SHA256SUMS.txt \
@@ -113,11 +190,11 @@ jobs:
             --compile-status "$COMPILE_STATUS" \
             --build-status "$BUILD_STATUS"
 
-      - name: Upload test results
+      - name: All jobs have to be green
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: test-results-${{ github.run_id }}-${{ github.run_attempt }}
-          path: test-results/
-          if-no-files-found: warn
-          retention-days: 14
+        env:
+          CHECKS: ${{ needs.checks.result }}
+          FUNCTIONAL: ${{ needs.functional.result }}
+        run: |
+          echo "checks: $CHECKS, functional tests: $FUNCTIONAL"
+          [ "$CHECKS" = success ] && [ "$FUNCTIONAL" = success ]
