@@ -15,7 +15,9 @@ namespace PokoOptimizedTool
         readonly Dictionary<Material, Material> _own = new Dictionary<Material, Material>();
         /// <summary>Pixels that one thread changes at a time.</summary>
         const int Row = 1 << 14;
-        public PokoFormats(PokoOptimizer o, PokoMaterials materials) { _o = o; _materials = materials; }
+        /// <summary>Set for the finished avatar: only textures of swapped materials are left to do then.</summary>
+        readonly PokoSwaps _swaps;
+        public PokoFormats(PokoOptimizer o, PokoMaterials materials, PokoSwaps swaps = null) { _o = o; _materials = materials; _swaps = swaps; }
 
         /// <summary>Takes textures out of settings that are switched off.</summary>
         public static int DropUnused(Material m, ISet<string> animated)
@@ -41,16 +43,18 @@ namespace PokoOptimizedTool
 
         /// <summary>All materials of the avatar with the settings that are animated on their objects.</summary>
         /// <param name="locked">Those that have to stay as they are.</param>
-        public static Dictionary<Material, HashSet<string>> Materials(PokoOptimizer o, out HashSet<Material> locked)
+        /// <param name="swaps">When given, the materials that the animator puts on count as well, with the settings that are animated where it does.</param>
+        public static Dictionary<Material, HashSet<string>> Materials(PokoOptimizer o, out HashSet<Material> locked, PokoSwaps swaps = null)
         {
             locked = new HashSet<Material>(o.Usage.LockedMaterials.Where(m => m));
+            swaps?.Lock(locked);
             var materials = new Dictionary<Material, HashSet<string>>();
             foreach (var r in o.Root.GetComponentsInChildren<Renderer>(true))
             {
                 if (PokoStats.EditorOnly(r.transform, o.Root.transform)) continue;
                 var fixedHere = o.IsExcluded(r.transform);
                 var animated = PokoMeshes.AnimatedSettings(o, r);
-                foreach (var m in r.sharedMaterials)
+                foreach (var m in swaps == null ? r.sharedMaterials : r.sharedMaterials.Concat(swaps.On(r).Select(p => p.m)))
                 {
                     if (!m) continue;
                     if (fixedHere) locked.Add(m);
@@ -63,20 +67,69 @@ namespace PokoOptimizedTool
 
         public void Run()
         {
-            var animated = Materials(_o, out var locked);
+            var animated = Materials(_o, out var locked, _swaps);
             var materials = animated.Keys.ToList();
             if (_o.Options.RemoveUnusedTextures)
             {
                 var count = 0;
-                foreach (var m in materials.Where(m => !locked.Contains(m)))
+                foreach (var m in materials.Where(m => !locked.Contains(m) && (_swaps == null || _swaps.Free.Contains(m))))
                 {
                     var s = PokoShader.Of(m);
                     if (m.GetTexturePropertyNames().Any(n => m.HasProperty(n) && m.GetTexture(n) && !s.Aliases.Contains(n) && s.HasNoEffect(m, n, animated[m]))) count += DropUnused(Own(m), animated[m]);
                 }
                 if (count > 0) _o.Report.Done(PokoZone.Texture, "log.unusedTextures", count);
+                if (_swaps != null) DropLeftovers(materials.Where(m => !locked.Contains(m)));
             }
             if (_o.Detail != null) Shrink(materials, locked);
+            // before the renderers, because nothing may be shown that the animator can not put back
+            if (_swaps != null && _own.Count > 0) _swaps.Replace(_own);
             _materials.Replace(_own);
+        }
+
+        /// <summary>People who block the shader see one that VRChat makes for them, and that one takes over these textures.</summary>
+        static readonly HashSet<string> Fallback = new HashSet<string> { "_MainTex", "_MetallicGlossMap", "_SpecGlossMap", "_BumpMap", "_ParallaxMap", "_OcclusionMap", "_EmissionMap", "_DetailMask", "_DetailAlbedoMap", "_DetailNormalMap", "_MatCap", "_Ramp" };
+        /// <summary>Parts of the names that worlds and Unity itself give to shaders. A shader can read those without listing them as a setting.</summary>
+        static readonly string[] Shared = { "udon", "audio", "vrc", "ltcgi", "camera", "grab", "background", "depth", "screen", "light", "shadowmap", "unity", "video", "global", "dfg" };
+
+        /// <summary>
+        /// A material remembers the textures of every shader it ever had, and they are uploaded with it. Takes out those that the present shader does not know.
+        /// Only done on the finished avatar, because a tool that changes the shader during the build could still want them.
+        /// </summary>
+        void DropLeftovers(IEnumerable<Material> materials)
+        {
+            var count = 0;
+            foreach (var m in materials)
+            {
+                var names = Leftovers(m);
+                if (names.Count == 0) continue;
+                using (var so = new SerializedObject(Own(m)))
+                {
+                    foreach (var (name, texture) in Saved(so)) if (names.Contains(name)) { texture.objectReferenceValue = null; count++; }
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                }
+            }
+            if (count > 0) _o.Report.Done(PokoZone.Texture, "log.oldTextures", count);
+        }
+
+        static IEnumerable<(string name, SerializedProperty texture)> Saved(SerializedObject material)
+        {
+            var all = material.FindProperty("m_SavedProperties.m_TexEnvs");
+            for (var i = 0; all != null && i < all.arraySize; i++)
+            {
+                var one = all.GetArrayElementAtIndex(i);
+                var texture = one.FindPropertyRelative("second.m_Texture");
+                if (texture != null && texture.objectReferenceValue) yield return (one.FindPropertyRelative("first").stringValue, texture);
+            }
+        }
+
+        /// <summary>The names of textures from an earlier shader that nothing can show any more. Empty when the present shader is not known well enough.</summary>
+        internal static HashSet<string> Leftovers(Material m)
+        {
+            var none = new HashSet<string>();
+            // a shader that is missing or broken knows no settings at all
+            if (!m.shader || !m.shader.isSupported || m.shader.GetPropertyCount() == 0 || !PokoShader.Of(m).Packs) return none;
+            using (var so = new SerializedObject(m))
+                return new HashSet<string>(Saved(so).Select(s => s.name).Where(n => !m.HasProperty(n) && !Fallback.Contains(n) && !Shared.Any(s => n.IndexOf(s, StringComparison.OrdinalIgnoreCase) >= 0)));
         }
 
         void Shrink(List<Material> materials, HashSet<Material> locked)
@@ -95,6 +148,8 @@ namespace PokoOptimizedTool
             foreach (var kv in users)
             {
                 var t = kv.Key;
+                // the others were decided before, and nothing is made smaller twice
+                if (_swaps != null && (PokoStore.IsOurs(t) || !kv.Value.Any(_swaps.Free.Contains))) continue;
                 if (kv.Value.Any(locked.Contains) || !_o.Detail.Free(t)) continue;
                 var at = _o.Detail.Whole(t);
                 var format = _o.Detail.FormatFor(t);

@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.Animations;
 using VRC.Dynamics;
 using Object = UnityEngine.Object;
 
@@ -36,6 +38,24 @@ namespace PokoOptimizedTool
         /// <summary>Parts that do nothing by themselves while their object is switched off. Anything else (setup components of other tools, scripts) keeps the object.</summary>
         static bool IsPassive(Component c) => c is Transform || c is MeshRenderer || c is SkinnedMeshRenderer || c is MeshFilter || c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase || c is ContactBase
             || c is ParticleSystem || c is ParticleSystemRenderer || c is TrailRenderer || c is LineRenderer || c is Light || c is AudioSource;
+
+        /// <summary>
+        /// Parts that do nothing below an object that is never switched on. On one that is shown they do, so this only counts for whole hidden objects.
+        /// </summary>
+        /// <param name="family">Everything that would go.</param>
+        static bool SleepsIn(HashSet<Transform> family, Component c)
+        {
+            if (c is Rigidbody || c is Joint || c is Collider || c is Cloth || c is IConstraint) return true;
+            for (var type = c.GetType(); type != null; type = type.BaseType)
+            {
+                if (type.Name == "VRC_SpatialAudioSource") return true;
+                if (type.Name != "VRCConstraintBase") continue;
+                // this one can move another object than its own. Nobody knows here whether it starts with that before it is switched on
+                using (var so = new SerializedObject(c))
+                    return so.FindProperty("TargetTransform") is SerializedProperty p && (!p.objectReferenceValue || p.objectReferenceValue is Transform t && family.Contains(t));
+            }
+            return false;
+        }
 
         // ---------------------------------------------------------------- objects
 
@@ -113,7 +133,7 @@ namespace PokoOptimizedTool
                 if (_o.IsExcluded(x) || _o.MayBeSearched(x) || Usage.IsHumanoid(x) || Usage.HasCounterpart(x, false)) return false;
                 // without this one, its animations would find the other object with the same path
                 if (Usage.HasTwin(x) && (Usage.IsAnimated(x) || Usage.IsReachedByPath(x))) return false;
-                foreach (var c in x.GetComponents<Component>()) if (!c || !IsPassive(c)) return false;
+                foreach (var c in x.GetComponents<Component>()) if (!c || !IsPassive(c) && !SleepsIn(family, c)) return false;
                 if (Usage.ReferencesTo(x).Any(c => !family.Contains(c.transform))) return false;
                 if (bones.TryGetValue(x, out var users) && !users.IsSubsetOf(family)) return false;
             }

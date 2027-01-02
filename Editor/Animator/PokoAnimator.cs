@@ -764,6 +764,30 @@ namespace PokoOptimizedTool
                 ? to == null ? (EditorCurveBinding?)null : EditorCurveBinding.FloatCurve(to.Value.path, b.type, to.Value.property) : b);
         }
 
+        /// <summary>Makes the own copies of all controllers that put one of these materials on, so that <see cref="Swap"/> can not fail later on. False when that is too much.</summary>
+        public bool CanSwap(HashSet<Material> materials) => Run(() =>
+        {
+            foreach (var c in Controllers()) if (c.animationClips.Where(x => x).Distinct().Any(x => AnimationUtility.GetObjectReferenceCurveBindings(x).Any(b => AnimationUtility.GetObjectReferenceCurve(x, b).Any(k => k.value is Material m && materials.Contains(m))))) Own(c);
+        });
+
+        /// <summary>Puts on other materials instead of these, in copies of the clips. Only after <see cref="CanSwap"/>.</summary>
+        public void Swap(Dictionary<Material, Material> map)
+        {
+            _limit = PokoLimit.None;
+            _alwaysOf = null;
+            var copies = new Dictionary<AnimationClip, AnimationClip>();
+            foreach (var clip in AllClips())
+                foreach (var b in AnimationUtility.GetObjectReferenceCurveBindings(clip))
+                {
+                    var keys = AnimationUtility.GetObjectReferenceCurve(clip, b);
+                    if (!keys.Any(k => k.value is Material m && map.ContainsKey(m))) continue;
+                    if (!copies.TryGetValue(clip, out var copy)) copies[clip] = copy = _o.Store.Add(Object.Instantiate(clip), clip.name);
+                    for (var i = 0; i < keys.Length; i++) if (keys[i].value is Material m && map.TryGetValue(m, out var now)) keys[i].value = now;
+                    AnimationUtility.SetObjectReferenceCurve(copy, b, keys);
+                }
+            foreach (var c in Controllers()) if (c.animationClips.Any(x => x && copies.ContainsKey(x))) Replace(Own(c), copies);
+        }
+
         /// <summary>Changes the curves of a controller in copies of its clips. Returns the number of curves that were taken away.</summary>
         int Edit(AnimatorController controller, Func<EditorCurveBinding, EditorCurveBinding?> change)
         {

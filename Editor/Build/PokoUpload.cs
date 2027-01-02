@@ -116,8 +116,9 @@ namespace PokoOptimizedTool
             var after = before;
             Run(root, job, () =>
             {
-                PokoGuard.Run(root, job.Settings, job.Report, () => new PokoOptimizer(root, job.Settings, job.Report, store, Progress), o => o.Baked(), store);
+                var optimizer = PokoGuard.Run(root, job.Settings, job.Report, () => new PokoOptimizer(root, job.Settings, job.Report, store, Progress), o => o.Baked(), store);
                 Save(job, store, root);
+                ExcludeFromCompressor(root, store.Folder, store.Textures.Concat(optimizer.Judged));
                 after = PokoStats.Measure(root);
                 // the SDK has let this avatar through because of the forecast, so now it has to be true
                 PokoUploadCount.Count(root, out var bones, out var colliders);

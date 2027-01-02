@@ -159,6 +159,7 @@ namespace PokoOptimizedTool
         void Textures(PokoMeshes meshes, PokoMaterials materials)
         {
             var formats = Options.CompactFormats || Options.FitTextures || Options.ShrinkTextures;
+            using (PokoPixels.FullSize())
             try
             {
                 if (Options.PackTextures || formats)
@@ -210,7 +211,30 @@ namespace PokoOptimizedTool
             }
             if (Options.RemoveUselessLayers && !others.OptimizesFx) { Step("animator", .75f, nameof(PokoOptions.RemoveUselessLayers)); if (animator.Change(animator.Leftovers)) { Clips = new PokoClips(PokoClips.Finished(Root), CurvesOf); Refresh(); } }
             if (Options.RemoveBones) { Step("bones", .8f, nameof(PokoOptions.RemoveBones)); new PokoCleaner(this).RemoveUnusedBones(); }
+            if (others.Names.Length == 0) Swaps(animator ?? new PokoAnimator(this));
             Report.Step(null);
+        }
+
+        /// <summary>Textures of materials that a menu swaps. They had to wait until only the animator names these materials.</summary>
+        void Swaps(PokoAnimator animator)
+        {
+            var formats = Options.CompactFormats || Options.FitTextures || Options.ShrinkTextures;
+            if (!formats && !Options.RemoveUnusedTextures || !Root.GetComponent<VRCAvatarDescriptor>()) return;
+            Step("formats", .85f, nameof(PokoOptions.RemoveUnusedTextures), nameof(PokoOptions.CompactFormats), nameof(PokoOptions.FitTextures), nameof(PokoOptions.ShrinkTextures));
+            Clips = new PokoClips(PokoClips.Finished(Root), CurvesOf); Refresh();
+            var swaps = new PokoSwaps(this, animator);
+            if (swaps.Free.Count > 0 && !swaps.CanChange()) return;
+            using (PokoPixels.FullSize())
+            try
+            {
+                Blur = new PokoBlur(this);
+                if (formats && swaps.Free.Count > 0)
+                    try { Detail = new PokoDetail(this, swaps); }
+                    catch (NotSupportedException e) { Report.Debug("[texture] " + e.Message); }
+                new PokoFormats(this, new PokoMaterials(this), swaps).Run();
+                if (Detail != null) Judged = Detail.Judged().ToArray();
+            }
+            finally { Detail?.Dispose(); Detail = null; Blur = null; }
         }
 
         public static bool IsAvatar(GameObject g) => g && g.GetComponent<VRCAvatarDescriptor>();

@@ -427,8 +427,8 @@ Five copies of the same black fabric only need one label.<br>同じ黒い布が5
       <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-medium.png" height="20" alt="Medium"> <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-high.png" height="20" alt="High">
     </td>
     <td valign="top">
-      Compares all settings of the materials. Those that look the same become one, even when they have different names, and then their slots can be merged too. Differences that nobody can see are ignored. Materials that an animation swaps stay as they are.<br><br>
-      マテリアルの設定をすべて比べ、名前が違っても見た目が同じものを1つにします。そのあと、スロットもまとめられるようになります。見た目に影響しない違いは無視し、アニメーションで差し替えるマテリアルは変更しません。
+      Compares all settings of the materials. Those that look the same become one, even when they have different names, and then their slots can be merged too. Differences that nobody can see are ignored. Materials that an animation swaps are not merged.<br><br>
+      マテリアルの設定をすべて比べ、名前が違っても見た目が同じものを1つにします。そのあと、スロットもまとめられるようになります。見た目に影響しない違いは無視し、アニメーションで差し替えるマテリアルは統合しません。
     </td>
   </tr>
   <tr>
@@ -499,8 +499,8 @@ Usually the fullest drawer. A button does not need a poster-sized picture.<br>�
       <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-low.png" height="20" alt="Low"> <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-medium.png" height="20" alt="Medium"> <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-high.png" height="20" alt="High">
     </td>
     <td valign="top">
-      Checks which channels of a texture the shader really shows. When the alpha channel is never visible, for example, the texture is stored without it. Often that is half the VRAM for the same picture, with the same number of pixels.<br><br>
-      シェーダーが実際に表示するチャンネルを調べます。たとえばアルファチャンネルが見えない場合は、アルファのない形式で保存します。同じ画像、同じピクセル数のまま、VRAM が半分になることもよくあります。
+      Checks which channels of a texture the shader really shows. When the alpha channel is never visible, for example, the texture is stored without it. Often that is half the VRAM for the same picture, with the same number of pixels.<br><br>The colors of a menu, which an animation swaps, get their sizes and formats during the upload, when it is certain where each of them is shown.<br><br>
+      シェーダーが実際に表示するチャンネルを調べます。たとえばアルファチャンネルが見えない場合は、アルファのない形式で保存します。同じ画像、同じピクセル数のまま、VRAM が半分になることもよくあります。<br><br>メニューの色替えでアニメーションが差し替えるマテリアルは、どこに表示されるかが確定するアップロード時に、サイズと形式を決めます。
     </td>
   </tr>
   <tr>
@@ -510,8 +510,8 @@ Usually the fullest drawer. A button does not need a poster-sized picture.<br>�
       <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-low.png" height="20" alt="Low"> <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-medium.png" height="20" alt="Medium"> <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-high.png" height="20" alt="High">
     </td>
     <td valign="top">
-      An Emission map while Emission is off is a texture nobody can see, but it would still be uploaded and loaded. Poko takes it out of its copy of the material, as long as no animation switches the effect on.<br><br>
-      エミッションがオフのときのエミッションマップは、誰にも見えないのにアップロードされ、読み込まれます。アニメーションでオンにならない機能に限り、マテリアルのコピーから外します。
+      An Emission map while Emission is off is a texture nobody can see, but it would still be uploaded and loaded. Poko takes it out of its copy of the material, as long as no animation switches the effect on. During the upload, textures that are left from an earlier shader go as well.<br><br>
+      エミッションがオフのときのエミッションマップは、誰にも見えないのにアップロードされ、読み込まれます。アニメーションでオンにならない機能に限り、マテリアルのコピーから外します。アップロード時には、以前のシェーダーの残りのテクスチャも外します。
     </td>
   </tr>
 </table>

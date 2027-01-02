@@ -37,6 +37,7 @@ namespace PokoOptimizedTool
             var wrong = Wrong(root, mobile);
             if (wrong.Count == 0) return made;
             var own = new Dictionary<Material, Material>();
+            using (PokoPixels.FullSize())
             foreach (var m in Materials(root).ToArray())
             {
                 if (!Of(m).Any(wrong.Contains)) continue;

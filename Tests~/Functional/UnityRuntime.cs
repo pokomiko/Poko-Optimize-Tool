@@ -394,11 +394,14 @@ namespace UnityEngine
 
     public sealed class Material : Object
     {
-        internal struct Slot { public string first; public Texture m_Texture; public Vector2 m_Scale, m_Offset; }
+        internal struct Env { public Texture m_Texture; public Vector2 m_Scale, m_Offset; }
+        internal struct Slot { public string first; public Env second; }
+        internal sealed class Saved { public List<Slot> m_TexEnvs = new List<Slot>(); }
         internal struct Number { public string first; public float second; }
         internal struct Tint { public string first; public Vector4 second; }
         internal Shader m_Shader;
-        internal List<Slot> m_TexEnvs = new List<Slot>();
+        internal Saved m_SavedProperties = new Saved();
+        List<Slot> m_TexEnvs => m_SavedProperties.m_TexEnvs;
         internal List<Number> m_Floats = new List<Number>();
         internal List<Tint> m_Colors = new List<Tint>();
         internal List<string> m_ValidKeywords = new List<string>(), m_DisabledPasses = new List<string>();
@@ -424,15 +427,15 @@ namespace UnityEngine
         public bool HasFloat(string name) => Kind(name) == ShaderPropertyType.Float || Kind(name) == ShaderPropertyType.Range;
         public bool HasInteger(string name) => Kind(name) == ShaderPropertyType.Int;
         static void Put<T>(List<T> list, Predicate<T> same, T value) { var i = list.FindIndex(same); if (i < 0) list.Add(value); else list[i] = value; }
-        Slot At(string name) { var i = m_TexEnvs.FindIndex(t => t.first == name); return i < 0 ? new Slot { first = name, m_Scale = Vector2.one } : m_TexEnvs[i]; }
+        Slot At(string name) { var i = m_TexEnvs.FindIndex(t => t.first == name); return i < 0 ? new Slot { first = name, second = new Env { m_Scale = Vector2.one } } : m_TexEnvs[i]; }
         void Set(Slot s) => Put(m_TexEnvs, t => t.first == s.first, s);
-        public Texture GetTexture(string name) => At(name).m_Texture;
+        public Texture GetTexture(string name) => At(name).second.m_Texture;
         public Texture GetTexture(int nameID) => throw new NotSupportedException();
-        public void SetTexture(string name, Texture value) { var s = At(name); s.m_Texture = value; Set(s); }
-        public Vector2 GetTextureScale(string name) => At(name).m_Scale;
-        public Vector2 GetTextureOffset(string name) => At(name).m_Offset;
-        public void SetTextureScale(string name, Vector2 value) { var s = At(name); s.m_Scale = value; Set(s); }
-        public void SetTextureOffset(string name, Vector2 value) { var s = At(name); s.m_Offset = value; Set(s); }
+        public void SetTexture(string name, Texture value) { var s = At(name); s.second.m_Texture = value; Set(s); }
+        public Vector2 GetTextureScale(string name) => At(name).second.m_Scale;
+        public Vector2 GetTextureOffset(string name) => At(name).second.m_Offset;
+        public void SetTextureScale(string name, Vector2 value) { var s = At(name); s.second.m_Scale = value; Set(s); }
+        public void SetTextureOffset(string name, Vector2 value) { var s = At(name); s.second.m_Offset = value; Set(s); }
         public float GetFloat(string name) { var i = m_Floats.FindIndex(f => f.first == name); return i < 0 ? m_Shader.Of(name)?.Number ?? 0 : m_Floats[i].second; }
         public void SetFloat(string name, float value) => Put(m_Floats, f => f.first == name, new Number { first = name, second = value });
         public int GetInt(string name) => (int)GetFloat(name);

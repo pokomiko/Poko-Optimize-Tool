@@ -102,9 +102,12 @@ namespace PokoOptimizedTool
 
         bool Shrinks => _o.Options.FitTextures || _o.Options.ShrinkTextures;
 
-        public PokoDetail(PokoOptimizer o)
+        /// <summary>When given, only the textures of these materials matter.</summary>
+        readonly PokoSwaps _swaps;
+
+        public PokoDetail(PokoOptimizer o, PokoSwaps swaps = null)
         {
-            _o = o;
+            _o = o; _swaps = swaps;
             _images = new PokoImages(_graphics, o.Report);
             // 3000 pixels per metre are one pixel at 45 cm
             _visible = o.Options.ShrinkTextures ? 6.5f : o.Options.FitTextures ? Seen : .8f;
@@ -136,19 +139,26 @@ namespace PokoOptimizedTool
         {
             var kept = new HashSet<Texture>(_o.Settings.KeptTextures.Where(t => t));
             var places = new PokoSurface.Places(_o.Root.transform, _o.Usage.LargestScale);
+            var locked = new HashSet<Material>(_o.Usage.LockedMaterials);
+            _swaps?.Lock(locked);
+            bool Matters(Material m) => m && (_swaps == null || _swaps.IsNear(m));
             foreach (var r in _o.Root.GetComponentsInChildren<Renderer>(true))
             {
                 if (PokoStats.EditorOnly(r.transform, _o.Root.transform)) continue;
+                var swapped = _swaps?.On(r).Where(p => Matters(p.m)).ToArray() ?? new (Material m, int slot)[0];
+                if (_swaps != null && swapped.Length == 0 && !r.sharedMaterials.Any(Matters)) continue;
                 var mesh = r is SkinnedMeshRenderer s ? s.sharedMesh : r is MeshRenderer && r.TryGetComponent<MeshFilter>(out var f) ? f.sharedMesh : null;
                 var slots = mesh ? PokoSurface.SlotsOf(r, places) : null;
                 if (slots != null) _slots.AddRange(slots.Where(x => x != null));
                 var animated = PokoMeshes.AnimatedSettings(_o, r);
                 var mats = r.sharedMaterials;
                 for (var i = 0; i < mats.Length; i++)
-                    if (mats[i]) Read(mats[i], animated, slots == null || slots.Length == 0 ? null : slots[Math.Min(i, slots.Length - 1)], _o.IsExcluded(r.transform) || _o.Usage.LockedMaterials.Contains(mats[i]));
+                    if (Matters(mats[i])) Read(mats[i], animated, At(i), _o.IsExcluded(r.transform) || locked.Contains(mats[i]));
+                foreach (var (m, slot) in swapped) Read(m, animated, slot < mats.Length ? At(slot) : null, locked.Contains(m));
+                PokoSurface.Slot At(int i) => slots == null || slots.Length == 0 ? null : slots[Math.Min(i, slots.Length - 1)];
             }
             // an animation can put these on any object
-            foreach (var m in _o.Usage.LockedMaterials) if (m) Read(m, new HashSet<string>(), null, true);
+            foreach (var m in locked) if (Matters(m)) Read(m, new HashSet<string>(), null, true);
             foreach (var e in _entries.Values)
             {
                 // only seen through its settings
