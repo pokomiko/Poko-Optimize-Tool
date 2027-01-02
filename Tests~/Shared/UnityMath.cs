@@ -213,7 +213,13 @@ namespace UnityEngine
         public Quaternion(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
         public static Quaternion identity => new Quaternion(0, 0, 0, 1);
         public static Quaternion Inverse(Quaternion q) => new Quaternion(-q.x, -q.y, -q.z, q.w);
-        public static Quaternion LookRotation(Vector3 forward, Vector3 upwards) => throw new NotSupportedException();
+        public static Quaternion LookRotation(Vector3 forward, Vector3 upwards)
+        {
+            // first up or down, then around the upright axis, which is the same as long as that one is given
+            if (upwards != Vector3.up) throw new NotSupportedException();
+            var f = forward.normalized;
+            return Euler((float)(-Math.Asin(f.y) * 180 / Math.PI), (float)(Math.Atan2(f.x, f.z) * 180 / Math.PI), 0);
+        }
         public static Quaternion operator *(Quaternion a, Quaternion b) => new Quaternion(
             a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
             a.w * b.y + a.y * b.w + a.z * b.x - a.x * b.z,

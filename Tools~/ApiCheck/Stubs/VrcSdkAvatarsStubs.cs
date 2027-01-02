@@ -65,6 +65,7 @@ namespace VRC.Dynamics
         public LimitType limitType;
         public IntegrationType integrationType;
         public AdvancedBool allowGrabbing;
+        public float gravity;
         public float maxStretch;
         public float maxSquish;
         public string parameter;
@@ -161,11 +162,13 @@ namespace VRC.SDKBase.Validation.Performance
     public enum PerformanceRating { None = 0, Excellent = 1, Good = 2, Medium = 3, Poor = 4, VeryPoor = 5 }
     public enum AvatarPerformanceCategory { None = 0, Overall = 1, PolyCount = 2, AABB = 3, SkinnedMeshCount = 4, MeshCount = 5, MaterialCount = 6, DynamicBoneSimulatedBoneCount = 7, DynamicBoneColliderCount = 8, DynamicBoneCollisionCheckCount = 9, AnimatorCount = 10, BoneCount = 11, LightCount = 12, ParticleSystemCount = 13, ParticleTotalCount = 14, ParticleMaxMeshPolyCount = 15, ParticleTrailsEnabled = 16, ParticleCollisionEnabled = 17, TrailRendererCount = 18, LineRendererCount = 19, ClothCount = 20, ClothMaxVertices = 21, PhysicsColliderCount = 22, PhysicsRigidbodyCount = 23, AudioSourceCount = 24, TextureMegabytes = 25, PhysBoneComponentCount = 26, PhysBoneTransformCount = 27, PhysBoneColliderCount = 28, PhysBoneCollisionCheckCount = 29, ContactCount = 30, AvatarPerformanceCategoryCount = 31 }
 
+#if !POKO_FUNCTIONAL
     public static class AvatarPerformance
     {
         public static Func<Component, bool> ShouldIgnoreComponent;
         public static void CalculatePerformanceStats(string avatarName, GameObject avatarObject, VRC.SDKBase.Validation.Performance.Stats.AvatarPerformanceStats stats, bool isMobile) => throw new NotSupportedException();
     }
+#endif
 }
 
 namespace VRC.SDKBase.Validation.Performance.Stats

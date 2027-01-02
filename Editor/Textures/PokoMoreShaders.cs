@@ -36,7 +36,7 @@ namespace PokoOptimizedTool
 
         static bool Cuts(Material m) => m.IsKeywordEnabled("_ALPHATEST_ON");
         public override bool UsesAlpha(Material m, string sheet) => sheet != "_MainTex" || !IsLite(m) && (_smoothColor || Cuts(m) || m.IsKeywordEnabled("_ALPHABLEND_ON") || m.IsKeywordEnabled("_ALPHAPREMULTIPLY_ON"));
-        public override float Cutoff(Material m, string sheet) => sheet == "_MainTex" && Cuts(m) && !_smoothColor ? Limit(F(m, "_Cutoff", -1) / Mathf.Max(.01f, Alpha(m, "_Color"))) : -1;
+        public override float Cutoff(Material m, string sheet, ISet<string> animated) => sheet == "_MainTex" && Cuts(m) && !_smoothColor && !Has(animated, "_Cutoff") && !AlphaMoves(m, "_Color", animated) ? Limit(F(m, "_Cutoff", -1) / Mathf.Max(.01f, Alpha(m, "_Color"))) : -1;
 
         public override bool HasNoEffect(Material m, string p, ISet<string> animated = null)
         {
@@ -117,7 +117,7 @@ namespace PokoOptimizedTool
         public override IEnumerable<Vector4> Elsewhere(Material m, string texture) { if (texture == "_OutlineMask") yield return new Vector4(1, 1, 0, 0); }
 
         public override bool UsesAlpha(Material m, string sheet) => sheet != "_MainTex" || m.shader.name == Shiny || m.shader.name == Glass || m.shader.name == Cut;
-        public override float Cutoff(Material m, string sheet) => sheet == "_MainTex" && m.shader.name == Cut ? Limit(F(m, "_Cutoff", -1)) : -1;
+        public override float Cutoff(Material m, string sheet, ISet<string> animated) => sheet == "_MainTex" && m.shader.name == Cut && !Has(animated, "_Cutoff") ? Limit(F(m, "_Cutoff", -1)) : -1;
 
         // settings that begin like this do nothing without the keyword
         static readonly (string keyword, string prefix)[] Groups =
@@ -188,7 +188,7 @@ namespace PokoOptimizedTool
         /// <summary>The texture that says where the surface is cut out.</summary>
         static string Cutter(Material m) => !Cuts(m) ? null : Fading(m) && F(m, "_IsBaseMapAlphaAsClippingMask") != 0 ? "_MainTex" : "_ClippingMask";
         public override bool UsesAlpha(Material m, string sheet) => sheet != "_MainTex" || Cutter(m) == "_MainTex";
-        public override float Cutoff(Material m, string sheet) => sheet != Cutter(m) ? -1 : Limit(F(m, "_Inverse_Clipping") != 0 ? .5f + F(m, "_Clipping_Level") : .5f - F(m, "_Clipping_Level"));
+        public override float Cutoff(Material m, string sheet, ISet<string> animated) => sheet != Cutter(m) || Has(animated, "_Clipping_Level", "_Inverse_Clipping", "_IsBaseMapAlphaAsClippingMask") ? -1 : Limit(F(m, "_Inverse_Clipping") != 0 ? .5f + F(m, "_Clipping_Level") : .5f - F(m, "_Clipping_Level"));
         public override bool Fades(Material m, string sheet) => Fading(m);
         // the outline of what is cut out is drawn over what lies behind it
         protected override bool Mixes(Material m) => Cuts(m) || Is(m, "StencilOut");

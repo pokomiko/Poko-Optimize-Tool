@@ -196,7 +196,7 @@ namespace PokoOptimizedTool
         /// <summary>
         /// Tells which triangles a baked shape has shrunk away. Bodies have shapes like "Shrink_Arm" that pull the skin together below a sleeve. The name alone
         /// is not enough, because it can also be a slider for a slimmer waist, so the triangle must have lost nearly all of its area as well. Other shapes count too:
-        /// one that is baked or still moves can pull the same place apart again. Null when nothing was shrunk away.
+        /// one that is baked or still moves can pull the same place apart again, and what was made thin by another one was not shrunk away. Null when nothing was shrunk away.
         /// </summary>
         /// <param name="p">The number of this part in the sources of the shapes that stay.</param>
         static System.Func<int, int, int, bool> Shrunk(Part part, int p, List<Shape> stay)
@@ -205,7 +205,7 @@ namespace PokoOptimizedTool
             var shapes = part.Bake.Where(i => IsShrink(mesh.GetBlendShapeName(i))).ToArray();
             // fur needs all of its vertices, see KeepNumbers
             if (shapes.Length == 0 || part.Numbered != null && part.Numbered.Any(n => n)) return null;
-            var was = mesh.vertices; var now = mesh.vertices;
+            var was = mesh.vertices; var now = mesh.vertices; var other = mesh.vertices; // without shapes, with all baked ones, and with those that do not shrink
             var moved = new bool[was.Length];
             var dv = new Vector3[was.Length];
             foreach (var i in part.Bake)
@@ -213,7 +213,7 @@ namespace PokoOptimizedTool
                 mesh.GetBlendShapeFrameVertices(i, 0, dv, null, null);
                 var w = part.Weights[i] / mesh.GetBlendShapeFrameWeight(i, 0);
                 var shrinks = System.Array.IndexOf(shapes, i) >= 0;
-                for (var v = 0; v < dv.Length; v++) { now[v] += dv[v] * w; moved[v] |= shrinks && dv[v] != Vector3.zero; }
+                for (var v = 0; v < dv.Length; v++) { now[v] += dv[v] * w; if (shrinks) moved[v] |= dv[v] != Vector3.zero; else other[v] += dv[v] * w; }
             }
             float Area(Vector3[] at, int a, int b, int c) => Vector3.Cross(at[b] - at[a], at[c] - at[a]).magnitude;
             // a triangle that is only smaller all around can still be seen, so it must be pressed together to less than a tenth in one direction as well
@@ -233,7 +233,7 @@ namespace PokoOptimizedTool
                 for (var i = 0; i + 2 < corners.Length; i += 3)
                 {
                     int a = corners[i], b = corners[i + 1], c = corners[i + 2];
-                    if (moved[a] && moved[b] && moved[c] && Area(now, a, b, c) < Area(was, a, b, c) * .1f && Flat(a, b, c)) small[(a, b, c)] = default;
+                    if (moved[a] && moved[b] && moved[c] && Area(now, a, b, c) < Mathf.Min(Area(was, a, b, c), Area(other, a, b, c)) * .1f && Flat(a, b, c)) small[(a, b, c)] = default;
                 }
             }
             if (small.Count == 0) return null;

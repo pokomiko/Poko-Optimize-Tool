@@ -34,7 +34,7 @@ namespace PokoOptimizedTool
         public readonly List<ShapeEntry> ShapeEntries = new List<ShapeEntry>();
         /// <summary>Scales that toggles of VRCFury give an object. Their clips are only made later in the build.</summary>
         readonly Dictionary<Transform, Vector3> _promisedScales = new Dictionary<Transform, Vector3>();
-        /// <summary>Materials used by an animation or by a single (non list) field: these must stay the same asset.</summary>
+        /// <summary>Materials used by an animation or by a single (non list) field, and those in lists that no renderer has on: these must stay the same asset.</summary>
         public readonly HashSet<Material> LockedMaterials;
         /// <summary>Materials in a list of exceptions: their textures can change, but they must not be mixed with other materials.</summary>
         public readonly HashSet<Material> LonelyMaterials = new HashSet<Material>();
@@ -48,6 +48,10 @@ namespace PokoOptimizedTool
         readonly HashSet<string> _linkedMeshes = new HashSet<string>();
         /// <summary>Material settings that toggles of VRCFury and lilycalInventory change. Their clips are only made later in the build. Null stands for all meshes.</summary>
         readonly List<(HashSet<Transform> on, string name)> _settings = new List<(HashSet<Transform>, string)>();
+
+        /// <summary>The ends of the type names in a toggle of VRCFury that only shows objects or moves blendshapes.</summary>
+        static readonly string[] ToggleParts = { ".Toggle", ".ObjectToggleAction", ".BlendShapeAction" };
+        readonly HashSet<Component> _plainToggles = new HashSet<Component>();
 
         /// <summary>Objects by their name, for components that only know the last part of a path.</summary>
         readonly Dictionary<string, List<Transform>> _byName = new Dictionary<string, List<Transform>>();
@@ -66,12 +70,15 @@ namespace PokoOptimizedTool
             {
                 var p = Path(t);
                 if (p.Length == 0) continue;
-                if (!byPath.ContainsKey(p)) byPath[p] = t;
+                // EditorOnly objects are gone before other tools look for a path
+                if (!byPath.TryGetValue(p, out var twin) || PokoStats.EditorOnly(twin, root.transform) && !PokoStats.EditorOnly(t, root.transform)) byPath[p] = t;
                 if (!_byName.TryGetValue(t.name, out var same)) _byName[t.name] = same = new List<Transform>();
                 same.Add(t);
             }
             foreach (var c in root.GetComponentsInChildren<Component>(true))
                 if (c && !(c is Transform || c is PokoOptimizedAvatar)) Read(c, byPath);
+            // a list can hold the colors that a menu will put on (lilycalInventory). One that is not worn yet keeps its textures, or those it shares with the worn color would be uploaded in two versions
+            LockedMaterials.UnionWith(ComponentMaterials.Except(root.GetComponentsInChildren<Renderer>(true).SelectMany(r => r.sharedMaterials)));
             foreach (var a in root.GetComponentsInChildren<Animator>(true))
             {
                 if (!a.avatar || !a.avatar.isHuman) continue;
@@ -98,6 +105,7 @@ namespace PokoOptimizedTool
             Transform mergeTarget = null; string mergePath = null, prefix = "", suffix = "";
             var pathOnly = new HashSet<Transform>(); var direct = new HashSet<Transform>();
             var plays = false;
+            bool? plainToggle = null;
             using (var so = new SerializedObject(c))
             {
                 var it = so.GetIterator();
@@ -114,6 +122,8 @@ namespace PokoOptimizedTool
                     }
                     if (type == SerializedPropertyType.ManagedReference) 
                     {
+                        // an empty block, or one that this version of VRCFury does not know, has no type name and could be anything
+                        plainToggle = plainToggle != false && ToggleParts.Any(p => it.managedReferenceFullTypename.EndsWith(p, StringComparison.Ordinal));
                         if (!it.managedReferenceFullTypename.EndsWith("ArmatureLink")) { Promise(it); continue; }
                         _armatureLinks++;
                         if (it.FindPropertyRelative("propBone")?.objectReferenceValue is GameObject bone && bone && bone.transform.IsChildOf(Root.transform)) _linked.Add((bone.transform, it.FindPropertyRelative("removeBoneSuffix")?.stringValue ?? ""));
@@ -155,6 +165,8 @@ namespace PokoOptimizedTool
                         else if (it.propertyPath == "suffix") suffix = text;
                     }
                 }
+                // not when the end was never reached
+                if (plainToggle == true && guard <= 300000 && IsType(c, "VRCFury")) _plainToggles.Add(c);
             }
             if (plays && c.transform != Root.transform)
             {
@@ -167,7 +179,8 @@ namespace PokoOptimizedTool
             pathOnly.ExceptWith(direct);
             foreach (var x in pathOnly) for (var t = x; t && t != Root.transform; t = t.parent) _byPath.Add(t);
             if (!isMerge) return;
-            if (mergePath != null && byPath.TryGetValue(mergePath, out var target)) mergeTarget = target;
+            // like in Modular Avatar, the path only counts without a direct target
+            if (!mergeTarget && mergePath != null && byPath.TryGetValue(mergePath, out var target)) mergeTarget = target;
             if (mergeTarget) Pair(c.transform, mergeTarget, prefix, suffix);
         }
 
@@ -211,8 +224,9 @@ namespace PokoOptimizedTool
                     var e = list.GetArrayElementAtIndex(i);
                     var path = e.FindPropertyRelative("Object.referencePath")?.stringValue;
                     var target = e.FindPropertyRelative("Object.targetObject")?.objectReferenceValue as GameObject;
-                    var t = target ? target.transform : null;
-                    if (!string.IsNullOrEmpty(path) && byPath.TryGetValue(path, out var found)) t = found;
+                    // like in Modular Avatar, the path only counts without a direct target. Another object can have the same path
+                    var t = target && target.transform.IsChildOf(Root.transform) ? target.transform : null;
+                    if (!t && !string.IsNullOrEmpty(path)) byPath.TryGetValue(path, out t);
                     ShapeEntries.Add(new ShapeEntry
                     {
                         Changer = c, Index = i, Target = t, Shape = e.FindPropertyRelative("ShapeName")?.stringValue ?? "",
@@ -265,6 +279,9 @@ namespace PokoOptimizedTool
             }
             return found;
         }
+
+        /// <summary>True for a component of VRCFury that does nothing but show objects and move blendshapes. It knows no slot, material, UV or vertex number.</summary>
+        public bool IsPlainToggle(Component c) => _plainToggles.Contains(c);
 
         public static bool IsType(Component c, string typeName) => c && c.GetType().Name == typeName;
         public bool IsHumanoid(Transform t) => _human.Contains(t);

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -24,7 +25,8 @@ namespace PokoOptimizedTool
         public static List<string> Differences(Material a, Material b, ISet<string> animated, bool first = false)
         {
             if (a.shader != b.shader || a.renderQueue != b.renderQueue) return null;
-            if (a.globalIlluminationFlags != b.globalIlluminationFlags || a.enableInstancing != b.enableInstancing || a.doubleSidedGI != b.doubleSidedGI) return null;
+            // the two lightmap flags only count for light that is baked or calculated for a scene, and no avatar is part of that
+            if (a.enableInstancing != b.enableInstancing) return null;
             if (!new HashSet<string>(a.shaderKeywords).SetEquals(b.shaderKeywords)) return null;
             var s = a.shader;
             for (var i = 0; i < a.passCount; i++)
@@ -59,10 +61,13 @@ namespace PokoOptimizedTool
 
         public static bool Same(Material a, Material b, ISet<string> animated) => a == b || Differences(a, b, animated, true) is List<string> d && d.Count == 0;
 
+        /// <summary>Compares whole blocks of memory. One value after the other takes seconds for large textures.</summary>
+        internal static bool SameBytes<T>(T[] a, T[] b) where T : struct => MemoryMarshal.AsBytes(a.AsSpan()).SequenceEqual(MemoryMarshal.AsBytes(b.AsSpan()));
+
         /// <summary>For testing: compares two pictures without a graphics card.</summary>
         internal static Func<Texture2D, Texture2D, bool> SamePicture = (a, b) =>
         {
-            try { return PokoPixels.Blocks(a, 0) is byte[] x ? PokoPixels.Blocks(b, 0) is byte[] y && x.SequenceEqual(y) : PokoPixels.Decode(a, 0).SequenceEqual(PokoPixels.Decode(b, 0)); }
+            try { return PokoPixels.Blocks(a, 0) is byte[] x ? PokoPixels.Blocks(b, 0) is byte[] y && SameBytes(x, y) : SameBytes(PokoPixels.Decode(a, 0), PokoPixels.Decode(b, 0)); }
             // what can not be read stays
             catch (Exception) { return false; }
         };

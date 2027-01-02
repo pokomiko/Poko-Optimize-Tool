@@ -140,7 +140,7 @@ namespace PokoOptimizedTool
 
         bool IsSpare(Transform t, HashSet<Transform> weighted, Dictionary<Transform, int> owners, int children = 0) =>
             t.childCount == children && (!owners.TryGetValue(t, out var n) || n <= 1) && !weighted.Contains(t) && t.GetComponents<Component>().Length == 1
-            && !Usage.IsHumanoid(t) && !Usage.IsAnimated(t) && !Usage.HasCounterpart(t, true) && !_o.IsExcluded(t)
+            && !Usage.IsHumanoid(t) && !Usage.IsAnimated(t) && !Usage.HasCounterpart(t, true) && !_o.IsExcluded(t) && !_o.MayBeSearched(t)
             && !Usage.ReferencesTo(t).Any(c => !(c is VRCPhysBoneBase q && q.ignoreTransforms.Contains(t)));
 
         static Dictionary<Transform, int> Owners(IEnumerable<VRCPhysBone> all)
@@ -227,6 +227,10 @@ namespace PokoOptimizedTool
             "rootTransform", "ignoreTransforms", "multiChildType", "showGizmos", "boneOpacity", "limitOpacity", "endpointPosition"
         };
 
+        /// <summary>Settings that do nothing without gravity or without a limit. What is left in them must not keep chains apart.</summary>
+        static readonly HashSet<string> OfGravity = new HashSet<string> { "gravityFalloff", "gravityFalloffCurve" };
+        static readonly HashSet<string> OfLimit = new HashSet<string> { "maxAngleX", "maxAngleXCurve", "maxAngleZ", "maxAngleZCurve", "limitRotation", "limitRotationXCurve", "limitRotationYCurve", "limitRotationZCurve" };
+
         static string Settings(VRCPhysBone p)
         {
             var sb = new StringBuilder();
@@ -238,6 +242,9 @@ namespace PokoOptimizedTool
                 {
                     enter = false;
                     if (NotASetting.Contains(it.name) || it.name.StartsWith("foldout_")) continue;
+                    if (p.gravity == 0 && OfGravity.Contains(it.name) || p.limitType == VRCPhysBoneBase.LimitType.None && OfLimit.Contains(it.name)) continue;
+                    // an empty entry pushes nothing. The order of the others may matter, so it counts
+                    if (it.name == "colliders") { sb.Append("colliders=").Append(string.Join(",", p.colliders.Where(c => c).Select(c => c.GetInstanceID()))).Append('|'); continue; }
                     enter = it.propertyType == SerializedPropertyType.Generic;
                     sb.Append(it.propertyPath).Append('=');
                     switch (it.propertyType)
@@ -291,6 +298,8 @@ namespace PokoOptimizedTool
                     : !p.enabled || !p.gameObject.activeSelf ? "it is switched off"
                     : !string.IsNullOrEmpty(p.parameter) ? "it sends the parameter " + p.parameter
                     : !IsFree(p) ? "it is animated or used by another component"
+                    // one of several that share a component can not be switched alone. Only the object of the PhysBone counts, switching its first bone never stopped it
+                    : Usage.ReferencesTo(p.transform).Any(c => !(c is Renderer || c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase)) ? "another component may switch its object"
                     : p.ignoreTransforms.Any(t => t && (t == root || !t.IsChildOf(root))) ? "it ignores bones of something else"
                     : Usage.IsHumanoid(root) || Usage.HasCounterpart(root, false) ? "its first bone belongs to the body"
                     : family.Any(t => Usage.IsAnimated(t) || Usage.IsHumanoid(t) || _o.IsExcluded(t)) ? "its bones are animated, excluded or a part of the body"

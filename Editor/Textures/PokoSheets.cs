@@ -11,7 +11,8 @@ namespace PokoOptimizedTool
     /// Moves the textures of materials onto shared sheets, so several materials can become one.
     /// Only the parts of a texture that a surface really uses are kept. Every part keeps the resolution it needs: it only gets smaller
     /// when the difference can not be seen on the avatar (see <see cref="PokoDetail"/>). A sheet is only accepted
-    /// when it does not need more video memory than the textures it replaces and when the result looks the same.
+    /// when it does not need more video memory than the textures it replaces (64 KB are always allowed, because that is little for a material less)
+    /// and when the result looks the same.
     /// </summary>
     internal sealed partial class PokoSheets
     {
@@ -149,6 +150,8 @@ namespace PokoOptimizedTool
                 var none = i.S.HasNoEffect(m, n, i.Animated);
                 if (sheet?.Mode != null && m.HasProperty(sheet.Mode) && m.GetFloat(sheet.Mode) != 0) { i.Sheets.Remove(n); continue; }
                 var t = m.GetTexture(n);
+                // the other textures run along with the main one, also when there is no picture in it
+                if (!t && n == main && (PokoShader.Scrolls(m, n, i.Animated) || i.Animated.Contains(n + "_ST"))) return "why.uvEffect";
                 if (!t || none) continue;
                 if (i.Animated.Contains(n + "_ST") || i.Animated.Contains(n + "_ScrollRotate")) return "why.animated";
                 if (sheet == null)

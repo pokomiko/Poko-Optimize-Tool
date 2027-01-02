@@ -31,7 +31,7 @@ namespace jp.lilxyzw.lilycalinventory.runtime
 // these three are only known by their names
 public sealed class d4rkAvatarOptimizer : MonoBehaviour
 {
-    public sealed class Settings { public bool ApplyOnUpload = true; }
+    public sealed class Settings { public bool ApplyOnUpload = true, OptimizeFXLayer = true; }
     public Settings settings = new Settings();
     public List<Transform> ExcludeTransforms = new List<Transform>();
 }
@@ -39,8 +39,9 @@ public sealed class TraceAndOptimize : MonoBehaviour
 {
     public sealed class DebugOptions { public GameObject[] exclusions = new GameObject[0]; }
     public DebugOptions debugOptions = new DebugOptions();
+    public bool optimizeAnimator = true;
 }
-public sealed class TextureCompressor : MonoBehaviour { public List<Texture2D> ExcludedTextures = new List<Texture2D>(); }
+public sealed class TextureCompressor : MonoBehaviour { public List<Texture2D> ExcludedTextures = new List<Texture2D>(); public List<string> ExcludedPaths = new List<string>(); }
 
 namespace net.rs64.TexTransTool
 {

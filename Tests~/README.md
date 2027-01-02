@@ -55,7 +55,7 @@ python3 Tests~/Offline/test_vpm_listing.py --json test-results/vpm-tests.json
 
 Limits:
 
-- There is no graphics card. `PackTextures`, `CompactFormats`, `FitTextures` and `ShrinkTextures` are only tested for stepping back without one, and the before/after pictures (`CheckLook`) are off.
+- There is no graphics card. `PackTextures`, `CompactFormats`, `FitTextures` and `ShrinkTextures` are only tested for stepping back without one, and the before/after pictures (`CheckLook`) are off. Only the tests of joining meshes draw them, with a very simple camera (`CameraRuntime.cs`).
 - This is not Unity. The runtime follows Unity's documented behavior, and `VrcRuntime.cs` approximates how the closed VRChat SDK reads PhysBone curves. Test a release in Unity as well.
 
 To add a test, build a `TestAvatar`, call `Outfit("SomeOption")` or `Baked("SomeOption")`, and check what is left. When production code starts to use another Unity type, exclude it from the stubs with `#if !POKO_FUNCTIONAL` and implement it here with the same signatures.

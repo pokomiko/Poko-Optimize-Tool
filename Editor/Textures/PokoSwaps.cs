@@ -12,7 +12,7 @@ namespace PokoOptimizedTool
     /// </summary>
     internal sealed class PokoSwaps
     {
-        /// <summary>Swapped materials that nothing but renderers and the avatar's own animator names, and that are really shown somewhere.</summary>
+        /// <summary>Swapped materials that nothing but renderers and the avatar's own animator names, and that are really shown somewhere. Also those that had to wait for the same reason and are simply worn now.</summary>
         public readonly HashSet<Material> Free = new HashSet<Material>();
         readonly HashSet<Material> _stay, _near;
         readonly Dictionary<Renderer, HashSet<(Material m, int slot)>> _places = new Dictionary<Renderer, HashSet<(Material, int)>>();
@@ -44,11 +44,14 @@ namespace PokoOptimizedTool
                         foreach (var m in swapped) l.Add((m, slot));
                     }
                 }
+            var free = new HashSet<Material>(_places.Values.SelectMany(l => l).Select(p => p.m));
+            // what had to wait in the first stage can be on a mesh by now without any clip, because another tool has put it there for good
+            free.UnionWith(byPath.SelectMany(g => g).Where(r => !o.IsExcluded(r.transform) && !PokoStats.EditorOnly(r.transform, o.Root.transform)).SelectMany(r => r.sharedMaterials).Where(m => m && o.Waited.Contains(m)));
             // in a folder a material with a texture that only exists in memory gets no file, and a stored clip would lose it
-            if (o.Store.Folder != null) _stay.UnionWith(_places.Values.SelectMany(l => l).Select(p => p.m).Where(m => Of(m).Any(t => !EditorUtility.IsPersistent(t))));
+            if (o.Store.Folder != null) _stay.UnionWith(free.Where(m => Of(m).Any(t => !EditorUtility.IsPersistent(t))));
             // clips can name files that are gone
             _stay.RemoveWhere(m => !m);
-            Free.UnionWith(_places.Values.SelectMany(l => l).Select(p => p.m).Where(m => !_stay.Contains(m)));
+            Free.UnionWith(free.Where(m => !_stay.Contains(m)));
             var textures = new HashSet<Texture>(Free.SelectMany(Of));
             _near = new HashSet<Material>(byPath.SelectMany(g => g).SelectMany(r => r.sharedMaterials).Concat(o.Usage.LockedMaterials).Where(m => m && (Free.Contains(m) || Of(m).Any(textures.Contains))));
         }

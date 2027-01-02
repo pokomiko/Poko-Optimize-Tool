@@ -324,6 +324,7 @@ namespace PokoOptimizedTool
             Traditional.Add("log.toggleLayers", "把 {0} 個開關 Layer 合併為一個");
             Traditional.Add("log.replaced", "本次上傳關閉了 {0}，由本工具代替處理");
             Traditional.Add("log.fxOther", "FX Layer 交給 {0} 處理，它已經在最佳化此模型");
+            Traditional.Add("log.fxOff", "FX Layer 保持不變，因為 {0} 中關閉了這項最佳化");
             Traditional.Add("log.noGraphics", "顯示卡無法比較 Texture，因此沒有合併或縮小");
             Traditional.Add("log.issue.gap", "VRCFury 會停止上傳：{0} 上的 Full Controller 缺少 {1} 的檔案");
             Traditional.Add("log.issue.shapes", "{0}：VRCFury {1} 的 Blendshape Optimizer 可能刪除臉部追蹤需要的形態鍵，導致上傳停止。請將其移除");

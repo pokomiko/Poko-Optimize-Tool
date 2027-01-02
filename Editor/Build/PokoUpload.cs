@@ -23,7 +23,7 @@ namespace PokoOptimizedTool
             public Stopped(string avatar, string reason, Exception e) : base(PokoText.Format("ui.uploadFailed", avatar, reason), e) { Avatar = avatar; Reason = reason; }
         }
 
-        sealed class Job { public PokoSettings Settings; public PokoReport Report; public bool Clone; public int PhysBones, Colliders; public System.Diagnostics.Stopwatch Time; }
+        sealed class Job { public PokoSettings Settings; public PokoReport Report; public HashSet<Material> Locked; public bool Clone; public int PhysBones, Colliders; public System.Diagnostics.Stopwatch Time; }
 
         /// <summary>Set by the NDMF plugin. The steps then run inside NDMF, in the right order with Modular Avatar.</summary>
         public static bool HandledByNdmf;
@@ -98,8 +98,11 @@ namespace PokoOptimizedTool
             PokoUploadCount.Count(root, out job.PhysBones, out job.Colliders);
             if (replaced.Length > 0) job.Report.Note(PokoZone.Avatar, "log.replaced", replaced);
             if (adapted.Count > 0) job.Report.Note(PokoZone.Texture, "log.adapted", adapted.Count);
-            if (!clone) Run(root, job, () =>
+            Run(root, job, () =>
             {
+                // the first stage of a clone was done long ago, but these materials had to wait there as well
+                job.Locked = new PokoUsage(root, new PokoClips(root)).LockedMaterials;
+                if (clone) return;
                 var optimizer = PokoGuard.Run(root, settings, job.Report, () => new PokoOptimizer(root, settings, job.Report, store, Progress), o => o.Outfit(), store);
                 Save(job, store, root);
                 ExcludeFromCompressor(root, store.Folder, store.Textures.Concat(optimizer.Judged));
@@ -118,7 +121,7 @@ namespace PokoOptimizedTool
             var after = before;
             Run(root, job, () =>
             {
-                var optimizer = PokoGuard.Run(root, job.Settings, job.Report, () => new PokoOptimizer(root, job.Settings, job.Report, store, Progress), o => o.Baked(), store);
+                var optimizer = PokoGuard.Run(root, job.Settings, job.Report, () => new PokoOptimizer(root, job.Settings, job.Report, store, Progress) { Waited = job.Locked }, o => o.Baked(), store);
                 Save(job, store, root);
                 ExcludeFromCompressor(root, store.Folder, store.Textures.Concat(optimizer.Judged));
                 after = PokoStats.Measure(root);
@@ -198,10 +201,16 @@ namespace PokoOptimizedTool
         internal static string Folder => PokoInfo.Generated + "/_Upload";
         public int callbackOrder => -12000;
 
+        /// <summary>In Play Mode every avatar of the scene comes by here, and those before still use their files. They go when it ends.</summary>
+        internal static void Clear() { if (!EditorApplication.isPlayingOrWillChangePlaymode && AssetDatabase.IsValidFolder(Folder)) AssetDatabase.DeleteAsset(Folder); }
+
+        [InitializeOnLoadMethod]
+        static void Watch() => EditorApplication.playModeStateChanged += s => { if (s == PlayModeStateChange.EnteredEditMode) Clear(); };
+
         public bool OnPreprocessAvatar(GameObject avatar)
         {
             if (PokoUpload.HandledByNdmf || !avatar.GetComponent<PokoOptimizedAvatar>() && !avatar.GetComponentInChildren<PokoOptimizedOutfit>(true)) return true;
-            AssetDatabase.DeleteAsset(Folder);
+            Clear();
             return PokoUploadBaked.Try(() => PokoUpload.Outfit(avatar, PokoStore.InFolder(Folder + "/Outfit")));
         }
     }
@@ -213,7 +222,7 @@ namespace PokoOptimizedTool
         public bool OnPreprocessAvatar(GameObject avatar) =>
             PokoUpload.HandledByNdmf || Try(() => PokoUpload.Baked(avatar, PokoStore.InFolder(PokoUploadOutfit.Folder + "/Baked")));
 
-        public void OnPostprocessAvatar() { if (AssetDatabase.IsValidFolder(PokoUploadOutfit.Folder)) AssetDatabase.DeleteAsset(PokoUploadOutfit.Folder); }
+        public void OnPostprocessAvatar() => PokoUploadOutfit.Clear();
 
         internal static bool Try(Action work)
         {
