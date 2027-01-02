@@ -712,7 +712,7 @@ namespace UnityEngine
         public void SetInteger(string name, int value) { }
         public void SetInteger(int id, int value) => Set[id] = value;
         public void Rebind() { }
-        public void Update(float deltaTime) { }
+        public void Update(float deltaTime) => Camera.Moment();
     }
 
     public sealed class AnimatorControllerParameter
