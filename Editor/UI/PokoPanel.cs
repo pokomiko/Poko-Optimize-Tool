@@ -496,6 +496,7 @@ namespace PokoOptimizedTool
                 OptionRow("CheckLook", s.CheckLook, true, S.Green, v => Change(x => x.CheckLook = v));
                 OptionRow("KeepMmd", s.KeepMmd, true, S.Green, v => Change(x => x.KeepMmd = v));
                 OptionRow("InPlayMode", s.InPlayMode, Component && s.Mode == PokoMode.ApplyOnUpload, S.Green, v => Change(x => x.InPlayMode = v));
+                OptionRow("ReplaceOthers", s.ReplaceOthers, s.Options.MergeMeshes && s.Options.MergeToggleLayers || s.Options.FitTextures || s.Options.ShrinkTextures, S.Green, v => Change(x => x.ReplaceOthers = v));
                 OptionRow("KeepAvatarId", s.KeepAvatarId, !Component || s.Mode == PokoMode.CreateClone, S.Green, v => Change(x => x.KeepAvatarId = v));
             });
         }
@@ -623,6 +624,7 @@ namespace PokoOptimizedTool
         /// <summary>Other optimizers get some steps for themselves, and what they do is missing in the numbers of this panel.</summary>
         void Others()
         {
+            if (!_simple && Replaced.Length > 0) { S.Message(PokoText.Format("ui.others.replaced", Replaced), S.Blue, "console.infoicon.sml"); GUILayout.Space(6); }
             // an object can be deleted a moment before the list is made again
             if (!_simple && _others.Count > 0) Listed(T("ui.others"), S.Yellow, "console.warnicon.sml", _others, o => (o.Object, o.Name, T("other." + o.Kind), o.Name + (o.Object ? "  ·  " + o.Object.name : "") + "\n\n" + T("tip.other." + o.Kind)));
             // the textures that are shrunk here are on the exception list of Avatar Compressor, see PokoUpload.ExcludeFromCompressor

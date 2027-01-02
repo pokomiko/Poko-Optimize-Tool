@@ -77,6 +77,8 @@ namespace PokoOptimizedTool
         public bool KeepAvatarId;
         /// <summary>With "Apply on Upload" the avatar is also optimized when play mode starts. Off, because play mode then starts later.</summary>
         public bool InPlayMode;
+        /// <summary>Does the steps of other optimizers on the avatar as well, instead of leaving them to those. Only on the copy that is uploaded.</summary>
+        public bool ReplaceOthers;
 
         /// <summary>A preset means the same for everyone. Settings that were stored by an older version get what it stands for now.</summary>
         public void Renew()

@@ -211,6 +211,7 @@ namespace PokoOptimizedTool
             Bar(.05f);
             var before = new Side("PokoBenchmark Before", avatar);
             Sides.Add(before);
+            // where it is replaced, its work is still missing in the numbers of the avatar without this tool
             result.Late = string.Join(", ", new[] { avatar, other }.Where(g => g && RunsLate(g)).Select(g => g.name).Distinct());
             // "before" is the avatar without this tool. A finished clone can be compared too, and that one still needs its last steps
             if (before.Root.TryGetComponent<PokoOptimizedAvatar>(out var c) && !c.IsClone) Object.DestroyImmediate(c);

@@ -56,6 +56,7 @@ namespace PokoOptimizedTool
             Add("log.parameters", "Removed {0} FX parameters that nothing reads", "どこからも使われない FX パラメーターを {0} 個削除", "ลบ FX Parameter ที่ไม่มีอะไรใช้ {0} ตัว", "아무도 쓰지 않는 FX Parameter {0}개 제거", "移除了 {0} 个未使用的 FX Parameter");
             Add("log.uselessLayers", "Removed {0} FX layers without effect", "効果のない FX レイヤーを {0} 個削除", "ลบ FX Layer ที่ไม่มีผล {0} อัน", "효과 없는 FX Layer {0}개 제거", "移除了 {0} 个无效的 FX Layer");
             Add("log.toggleLayers", "Merged {0} toggle layers into one", "切り替え用の FX レイヤー {0} 個を1つに統合", "รวม Layer ของปุ่มเปิดปิด {0} อัน เหลืออันเดียว", "토글 Layer {0}개를 하나로 합침", "把 {0} 个开关 Layer 合并为一个");
+            Add("log.replaced", "Did the work of {0}, which was switched off for this upload", "{0} をこのアップロードではオフにし、代わりに処理しました", "ทำงานแทน {0} ซึ่งปิดไว้สำหรับการอัปโหลดครั้งนี้", "이번 업로드에서 {0}을(를) 끄고 대신 처리함", "本次上传关闭了 {0}，由本工具代替处理");
             Add("log.fxOther", "FX layers were left to {0}, which already optimizes them on this avatar", "FX レイヤーは、このアバターですでに最適化を行う {0} に任せました", "ปล่อย FX Layer ให้ {0} ทำ เพราะตัวนั้นจัดการให้อวตารนี้อยู่แล้ว", "FX Layer는 이 아바타에서 이미 최적화하는 {0}에 맡겼습니다", "FX Layer 交给 {0} 处理，它已经在优化此模型");
 
             Add("log.noGraphics", "The graphics card could not compare textures, so they were not packed or made smaller", "グラフィックカードでテクスチャを比較できなかったため、アトラス化と縮小は行いませんでした", "การ์ดจอเทียบภาพ Texture ไม่ได้ จึงไม่ได้รวมหรือย่อ Texture", "그래픽 카드로 Texture를 비교할 수 없어 묶거나 줄이지 않았습니다", "显卡无法对比 Texture，因此没有合并或缩小");
