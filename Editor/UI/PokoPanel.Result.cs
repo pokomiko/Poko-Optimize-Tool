@@ -62,7 +62,10 @@ namespace PokoOptimizedTool
         /// <summary>The numbers of the forecast are from before the last change. Read before the layout, so that one frame always shows the same.</summary>
         bool _planWaits;
         List<PokoFury.Issue> _issues = new List<PokoFury.Issue>();
-        List<PokoOthers.Found> _others = new List<PokoOthers.Found>();
+        List<PokoOthers.Found> _allOthers = new List<PokoOthers.Found>();
+        /// <summary>The other optimizers that keep their work.</summary>
+        List<PokoOthers.Found> _others => _allOthers.Where(o => !PokoOthers.Replaces(Settings, o.Kind)).ToList();
+        string Replaced => string.Join(", ", _allOthers.Where(o => PokoOthers.Replaces(Settings, o.Kind)).Select(o => o.Name).Distinct());
         List<PokoHint> _hints = new List<PokoHint>(), _questHints = new List<PokoHint>();
         /// <summary>The clone has textures for the other platform.</summary>
         bool _adapts;
@@ -178,7 +181,7 @@ namespace PokoOptimizedTool
             _issuesOf = Avatar; _issuesTime = now;
             var avatar = PokoOptimizer.IsAvatar(Avatar) ? Avatar : null;
             _issues = PokoFury.Find(avatar);
-            _others = PokoOthers.Find(avatar);
+            _allOthers = PokoOthers.Find(avatar);
             RefreshHints(avatar, now);
         }
 

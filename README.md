@@ -843,6 +843,8 @@ With **Create Clone Avatar**, step 1 is already done when the clone is made. The
 | Stop PhysBones of hidden clothes<br>非表示の衣装の PhysBone を停止 | Poko | Poko | **d4rk** | Poko |
 | Last mesh step, with all outfits in place<br>全衣装がそろった後の最後のメッシュ処理 | Poko | Poko | **d4rk** | **AAO** |
 
+**Replace other optimizers**, in the safety settings, lets Poko do all of these steps itself. d4rkAvatarOptimizer, AAO Trace And Optimize and Avatar Compressor are then switched off on the copy that is uploaded, and the avatar in the scene stays as it is. What you excluded in those tools is left alone by Poko too, and other AAO components keep working. It is off by default, and needs **Merge meshes** and **Merge toggle layers**; for Avatar Compressor it needs one of the **Shrink textures** options.<br>安全設定の**他の最適化ツールの代わりに処理**をオンにすると、これらの処理をすべて Poko が行います。アップロードされるコピーで d4rkAvatarOptimizer、AAO Trace And Optimize、Avatar Compressor をオフにし、シーンのアバターは変更しません。それらのツールで除外したものは Poko も変更せず、AAO の他のコンポーネントはそのまま動きます。初期設定はオフです。**メッシュを結合**と**オン/オフのレイヤーを統合**が必要で、Avatar Compressor には**テクスチャを縮小**のどちらかが必要です。
+
 What the other tool really does depends on its own settings. The **Advanced** view lists the optimizers it has found and what is left to each of them. Remove the component of the other tool, and Poko does these steps itself again.<br>実際に行う内容は、それぞれのツールの設定によって変わります。**詳細**表示に、見つかったツールと任せる内容が表示されます。他のツールのコンポーネントを外すと、その処理は再び Poko が行います。
 
 </details>

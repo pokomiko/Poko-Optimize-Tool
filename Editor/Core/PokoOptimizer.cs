@@ -249,7 +249,7 @@ namespace PokoOptimizedTool
         PokoOthers(bool fx, bool pb, string names) { OptimizesFx = fx; StopsPhysBones = pb; Names = names; }
 
         /// <summary>One of them, for the panel. The kind is the end of the text keys.</summary>
-        internal sealed class Found { public GameObject Object; public string Name, Kind; }
+        internal sealed class Found { public GameObject Object; public MonoBehaviour Component; public string Name, Kind; }
 
         public static List<Found> Find(GameObject root)
         {
@@ -260,12 +260,80 @@ namespace PokoOptimizedTool
                 if (!c) continue;
                 switch (c.GetType().Name)
                 {
-                    case "d4rkAvatarOptimizer": found.Add(new Found { Object = c.gameObject, Name = "d4rkAvatarOptimizer", Kind = "d4rk" }); break;
-                    case "TraceAndOptimize": case "AAOTraceAndOptimize": found.Add(new Found { Object = c.gameObject, Name = "AAO: Avatar Optimizer", Kind = "aao" }); break;
-                    case "TextureCompressor": found.Add(new Found { Object = c.gameObject, Name = "LAC: Avatar Compressor", Kind = "lac" }); break;
+                    case "d4rkAvatarOptimizer" when Uploads(c): found.Add(new Found { Object = c.gameObject, Component = c, Name = "d4rkAvatarOptimizer", Kind = "d4rk" }); break;
+                    case "TraceAndOptimize": case "AAOTraceAndOptimize": found.Add(new Found { Object = c.gameObject, Component = c, Name = "AAO: Avatar Optimizer", Kind = "aao" }); break;
+                    case "TextureCompressor": found.Add(new Found { Object = c.gameObject, Component = c, Name = "LAC: Avatar Compressor", Kind = "lac" }); break;
                 }
             }
             return found;
+        }
+
+        const string D4rkSwitch = "settings.ApplyOnUpload";
+        /// <summary>d4rkAvatarOptimizer stays on the avatar without doing anything when its own switch for uploads is off.</summary>
+        static bool Uploads(Component d4rk)
+        {
+            using (var so = new SerializedObject(d4rk)) return so.FindProperty(D4rkSwitch)?.boolValue ?? true;
+        }
+
+        /// <summary>True when this tool does the work of the other one. Not with settings that leave out what the other one is there for.</summary>
+        public static bool Replaces(PokoSettings s, string kind) =>
+            s.ReplaceOthers && (kind == "lac" ? s.Options.FitTextures || s.Options.ShrinkTextures : s.Options.MergeMeshes && s.Options.MergeToggleLayers);
+
+        /// <summary>
+        /// Switches the other optimizers off on the copy that is uploaded. What they were told to leave alone is left alone here as well.
+        /// Other components of AAO stay, because someone has chosen what they do. Returns the names of the replaced ones.
+        /// </summary>
+        public static string Replace(GameObject root, PokoSettings settings)
+        {
+            var names = new SortedSet<string>(StringComparer.Ordinal);
+            // told to work on every avatar, d4rkAvatarOptimizer adds itself when it finds no component. One that is switched off keeps it away
+            if (Replaces(settings, "d4rk") && EditorPrefs.GetBool("d4rkpl4y3r_AvatarOptimizer_DoOptimizeWithDefaultSettingsWhenNoComponent", false) && !root.GetComponentsInChildren<MonoBehaviour>().Any(c => PokoUsage.IsType(c, "d4rkAvatarOptimizer")))
+            {
+                var type = AppDomain.CurrentDomain.GetAssemblies().Select(a => a.GetType("d4rkAvatarOptimizer")).FirstOrDefault(t => t != null);
+                if (type != null) root.AddComponent(type);
+            }
+            foreach (var f in Find(root).Where(f => Replaces(settings, f.Kind)))
+            {
+                var c = f.Component;
+                using (var so = new SerializedObject(c))
+                {
+                    foreach (var o in Listed(so, f.Kind == "d4rk" ? "ExcludeTransforms" : "debugOptions.exclusions"))
+                        if ((o is Transform t ? t.gameObject : o as GameObject) is GameObject g && g) settings.Excluded.Add(g);
+                    settings.KeptTextures.AddRange(Listed(so, "ExcludedTextures").OfType<Texture2D>());
+                    settings.KeptTextures.AddRange(Frozen(so));
+                    if (f.Kind == "d4rk")
+                    {
+                        var on = so.FindProperty(D4rkSwitch);
+                        // another version, where it can not be switched off. It keeps its steps then
+                        if (on == null) continue;
+                        on.boolValue = false;
+                        so.ApplyModifiedPropertiesWithoutUndo();
+                    }
+                }
+                if (f.Kind != "d4rk") Object.DestroyImmediate(c);
+                names.Add(f.Name);
+            }
+            return string.Join(", ", names);
+        }
+
+        static IEnumerable<Object> Listed(SerializedObject so, string path)
+        {
+            var list = so.FindProperty(path);
+            for (var i = 0; list != null && list.isArray && i < list.arraySize; i++)
+                if (list.GetArrayElementAtIndex(i).objectReferenceValue is Object o && o) yield return o;
+        }
+
+        /// <summary>Textures that Avatar Compressor was told to leave at their full size.</summary>
+        static IEnumerable<Texture2D> Frozen(SerializedObject so)
+        {
+            var list = so.FindProperty("FrozenTextures");
+            for (var i = 0; list != null && list.isArray && i < list.arraySize; i++)
+            {
+                var e = list.GetArrayElementAtIndex(i);
+                if (e.FindPropertyRelative("Skip")?.boolValue != true && e.FindPropertyRelative("Divisor")?.intValue != 1) continue;
+                var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(AssetDatabase.GUIDToAssetPath(e.FindPropertyRelative("TextureGuid")?.stringValue ?? ""));
+                if (texture) yield return texture;
+            }
         }
 
         public static PokoOthers On(GameObject root)

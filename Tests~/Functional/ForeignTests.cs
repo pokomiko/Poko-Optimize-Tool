@@ -28,6 +28,20 @@ namespace jp.lilxyzw.lilycalinventory.runtime
     public sealed class FloatModifier { public string propertyName = ""; }
 }
 
+// these three are only known by their names
+public sealed class d4rkAvatarOptimizer : MonoBehaviour
+{
+    public sealed class Settings { public bool ApplyOnUpload = true; }
+    public Settings settings = new Settings();
+    public List<Transform> ExcludeTransforms = new List<Transform>();
+}
+public sealed class TraceAndOptimize : MonoBehaviour
+{
+    public sealed class DebugOptions { public GameObject[] exclusions = new GameObject[0]; }
+    public DebugOptions debugOptions = new DebugOptions();
+}
+public sealed class TextureCompressor : MonoBehaviour { public List<Texture2D> ExcludedTextures = new List<Texture2D>(); }
+
 namespace net.rs64.TexTransTool
 {
     public sealed class TextureSelector { public Texture2D SelectTexture; }
@@ -163,6 +177,83 @@ namespace PokoOptimizedTool.FunctionalTests
             Assert.AreEqual("Jackets/Hood", Way("Jackets/Hood", ("Jacket", "", false)), "another name that starts the same way");
             Assert.AreEqual("C/Hood", Way("A/Hood", ("A", "B", false), ("B", "C", false)), "one rule after the other");
             Assert.IsNull(Way("A/Hood", ("A", "", true)), "removed");
+        }
+
+        /// <summary>Two meshes that one toggle shows together, which only the last mesh step can join, and one other optimizer.</summary>
+        static TestAvatar Shared<T>(out T other) where T : Component
+        {
+            var a = new TestAvatar();
+            a.Skinned("Shirt", TestAvatar.Material("Red"));
+            a.Skinned("Shoes", TestAvatar.Material("Blue"));
+            a.ToggleObject("Outfit", "Shirt", "Shoes");
+            a.Settings.Options.MergeMeshes = a.Settings.Options.MergeToggleLayers = true;
+            other = a.Root.AddComponent<T>();
+            return a;
+        }
+
+        [Test("ReplaceOthers: the steps of d4rkAvatarOptimizer and AAO are only done here when it is on")]
+        public void ReplacesOthers()
+        {
+            foreach (var on in new[] { false, true })
+            {
+                var a = Shared<d4rkAvatarOptimizer>(out var d4rk);
+                a.Settings.ReplaceOthers = on;
+                Assert.AreEqual(on ? "d4rkAvatarOptimizer" : "", PokoOthers.Replace(a.Root, a.Settings), "replaced");
+                Assert.AreEqual(!on, d4rk.settings.ApplyOnUpload, "its switch. Without the component it could start with its own defaults");
+                a.Baked();
+                Assert.AreEqual(on ? 1 : 2, a.Count<Renderer>(), "renderers with d4rk");
+
+                a = Shared<TraceAndOptimize>(out _);
+                a.Find("Shoes").gameObject.AddComponent<RemoveMeshByMask>();
+                a.Settings.ReplaceOthers = on;
+                Assert.AreEqual(on ? "AAO: Avatar Optimizer" : "", PokoOthers.Replace(a.Root, a.Settings), "replaced");
+                Assert.AreEqual(on ? 0 : 1, a.Count<TraceAndOptimize>(), "its component");
+                Assert.AreEqual(1, a.Count<RemoveMeshByMask>(), "what someone has set up by hand");
+            }
+        }
+
+        [Test("ReplaceOthers: what was excluded in the other tools stays excluded")]
+        public void KeepsExclusionsOfOthers()
+        {
+            var a = Shared<d4rkAvatarOptimizer>(out var d4rk);
+            d4rk.ExcludeTransforms.Add(a.Find("Shoes"));
+            d4rk.ExcludeTransforms.Add(null);
+            a.Settings.ReplaceOthers = true;
+            PokoOthers.Replace(a.Root, a.Settings);
+            a.Baked();
+            Assert.AreEqual(2, a.Count<Renderer>(), "renderers");
+
+            a = Shared<TraceAndOptimize>(out var aao);
+            aao.debugOptions.exclusions = new[] { a.Find("Shirt").gameObject };
+            a.Settings.ReplaceOthers = true;
+            PokoOthers.Replace(a.Root, a.Settings);
+            Assert.AreEqual(a.Find("Shirt").gameObject, a.Settings.Excluded.Single(), "excluded object");
+
+            a = Shared<TextureCompressor>(out var lac);
+            var texture = TestAvatar.Texture("logo");
+            lac.ExcludedTextures.Add(texture);
+            a.Settings.ReplaceOthers = a.Settings.Options.FitTextures = true;
+            Assert.AreEqual("LAC: Avatar Compressor", PokoOthers.Replace(a.Root, a.Settings), "replaced");
+            Assert.AreEqual(texture, a.Settings.KeptTextures.Single(), "kept texture");
+        }
+
+        [Test("ReplaceOthers: a tool stays when the settings leave out its work, or when it is already off")]
+        public void LeavesOthersTheirWork()
+        {
+            var a = Shared<TextureCompressor>(out _);
+            a.Settings.ReplaceOthers = true;
+            Assert.AreEqual("", PokoOthers.Replace(a.Root, a.Settings), "textures are not shrunk here");
+            Assert.AreEqual(1, a.Count<TextureCompressor>(), "component");
+
+            a = Shared<d4rkAvatarOptimizer>(out _);
+            a.Settings.ReplaceOthers = true;
+            a.Settings.Options.MergeToggleLayers = false;
+            Assert.AreEqual("", PokoOthers.Replace(a.Root, a.Settings), "layers are not merged here");
+
+            a = Shared<d4rkAvatarOptimizer>(out var d4rk);
+            d4rk.settings.ApplyOnUpload = false;
+            a.Baked();
+            Assert.AreEqual(1, a.Count<Renderer>(), "nobody else does the last mesh step");
         }
 
         [Test("MergeStaticMeshes: a mesh stays when a component of another tool on it can change or switch it")]

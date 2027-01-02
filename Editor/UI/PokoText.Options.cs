@@ -204,6 +204,14 @@ namespace PokoOptimizedTool
                 "MMD 월드는 표정을 움직이려고 앞쪽 FX Layer 일부를 끄기 때문에, 처음 세 Layer를 제자리에 둡니다.\n\nMMD 월드에 가지 않을 때만 끄세요. 합칠 수 있는 Layer가 조금 늘어납니다.",
                 "MMD 世界会关闭前几个 FX Layer 来控制表情，因此前三个 Layer 保持原位。\n\n只有从不去 MMD 世界时才关闭此项，这样可以再多合并几个 Layer。");
 
+            Add("opt.ReplaceOthers", "Replace other optimizers", "他の最適化ツールの代わりに処理", "ทำงานแทนเครื่องมือ Optimize อื่น", "다른 최적화 도구를 대신하기", "代替其他优化工具");
+            Add("tip.ReplaceOthers",
+                "On: d4rkAvatarOptimizer, AAO Trace And Optimize and Avatar Compressor are switched off on the copy that is uploaded, and their steps are done here.\nOff: they keep their part of the work.\n\nGood to know: the avatar in the scene is not changed. What you excluded in those tools is left alone here too. Other AAO components keep working. Needs Merge meshes and Merge toggle layers, and for Avatar Compressor one of the Shrink textures options.",
+                "オン：アップロードされるコピーで d4rkAvatarOptimizer、AAO Trace And Optimize、Avatar Compressor をオフにし、その処理をこのツールで行います。\nオフ：それぞれのツールが担当する処理を続けます。\n\n補足：シーンのアバターは変更しません。それらのツールで除外したものは、ここでも変更しません。AAO の他のコンポーネントはそのまま動きます。「メッシュを結合」と「オン/オフのレイヤーを統合」が必要です。Avatar Compressor には「テクスチャを縮小」のどちらかが必要です。",
+                "เปิด: ปิด d4rkAvatarOptimizer, AAO Trace And Optimize และ Avatar Compressor บนตัวสำเนาที่อัปโหลด แล้วทำงานส่วนนั้นที่นี่แทน\nปิด: เครื่องมือเหล่านั้นยังทำงานส่วนของตัวเอง\n\nควรรู้: อวตารใน Scene ไม่ถูกแก้ สิ่งที่ยกเว้นไว้ในเครื่องมือเหล่านั้นจะไม่ถูกแก้ที่นี่ด้วย Component อื่นของ AAO ยังทำงาน ต้องเปิดการรวม Mesh และการรวม Layer เปิดปิด ส่วน Avatar Compressor ต้องเปิดการย่อ Texture อย่างใดอย่างหนึ่ง",
+                "켜기: 업로드되는 복사본에서 d4rkAvatarOptimizer, AAO Trace And Optimize, Avatar Compressor를 끄고 그 작업을 여기서 합니다.\n끄기: 각 도구가 맡은 작업을 계속합니다.\n\n참고: 씬의 아바타는 바뀌지 않습니다. 그 도구에서 제외한 것은 여기서도 그대로 둡니다. AAO의 다른 Component는 계속 작동합니다. Mesh 합치기와 켜기/끄기 Layer 합치기가 필요하고, Avatar Compressor에는 Texture 축소 옵션 중 하나가 필요합니다.",
+                "开启：在上传用的副本上关闭 d4rkAvatarOptimizer、AAO Trace And Optimize 和 Avatar Compressor，它们的步骤由本工具完成。\n关闭：它们继续处理各自的部分。\n\n说明：场景中的模型不会改变。在那些工具中排除的内容，这里也保持不变。AAO 的其他组件照常运行。需要开启合并 Mesh 和合并开关 Layer；对于 Avatar Compressor，需要开启其中一个缩小 Texture 选项。");
+
             Add("opt.InPlayMode", "Also optimize in Play Mode", "再生モードでも最適化", "Optimized ตอนกด Play ด้วย", "Play Mode에서도 최적화", "在 Play Mode 中也优化");
             Add("tip.InPlayMode",
                 "On: when you press Play, you test the avatar exactly as it will be uploaded.\nOff: Play Mode starts quickly and shows the avatar without the changes of this tool.\n\nGood to know: with many outfits, Play Mode starts about half a minute later. Works with NDMF \"Apply on Play\" and only for Apply on Upload.",

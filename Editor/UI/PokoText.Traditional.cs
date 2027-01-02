@@ -154,6 +154,7 @@ namespace PokoOptimizedTool
             Traditional.Add("log.adapted", "已將複製體的 {0} 張 Texture 轉換為此平台的格式");
             Traditional.Add("ui.others", "此模型上還有其他最佳化工具，因此這裡顯示的數值不是最終數值。\n留給它們的部分會一直由它們處理，直到你將其移除。");
             Traditional.Add("ui.others.result", "不包含 {0} 的效果。上傳後的數值可能不同。");
+            Traditional.Add("ui.others.replaced", "上傳時由本工具代替：{0}");
             Traditional.Add("other.d4rk", "交給它處理：FX Layer、隱藏的 PhysBone、最後的網格處理");
             Traditional.Add("other.aao", "交給它處理：FX Layer、最後的網格處理");
             Traditional.Add("other.lac", "交給它處理：尚未最佳化的 Texture");
@@ -268,6 +269,8 @@ namespace PokoOptimizedTool
             Traditional.Add("tip.CheckLook", "從多個角度比較每個被修改部分的前後畫面，如果看起來不同，就復原這次合併。\n\n作用：即使使用特殊的 Shader，也能保持外觀不變。\n\n說明：會多花幾秒鐘。畫面只在記憶體中比較，不會儲存。");
             Traditional.Add("opt.KeepMmd", "保持 MMD 舞蹈可用");
             Traditional.Add("tip.KeepMmd", "MMD 世界會關閉前幾個 FX Layer 來控制表情，因此前三個 Layer 保持原位。\n\n只有從不去 MMD 世界時才關閉此項，這樣可以再多合併幾個 Layer。");
+            Traditional.Add("opt.ReplaceOthers", "代替其他最佳化工具");
+            Traditional.Add("tip.ReplaceOthers", "開啟：在上傳用的副本上關閉 d4rkAvatarOptimizer、AAO Trace And Optimize 和 Avatar Compressor，它們的處理由本工具完成。\n關閉：它們繼續處理各自的部分。\n\n說明：場景中的模型不會改變。在那些工具中排除的內容，這裡也保持不變。AAO 的其他元件照常運作。需要開啟合併 Mesh 和合併開關 Layer；對於 Avatar Compressor，需要開啟其中一個縮小 Texture 選項。");
             Traditional.Add("opt.InPlayMode", "在 Play Mode 中也最佳化");
             Traditional.Add("tip.InPlayMode", "開啟：按下 Play 後，可以按上傳後的樣子測試模型。\n關閉：Play Mode 啟動更快，顯示的是本工具修改之前的模型。\n\n說明：服裝較多時，Play Mode 會晚約半分鐘啟動。與 NDMF 的「Apply on Play」配合使用，只對 Apply on Upload 有效。");
             Traditional.Add("opt.KeepAvatarId", "複製體保留 Avatar ID");
@@ -319,6 +322,7 @@ namespace PokoOptimizedTool
             Traditional.Add("log.parameters", "移除了 {0} 個未使用的 FX Parameter");
             Traditional.Add("log.uselessLayers", "移除了 {0} 個無效的 FX Layer");
             Traditional.Add("log.toggleLayers", "把 {0} 個開關 Layer 合併為一個");
+            Traditional.Add("log.replaced", "本次上傳關閉了 {0}，由本工具代替處理");
             Traditional.Add("log.fxOther", "FX Layer 交給 {0} 處理，它已經在最佳化此模型");
             Traditional.Add("log.noGraphics", "顯示卡無法比較 Texture，因此沒有合併或縮小");
             Traditional.Add("log.issue.gap", "VRCFury 會停止上傳：{0} 上的 Full Controller 缺少 {1} 的檔案");

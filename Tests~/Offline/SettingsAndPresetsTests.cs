@@ -16,6 +16,7 @@ namespace PokoOptimizedTool.OfflineTests
             Assert.IsTrue(s.KeepMmd, "KeepMmd defaults on");
             Assert.IsFalse(s.KeepAvatarId, "KeepAvatarId defaults off");
             Assert.IsFalse(s.InPlayMode, "InPlayMode defaults off");
+            Assert.IsFalse(s.ReplaceOthers, "ReplaceOthers defaults off");
             Assert.IsNotNull(s.Excluded, "Excluded list initialized");
             Assert.IsNotNull(s.KeptTextures, "KeptTextures list initialized");
             Assert.AreEqual(0, s.Excluded.Count, "Excluded starts empty");

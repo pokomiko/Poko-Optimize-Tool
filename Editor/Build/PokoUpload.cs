@@ -89,12 +89,14 @@ namespace PokoOptimizedTool
             Object.DestroyImmediate(component);
             // play mode has to start quickly, so there only the finished clone gets its last steps, unless it was asked for
             if (!clone && (settings.Mode != PokoMode.ApplyOnUpload || EditorApplication.isPlayingOrWillChangePlaymode && !settings.InPlayMode)) return;
+            var replaced = PokoOthers.Replace(root, settings);
             var job = new Job { Settings = settings, Clone = clone, Time = System.Diagnostics.Stopwatch.StartNew() };
             var source = SourceOf(root);
             job.Report = new PokoReport { Avatar = source ? source.name : NameOf(root), Id = source ? PokoSize.IdOf(source) : "", Date = DateTime.Now.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture), Mode = settings.Mode, Preset = settings.Preset };
             Jobs[root] = job;
             job.Report.Before = first ?? PokoStats.Measure(root);
             PokoUploadCount.Count(root, out job.PhysBones, out job.Colliders);
+            if (replaced.Length > 0) job.Report.Note(PokoZone.Avatar, "log.replaced", replaced);
             if (adapted.Count > 0) job.Report.Note(PokoZone.Texture, "log.adapted", adapted.Count);
             if (!clone) Run(root, job, () =>
             {
