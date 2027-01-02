@@ -154,6 +154,20 @@ While the window is open, it looks at the public version list of Poko on GitHub 
 4. Look at the **Result** and drag the line in **Compare the look**. Then try on all outfits and menus once.<br>**結果**を見て、**見た目を比べる**の線を動かしてみましょう。そのあと、すべての衣装とメニューを一度試します。
 5. Upload the clone with the VRChat SDK as usual. It becomes a new avatar, unless you turn on **Keep the avatar ID on the clone**.<br>いつもどおり VRChat SDK でクローンをアップロードします。**クローンにアバター ID を引き継ぐ**をオンにしない限り、新しいアバターになります。
 
+<a name="compare-the-look"></a>
+
+### Spot the difference · まちがい探し
+
+Poko photographs your avatar before and after tidying up, from the same place and in the same light. Drag the line across the picture and look for what changed. Ideally you find nothing. The buttons above the picture switch between the whole avatar from the front, a closer look at the face, and the back.<br>Poko は片づけの前と後に、同じ位置、同じ光でアバターを撮影します。画像の上で線を左右に動かして、変わったところを探してみてください。何も見つからなければ大成功です。画像の上のボタンで、正面、顔のアップ、背面を切り替えられます。
+
+<p align="center">
+  <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/compare-look.png" width="420" alt="Compare the look: the face of an avatar with a line between before and after, and below it the numbers: 116 meshes became 48, 173 material slots became 105, texture memory went from 452.5 to 318 MB">
+</p>
+
+Below the picture you see what the tidying brought. This is Ciel with the preset **Medium**: 116 meshes became 48, and the textures need 318 MB instead of 452.5. FX layers say **on upload**, because Poko only sorts those while the avatar is being uploaded.<br>画像の下には、片づけの成果が並びます。これはプリセット **Medium** で片づけた Ciel です。メッシュは 116 から 48 に、テクスチャは 452.5 MB から 318 MB になりました。FX レイヤーの**アップロード時**は、アップロード中に整理されるという意味です。
+
+The pictures show what was switched on in the scene. To check another outfit, put it on both avatars and press the round arrow to take new ones.<br>写るのは、そのときシーンで表示していたものです。ほかの衣装を確かめるときは、両方のアバターに着せてから、丸い矢印で撮り直してください。
+
 <a name="two-ways-to-use-it"></a>
 
 ### No clone, please · クローンを作りたくないとき
