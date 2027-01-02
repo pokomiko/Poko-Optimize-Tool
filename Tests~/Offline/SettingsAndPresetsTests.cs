@@ -77,6 +77,7 @@ namespace PokoOptimizedTool.OfflineTests
             Assert.IsTrue(o.MergeMeshes, "MergeMeshes on in High");
             Assert.IsTrue(o.FitTextures, "FitTextures on in High");
             Assert.IsFalse(o.ShrinkTextures, "ShrinkTextures (Compact) stays off in High");
+            Assert.IsFalse(o.RemoveHiddenPolygons, "RemoveHiddenPolygons stays off in High");
         }
 
         [Test("Renew resets stale options for named presets but preserves Custom options")]

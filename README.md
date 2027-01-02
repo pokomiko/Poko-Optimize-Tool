@@ -47,7 +47,7 @@
 
 VRChat avatars collect clothes. Every dress brings its own meshes, materials, textures and PhysBones, and it all piles up. Poko is a Unity tool that puts it in order: it joins what belongs together, shrinks textures that are larger than anyone can see, and takes out what nothing uses.<br>VRChat のアバターには、いつの間にか服が増えていきます。服ごとにメッシュ、マテリアル、テクスチャ、PhysBone が付いてきて、どんどん積み重なっていきます。Poko は、その片づけを引き受ける Unity のツールです。一緒にできるものはまとめ、誰にも見えないほど大きいテクスチャは小さくし、使われていないものは取り除きます。
 
-It has one rule: your avatar should still look and move like your avatar. Polygons are never reduced, and if a merge makes something look different, Poko puts it back.<br>ルールはひとつ。見た目も動きも、あなたのアバターのままであること。ポリゴンは減らしません。まとめて見た目が変わったところは、元に戻します。
+It has one rule: your avatar should still look and move like your avatar. No preset reduces polygons, and if a merge makes something look different, Poko puts it back.<br>ルールはひとつ。見た目も動きも、あなたのアバターのままであること。どのプリセットもポリゴンは減らしません。まとめて見た目が変わったところは、元に戻します。
 
 <a name="before-and-after"></a>
 
@@ -403,6 +403,17 @@ A dress made of eight pieces that always appear together can just as well be one
       すべてのアニメーションが常に同じ比率で一緒に動かすブレンドシェイプを1つにまとめます。GPU の計算が減り、動きはまったく変わりません。
     </td>
   </tr>
+  <tr>
+    <td width="30%" valign="top">
+      <b>Remove skin hidden under clothes</b><br>
+      服の下に隠れた肌を削除<br><br>
+      <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-manual.png" height="20" alt="Off by default">
+    </td>
+    <td valign="top">
+      Many bodies have Shrink Blendshapes that pull the skin together below a sleeve or a boot. When such a shape is always on, the polygons it has pulled together are removed. Skin that a menu can show again stays, and so does a shape that only makes the body a little slimmer. Needs <b>Remove unused Blendshapes</b>.<br><br>
+      多くの素体には、袖やブーツの下の肌を縮めるシュリンク用のブレンドシェイプがあります。常にオンのとき、縮められたポリゴンを削除します。メニューで再び表示できる肌や、体を少し細くするだけのものは残ります。<b>未使用のブレンドシェイプを削除</b>が必要です。
+    </td>
+  </tr>
 </table>
 
 </details>
@@ -699,6 +710,7 @@ Last, a look for things that were left lying around.<br>最後に、置きっぱ
 | Merge accessories without bones too<br>ボーンのない小物も結合 |  |  | ✓ |
 | Remove unused Blendshapes<br>未使用のブレンドシェイプを削除 |  | ✓ | ✓ |
 | Merge Blendshapes that move together<br>一緒に動くブレンドシェイプを統合 |  | ✓ | ✓ |
+| Remove skin hidden under clothes<br>服の下に隠れた肌を削除 |  |  |  |
 | Merge equal materials<br>同じ設定のマテリアルを統合 |  | ✓ | ✓ |
 | Merge equal material slots<br>同じマテリアルのスロットを統合 | ✓ | ✓ | ✓ |
 | Pack textures into an Atlas<br>テクスチャをアトラス化 |  | ✓ | ✓ |
@@ -813,8 +825,8 @@ With **Create Clone Avatar**, step 1 is already done when the clone is made. The
   <tr>
     <td valign="top"><b><a href="https://github.com/anatawa12/AvatarOptimizer">AAO: Avatar Optimizer</a></b></td>
     <td valign="top">
-      With <b>AAO Trace And Optimize</b> on the avatar, it takes the FX layers and the last mesh step. It can also remove polygons that are hidden under clothes, which Poko does not do. Its effect is missing in the numbers of the window, but the Benchmark includes it.<br><br>
-      <b>AAO Trace And Optimize</b> が付いている場合、FX レイヤーと最後のメッシュ処理を担当します。服の下に隠れたポリゴンも削除できます。これは Poko にはない機能です。その効果は画面の数値には含まれませんが、Benchmark には含まれます。
+      With <b>AAO Trace And Optimize</b> on the avatar, it takes the FX layers and the last mesh step. It can also remove polygons in areas that you choose yourself, which Poko does not do. Its effect is missing in the numbers of the window, but the Benchmark includes it.<br><br>
+      <b>AAO Trace And Optimize</b> が付いている場合、FX レイヤーと最後のメッシュ処理を担当します。自分で指定した範囲のポリゴンも削除できます。これは Poko にはない機能です。その効果は画面の数値には含まれませんが、Benchmark には含まれます。
     </td>
   </tr>
 </table>

@@ -18,6 +18,8 @@ namespace PokoOptimizedTool
         public bool MergeStaticMeshes;
         public bool RemoveBlendShapes;
         public bool MergeSameShapes;
+        /// <summary>Not part of any preset: this is the only step that removes polygons.</summary>
+        public bool RemoveHiddenPolygons;
         // material
         public bool MergeSlots;
         public bool MergeMaterials;

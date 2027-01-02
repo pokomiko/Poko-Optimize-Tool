@@ -124,7 +124,7 @@ namespace PokoOptimizedTool
             {
                 if (Options.RemoveUnusedObjects) { Step("objects", .05f, nameof(PokoOptions.RemoveUnusedObjects)); if (new PokoCleaner(this).RemoveUnusedObjects()) Refresh(); }
                 var meshes = new PokoMeshes(this);
-                if (Options.MergeMeshes || Options.RemoveBlendShapes) { Step("meshes", .1f, nameof(PokoOptions.MergeMeshes), nameof(PokoOptions.MergeStaticMeshes), nameof(PokoOptions.RemoveBlendShapes), nameof(PokoOptions.MergeSameShapes)); meshes.Merge(); Refresh(); }
+                if (Options.MergeMeshes || Options.RemoveBlendShapes) { Step("meshes", .1f, nameof(PokoOptions.MergeMeshes), nameof(PokoOptions.MergeStaticMeshes), nameof(PokoOptions.RemoveBlendShapes), nameof(PokoOptions.MergeSameShapes), nameof(PokoOptions.RemoveHiddenPolygons)); meshes.Merge(); Refresh(); }
                 var materials = new PokoMaterials(this);
                 if (Options.MergeMaterials) { Step("materials", .25f, nameof(PokoOptions.MergeMaterials)); materials.Unite(); }
                 if (Options.MergeSlots) { Step("slots", .28f, nameof(PokoOptions.MergeSlots)); meshes.MergeSlots(); }
@@ -205,7 +205,7 @@ namespace PokoOptimizedTool
             if (Options.RemoveUnusedPhysBones) { Step("physbones", .63f, nameof(PokoOptions.RemoveUnusedPhysBones)); if (new PokoPhysBones(this).RemoveUnused()) Refresh(); }
             if (others.Names.Length == 0 && (Options.MergeMeshes || Options.RemoveBlendShapes || Options.MergeSameShapes || Options.RemoveBones))
             {
-                Step("meshes", .65f, nameof(PokoOptions.MergeMeshes), nameof(PokoOptions.RemoveBlendShapes), nameof(PokoOptions.MergeSameShapes), nameof(PokoOptions.RemoveBones));
+                Step("meshes", .65f, nameof(PokoOptions.MergeMeshes), nameof(PokoOptions.RemoveBlendShapes), nameof(PokoOptions.MergeSameShapes), nameof(PokoOptions.RemoveHiddenPolygons), nameof(PokoOptions.RemoveBones));
                 using (Look = Settings.CheckLook && Options.MergeMeshes ? new PokoLook() : null) new PokoFinish(this, animator ?? new PokoAnimator(this)).Run();
                 Look = null;
             }

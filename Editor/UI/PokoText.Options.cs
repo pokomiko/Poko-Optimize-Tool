@@ -40,6 +40,14 @@ namespace PokoOptimizedTool
 
             // ---------------------------------------------------------------- material
 
+            Add("opt.RemoveHiddenPolygons", "Remove skin hidden under clothes", "服の下に隠れた肌を削除", "ลบผิวที่ซ่อนอยู่ใต้ชุด", "옷 아래 숨은 피부 제거", "移除服装下隐藏的皮肤");
+            Add("tip.RemoveHiddenPolygons",
+                "Removes the polygons of the body that a Shrink Blendshape has pulled together below the clothes.\n\nWhy: fewer polygons, a smaller file and less work whenever the body moves.\n\nGood to know: only for Blendshapes with Shrink in their name that are always on. Skin that a menu can show again stays. Needs Remove unused Blendshapes.",
+                "シュリンク用のブレンドシェイプで服の下に縮めた、体のポリゴンを削除します。\n\n効果：ポリゴンと容量が減り、体を動かす負荷も下がります。\n\n補足：名前に Shrink または シュリンク を含み、常にオンのブレンドシェイプだけが対象です。メニューで再び表示できる肌は残ります。「未使用のブレンドシェイプを削除」が必要です。",
+                "ลบ Polygon ของตัวที่ Blendshape แบบ Shrink หดไว้ใต้ชุด\n\nช่วยอะไร: Polygon น้อยลง ไฟล์เล็กลง และเบาลงเวลาขยับ\n\nควรรู้: ทำเฉพาะ Blendshape ที่มีคำว่า Shrink ในชื่อและเปิดอยู่ตลอด ผิวที่เมนูเปิดให้เห็นได้อีกจะยังอยู่ ต้องเปิด ลบ Blendshape ที่ไม่ได้ใช้ ด้วย",
+                "Shrink Blendshape로 옷 아래에 줄여 둔 몸의 Polygon을 제거합니다.\n\n효과: Polygon과 용량이 줄고, 몸을 움직이는 부담도 줄어듭니다.\n\n참고: 이름에 Shrink가 있고 항상 켜져 있는 Blendshape만 해당합니다. 메뉴로 다시 보일 수 있는 피부는 남습니다. 쓰지 않는 Blendshape 제거가 필요합니다.",
+                "移除身体上被 Shrink Blendshape 收缩到服装下面的 Polygon。\n\n作用：Polygon 更少，文件更小，身体移动时的负担也更小。\n\n说明：只处理名称中有 Shrink 并且始终开启的 Blendshape。菜单可以重新显示的皮肤会保留。需要开启“移除未使用的 Blendshape”。");
+
             Add("opt.MergeSlots", "Merge equal material slots", "同じマテリアルのスロットを統合", "รวม Material Slot ที่ซ้ำกัน", "같은 Material Slot 합치기", "合并相同的 Material Slot");
             Add("tip.MergeSlots",
                 "Slots of one mesh that use the same material become one slot.\n\nWhy: every slot is drawn on its own, so fewer slots mean fewer draw calls.\n\nGood to know: slots that a menu swaps stay as they are.",
