@@ -14,8 +14,8 @@ namespace PokoOptimizedTool
     /// </summary>
     internal static class PokoPictures
     {
-        /// <summary>What can be seen. The names are also the text keys of the user interface.</summary>
-        public static readonly string[] Views = { "body", "face", "back" };
+        /// <summary>What can be seen: all of the front, the face, the clothes from the neck to the thighs, all of the back. The names are also the text keys of the user interface.</summary>
+        public static readonly string[] Views = { "body", "face", "torso", "back" };
         const int Size = 1024;
 
         internal static string Home = PokoInfo.Library + "/pictures";
@@ -23,7 +23,8 @@ namespace PokoOptimizedTool
         static string PlaceOf(string folder) => Home + "/" + Path.GetFileName(folder);
         static string FileOf(string folder, int view, bool after) => PlaceOf(folder) + "/" + Views[view] + (after ? ".after.png" : ".before.png");
 
-        public static bool Has(string folder) => !string.IsNullOrEmpty(folder) && Views.Select((_, i) => i).All(i => File.Exists(FileOf(folder, i, false)) && File.Exists(FileOf(folder, i, true)));
+        /// <summary>There is at least one view. Clones of earlier versions do not have all of them.</summary>
+        public static bool Has(string folder) => !string.IsNullOrEmpty(folder) && Views.Select((_, i) => i).Any(i => File.Exists(FileOf(folder, i, false)) && File.Exists(FileOf(folder, i, true)));
 
         // ---------------------------------------------------------------- taking
 
@@ -66,7 +67,7 @@ namespace PokoOptimizedTool
             Measure(avatar, out var feet, out var eyes);
             var size = Mathf.Max(.01f, eyes.y - feet.y);
             var middle = new Vector3(feet.x, feet.y + size * .56f, feet.z);
-            return new[] { (middle, 180f, size * .68f), (eyes + Vector3.up * size * .02f, 180f, size * .2f), (middle, 0f, size * .68f) };
+            return new[] { (middle, 180f, size * .68f), (eyes + Vector3.up * size * .02f, 180f, size * .2f), (new Vector3(feet.x, feet.y + size * .66f, feet.z), 180f, size * .3f), (middle, 0f, size * .68f) };
         }
 
         /// <summary>Where the feet and the eyes are, seen from the avatar. Its origin can also be at the hips. False when nothing tells it.</summary>

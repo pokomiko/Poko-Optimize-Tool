@@ -24,6 +24,8 @@ Small changes and fixes raise the last number (1.0.0 to 1.0.1), many new functio
 - New: meshes that a VRCFury toggle only shows, or whose Blendshapes it moves, can get merged slots and an Atlas. Equal slots are also merged once more at the end of an upload.
 - New: small textures and plain colors can share an Atlas of up to 64 KB, which saves material slots. Fine patterns on very small textures can look slightly softer there.
 - New: more PhysBones stop while their clothes are hidden, and settings without effect no longer keep PhysBones apart.
+- New: **Compare the look** has a **Body** view, a close look at the clothes from the neck to the thighs. Clones of earlier versions offer to take it.
+- New: **Benchmark** is in the Advanced view from the start. Any two avatars can be put into its fields, also when none is chosen at the top of the window.
 - New: **Remove skin hidden under clothes** no longer keeps the body from joining other meshes.
 
 Creating a clone takes about as long as with 1.2.5. Only the first one of every avatar takes longer, because all textures are judged again.

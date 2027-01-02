@@ -14,6 +14,7 @@ namespace PokoOptimizedTool
             Add("tip.pictures", "Pictures of the original and of the clone from the same place and in the same light, taken when the clone was made.\n\nThey show what was switched on in the scene. Other outfits have to be tried on the clone itself.", "元のアバターとクローンを、同じ位置と同じ光で撮った画像です。クローンを作ったときに撮影します。\n\nそのときシーンで表示されていたものが写ります。ほかの衣装はクローンで確認してください。", "ภาพของตัวต้นฉบับกับโคลนจากมุมและแสงเดียวกัน ถ่ายตอนสร้างโคลน\n\nเห็นเฉพาะสิ่งที่เปิดอยู่ในฉากตอนนั้น ชุดอื่นต้องลองเปิดดูบนโคลนเอง", "원본과 클론을 같은 위치와 같은 빛에서 찍은 그림입니다. 클론을 만들 때 찍습니다.\n\n그때 씬에서 켜져 있던 것만 보입니다. 다른 의상은 클론에서 직접 확인하세요.", "原模型和复制体在相同位置、相同光线下的画面，在创建复制体时拍摄。\n\n只会显示当时场景中打开的部分。其他服装请在复制体上查看。");
             Add("ui.pictures.body", "Front", "正面", "ด้านหน้า", "앞", "正面");
             Add("ui.pictures.face", "Face", "顔", "ใบหน้า", "얼굴", "脸部");
+            Add("ui.pictures.torso", "Body", "体", "ลำตัว", "몸", "身体");
             Add("ui.pictures.back", "Back", "背面", "ด้านหลัง", "뒤", "背面");
             Add("ui.pictures.drag", "Drag the line to compare", "線を左右に動かして比べます", "ลากเส้นไปมาเพื่อเทียบ", "선을 끌어서 비교하세요", "拖动中间的线进行比较");
             Add("ui.pictures.take", "Take pictures before and after", "前後の画像を撮る", "ถ่ายภาพก่อนและหลัง", "전후 그림 찍기", "拍摄优化前后的画面");

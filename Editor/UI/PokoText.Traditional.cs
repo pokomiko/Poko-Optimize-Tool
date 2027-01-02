@@ -384,6 +384,7 @@ namespace PokoOptimizedTool
             Traditional.Add("ui.bench.now", "為測量暫時最佳化");
             Traditional.Add("ui.bench.twice", "兩個欄位是同一個模型。請在第二個欄位放入最佳化過的模型。");
             Traditional.Add("ui.bench.notAvatar", "這不是模型，需要 VRC Avatar Descriptor。");
+            Traditional.Add("ui.bench.noAvatar", "請把模型放入「最佳化前」，或在此視窗上方選擇模型。");
             Traditional.Add("ui.bench.gone", "第二個模型已不存在。");
             Traditional.Add("ui.bench.late", "帶有 d4rkAvatarOptimizer 的模型：{0}。它只在真正上傳時運作，因此這些數值不包含它的效果。");
             Traditional.Add("ui.bench.problem", "NDMF 在處理其中一個模型時報告了問題，數值可能不準確。請查看 NDMF Console。");
@@ -481,6 +482,7 @@ namespace PokoOptimizedTool
             Traditional.Add("tip.pictures", "原模型和複製體在相同位置、相同光線下的畫面，在建立複製體時拍攝。\n\n只會顯示當時場景中打開的部分。其他服裝請在複製體上查看。");
             Traditional.Add("ui.pictures.body", "正面");
             Traditional.Add("ui.pictures.face", "臉部");
+            Traditional.Add("ui.pictures.torso", "身體");
             Traditional.Add("ui.pictures.back", "背面");
             Traditional.Add("ui.pictures.drag", "拖動中間的線進行比較");
             Traditional.Add("ui.pictures.take", "拍攝最佳化前後的畫面");

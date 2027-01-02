@@ -158,7 +158,7 @@ While the window is open, it looks at the public version list of Poko on GitHub 
 
 ### Spot the difference · まちがい探し
 
-Poko photographs your avatar before and after tidying up, from the same place and in the same light. Drag the line across the picture and look for what changed. Ideally you find nothing. The buttons above the picture switch between the whole avatar from the front, a closer look at the face, and the back.<br>Poko は片づけの前と後に、同じ位置、同じ光でアバターを撮影します。画像の上で線を左右に動かして、変わったところを探してみてください。何も見つからなければ大成功です。画像の上のボタンで、正面、顔のアップ、背面を切り替えられます。
+Poko photographs your avatar before and after tidying up, from the same place and in the same light. Drag the line across the picture and look for what changed. Ideally you find nothing. The buttons above the picture switch between the whole avatar from the front, a closer look at the face, the clothes on the body, and the back.<br>Poko は片づけの前と後に、同じ位置、同じ光でアバターを撮影します。画像の上で線を左右に動かして、変わったところを探してみてください。何も見つからなければ大成功です。画像の上のボタンで、正面、顔のアップ、体の服、背面を切り替えられます。
 
 <p align="center">
   <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/compare-look.png" width="420" alt="Compare the look: the face of an avatar with a line between before and after, and below it the numbers: 116 meshes became 48, 173 material slots became 105, texture memory went from 452.5 to 318 MB">

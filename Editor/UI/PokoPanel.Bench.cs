@@ -64,22 +64,25 @@ namespace PokoOptimizedTool
         const string PairOf = "PokoOptimizedTool.Bench.Of", PairFirst = "PokoOptimizedTool.Bench.First", PairSecond = "PokoOptimizedTool.Bench.Second";
         bool _notAvatar;
 
-        /// <summary>The avatars to compare: what the user has put into the fields, otherwise this avatar and its newest clone.</summary>
+        /// <summary>The avatars to compare: what the user has put into the fields, otherwise this avatar and its newest clone. Without an avatar in the window the fields start empty.</summary>
         (GameObject first, GameObject second) Pair(PokoOptimizedAvatar only)
         {
             var newest = _clones.FirstOrDefault();
-            var first = only && only.Source ? only.Source : Avatar;
+            var first = only && only.Source ? only.Source : only || Problem() == null ? Avatar : null;
             var second = only ? only.gameObject : newest ? newest.gameObject : null;
-            if (!Avatar || SessionState.GetInt(PairOf, 0) != Avatar.GetInstanceID()) return (first, second);
+            if (SessionState.GetInt(PairOf, 0) != Mine) return (first, second);
             GameObject Chosen(string key) { var id = SessionState.GetInt(key, 0); return id == 0 || id == -1 ? null : EditorUtility.InstanceIDToObject(id) as GameObject; }
             var a = Chosen(PairFirst); var b = Chosen(PairSecond);
             return (a ? a : first, b ? b : SessionState.GetInt(PairSecond, 0) == -1 ? null : second);
         }
 
+        /// <summary>Whose choice it is. 0 for a window without an avatar.</summary>
+        int Mine => Avatar ? Avatar.GetInstanceID() : 0;
+
         void Choose(string key, GameObject g)
         {
-            if (SessionState.GetInt(PairOf, 0) != Avatar.GetInstanceID()) ForgetPair();
-            SessionState.SetInt(PairOf, Avatar.GetInstanceID());
+            if (SessionState.GetInt(PairOf, 0) != Mine) ForgetPair();
+            SessionState.SetInt(PairOf, Mine);
             SessionState.SetInt(key, g ? g.GetInstanceID() : key == PairSecond ? -1 : 0);
         }
 
@@ -104,10 +107,10 @@ namespace PokoOptimizedTool
 
         void BenchCard(PokoOptimizedAvatar only)
         {
-            if (!only && Problem() != null || EditorApplication.isPlayingOrWillChangePlaymode) return;
+            // the window always has it, because both avatars can be put into its own fields
+            if (!only && !_window && Problem() != null || EditorApplication.isPlayingOrWillChangePlaymode) return;
             var (avatar, other) = Pair(only);
-            if (!avatar) return;
-            var mine = PokoBench.Running && PokoBench.Avatar == avatar;
+            var mine = avatar && PokoBench.Running && PokoBench.Avatar == avatar;
             var result = PokoBench.Of(avatar);
             if (PokoBench.Running) Loading = true;
             Card("bench", "Benchmark", mine && Closed("bench") ? T("step.bench") + "  " + (PokoBench.Progress * 100).ToString("0") + "%" : result == null || mine || result.Error.Length > 0 ? T("ui.bench.sub") : result.Date + "  ·  " + result.Seconds.ToString("0") + " s", S.Find("Profiler.GPU") ?? S.Of(PokoZone.Avatar), S.Teal, "Benchmark\n\n" + T("tip.bench"), true, null, () =>
@@ -118,8 +121,9 @@ namespace PokoOptimizedTool
                     PairField(PairSecond, other, "ui.bench.second", S.Teal);
                 }
                 // the same avatar twice is only a comparison when the tool is on it and works during the upload
-                var twice = avatar == other && !(avatar.TryGetComponent<PokoOptimizedAvatar>(out var own) && !own.IsClone && own.Settings.Mode == PokoMode.ApplyOnUpload);
+                var twice = avatar && avatar == other && !(avatar.TryGetComponent<PokoOptimizedAvatar>(out var own) && !own.IsClone && own.Settings.Mode == PokoMode.ApplyOnUpload);
                 if (_notAvatar) S.Message(T("ui.bench.notAvatar"), S.Yellow, "console.warnicon.sml");
+                else if (!avatar) S.Message(T("ui.bench.noAvatar"), S.Blue, "console.infoicon.sml");
                 else if (twice) S.Message(T("ui.bench.twice"), S.Yellow, "console.warnicon.sml");
                 else if (!other) S.Paragraph(T("ui.bench.empty"), S.SmallWrap);
                 GUILayout.Space(6);
@@ -159,9 +163,9 @@ namespace PokoOptimizedTool
                     if (result.Compressor) S.Message(T("ui.bench.compressor"), S.Blue, "console.infoicon.sml");
                     GUILayout.Space(4);
                 }
-                else S.Paragraph(T("ui.bench.none"), S.SmallWrap);
+                else if (avatar) S.Paragraph(T("ui.bench.none"), S.SmallWrap);
                 GUILayout.Space(4);
-                using (new EditorGUI.DisabledScope(PokoBench.Running || twice))
+                using (new EditorGUI.DisabledScope(!avatar || PokoBench.Running || twice))
                     if (S.Button(Columns(1, 30)[0], T(result == null ? "ui.bench.start" : "ui.bench.again"), S.Look.Primary, T("tip.bench"), S.Find("PlayButton"))) { var s = only ? only.Settings : Settings; Later(() => { if (avatar) PokoBench.Start(avatar, s, other); }); }
             });
         }

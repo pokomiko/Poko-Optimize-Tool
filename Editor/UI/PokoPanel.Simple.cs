@@ -95,13 +95,13 @@ namespace PokoOptimizedTool
             {
                 var source = clone.Source;
                 void Take() { if (source && clone && !TakePictures(source, clone)) EditorUtility.DisplayDialog(PokoInfo.Title, T("ui.pictures.failed"), T("ui.ok")); }
-                if (!_pictured)
+                void Offer(string tip)
                 {
                     var b = Columns(1, 30)[0];
                     using (new EditorGUI.DisabledScope(!source))
-                        if (S.Button(b, T("ui.pictures.take"), S.Look.Normal, T("tip.pictures.take"), S.Find("Camera Icon"))) Later(Take);
-                    return;
+                        if (S.Button(b, T("ui.pictures.take"), S.Look.Normal, T(tip), S.Find("Camera Icon"))) Later(Take);
                 }
+                if (!_pictured) { Offer("tip.pictures.take"); return; }
                 var head = GUILayoutUtility.GetRect(0, 22, GUILayout.ExpandWidth(true));
                 var room = (head.width - 30) / PokoPictures.Views.Length - 4;
                 var x = head.x;
@@ -117,9 +117,12 @@ namespace PokoOptimizedTool
                 using (new EditorGUI.DisabledScope(!source))
                     if (S.Button(new Rect(head.xMax - 24, head.y, 24, 20), "", S.Look.Quiet, T("tip.pictures.again"), S.Find("Refresh"))) Later(Take);
                 GUILayout.Space(3);
+                Texture2D before = PokoPictures.Get(clone.Folder, _pictureView, false), after = PokoPictures.Get(clone.Folder, _pictureView, true);
+                // a clone of an earlier version does not have every view
+                if (!before || !after) { Offer("tip.pictures.again"); return; }
                 var size = Mathf.Min(Inner - 6, 520);
                 var area = GUILayoutUtility.GetRect(0, size, GUILayout.ExpandWidth(true));
-                Compare(new Rect(Mathf.Round(area.x + (area.width - size) / 2), area.y, size, size), PokoPictures.Get(clone.Folder, _pictureView, false), PokoPictures.Get(clone.Folder, _pictureView, true));
+                Compare(new Rect(Mathf.Round(area.x + (area.width - size) / 2), area.y, size, size), before, after);
                 GUILayout.Space(4);
                 S.Paragraph(T("ui.pictures.drag"), S.SmallCenter);
             });
