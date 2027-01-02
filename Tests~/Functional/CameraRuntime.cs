@@ -67,7 +67,7 @@ namespace UnityEngine
                     Vector2[][] corners = uvs?.Select(u => new[] { u[n[i]], u[n[i + 1]], u[n[i + 2]] }).ToArray();
                     var fine = corners == null ? null : PokoShade.Spread(corners, Mathf.Abs(all));
                     // one triangle after the other, because each of them can hide the ones before it
-                    System.Threading.Tasks.Parallel.For(low, high + 1, y =>
+                    void Row(int y)
                     {
                         for (var x = left; x <= right; x++)
                         {
@@ -81,7 +81,9 @@ namespace UnityEngine
                             pixels[y * w + x] = d.solid ? color : PokoShade.Over(color, pixels[y * w + x]);
                             if (d.solid) depth[y * w + x] = z;
                         }
-                    });
+                    }
+                    // most triangles are so small that starting other threads takes longer than drawing them
+                    if ((high - low + 1) * (right - left + 1) < 4096) for (var y = low; y <= high; y++) Row(y); else System.Threading.Tasks.Parallel.For(low, high + 1, Row);
                 }
             }
         }
@@ -93,19 +95,34 @@ namespace UnityEngine
     /// </summary>
     internal sealed class PokoShade
     {
-        readonly Material _m;
         readonly bool _lil, _poi, _base;
         /// <summary>True when it has the same color everywhere.</summary>
         public readonly bool Flat;
         readonly Color _flat;
+        /// <summary>The settings of the material. Looking them up again for every pixel takes longer than the drawing.</summary>
+        readonly float _secondUv, _litUv, _maskedUv, _second, _maskMode, _maskScale, _maskValue, _glows, _shaded, _cutMode, _shift, _limit;
+        readonly Vector4 _tone;
+        readonly bool _toned;
+        readonly Color _tint, _tintSecond, _tintGlow;
+        readonly Sheet _main, _top, _topMask, _alphaMask, _glow, _glowBlend, _shadow, _glowMask;
+        sealed class Sheet { public Texture2D Picture; public Vector2 Scale, Offset; public float Shrinks; }
+        readonly bool _cutout;
 
         public PokoShade(Material m)
         {
-            _m = m;
             var name = m.shader.name;
             _lil = name.IndexOf("lilToon", StringComparison.OrdinalIgnoreCase) >= 0; _poi = name.IndexOf("poiyomi", StringComparison.OrdinalIgnoreCase) >= 0; _base = m.HasProperty("_BaseTexture");
             Flat = !m.GetTexturePropertyNames().Any(n => m.GetTexture(n) is Texture2D t && t.HasPixels);
-            _flat = m.color;
+            _flat = m.color; _cutout = name.IndexOf("Cutout", StringComparison.Ordinal) >= 0;
+            if (Flat) return;
+            float F(string n, float otherwise = 0) => m.HasProperty(n) ? m.GetFloat(n) : otherwise;
+            Color Tint(string n) => m.HasProperty(n) ? Linear(m.GetVector(n)) : new Color(1, 1, 1, 1);
+            Sheet Of(string n) { if (!m.HasProperty(n)) return new Sheet(); Vector2 s = m.GetTextureScale(n); return new Sheet { Picture = m.GetTexture(n) as Texture2D, Scale = s, Offset = m.GetTextureOffset(n), Shrinks = Mathf.Sqrt(Mathf.Abs(s.x * s.y)) }; }
+            _secondUv = F("_Main2ndTex_UVMode"); _litUv = F(_lil ? "_EmissionMap_UVMode" : "_EmissionMapUV"); _maskedUv = F("_EmissionMaskUV"); _second = F("_UseMain2ndTex");
+            _maskMode = F("_AlphaMaskMode"); _maskScale = F("_AlphaMaskScale", 1); _maskValue = F("_AlphaMaskValue"); _glows = F(_lil ? "_UseEmission" : "_EnableEmission"); _shaded = F("_UseShadow");
+            _cutMode = F("_Mode"); _shift = F("_AlphaMod"); _limit = F("_Cutoff", .5f); _toned = m.HasProperty("_MainTexHSVG"); if (_toned) _tone = m.GetVector("_MainTexHSVG");
+            _tint = Tint(m.HasProperty("_BaseColor") ? "_BaseColor" : "_Color"); _tintSecond = Tint("_Color2nd"); _tintGlow = Tint("_EmissionColor");
+            _main = Of(_base ? "_BaseTexture" : "_MainTex"); _top = Of("_Main2ndTex"); _topMask = Of("_Main2ndBlendMask"); _alphaMask = Of("_AlphaMask"); _glow = Of("_EmissionMap"); _glowBlend = Of("_EmissionBlendMask"); _shadow = Of("_ShadowStrengthMask"); _glowMask = Of("_EmissionMask");
         }
 
         /// <summary>The four UV channels, with zeros for those that a mesh does not have.</summary>
@@ -115,14 +132,13 @@ namespace UnityEngine
         /// <param name="area">Twice the pixels that the triangle covers.</param>
         public static float[] Spread(Vector2[][] uvs, float area) => uvs.Select(uv => { Vector2 a = uv[1] - uv[0], b = uv[2] - uv[0]; return Mathf.Sqrt(Mathf.Abs(a.x * b.y - a.y * b.x) / area); }).ToArray();
 
-        float F(string n, float otherwise = 0) => _m.HasProperty(n) ? _m.GetFloat(n) : otherwise;
         static Color Linear(Vector4 c) => new Color(GraphicsCard.ToLinear(c.x), GraphicsCard.ToLinear(c.y), GraphicsCard.ToLinear(c.z), c.w);
-        Color Tint(string n) => _m.HasProperty(n) ? Linear(_m.GetVector(n)) : new Color(1, 1, 1, 1);
 
-        Color Read(string n, Vector2 uv, float fine, bool tiled = true)
+        static Color Read(Sheet s, Vector2 uv, float fine, bool tiled = true)
         {
-            if (!_m.HasProperty(n) || !(_m.GetTexture(n) is Texture2D t) || !t || !t.HasPixels) return new Color(1, 1, 1, 1);
-            if (tiled) { Vector2 s = _m.GetTextureScale(n), o = _m.GetTextureOffset(n); uv = new Vector2(uv.x * s.x + o.x, uv.y * s.y + o.y); fine *= Mathf.Sqrt(Mathf.Abs(s.x * s.y)); }
+            var t = s.Picture;
+            if (!t || !t.HasPixels) return new Color(1, 1, 1, 1);
+            if (tiled) { uv = new Vector2(uv.x * s.Scale.x + s.Offset.x, uv.y * s.Scale.y + s.Offset.y); fine *= s.Shrinks; }
             var v = GraphicsCard.Sample(t, uv.x, uv.y, Mathf.Log(Mathf.Max(1, fine * Mathf.Sqrt((float)t.width * t.height)), 2) + t.mipMapBias, true);
             return new Color(v.X, v.Y, v.Z, v.W);
         }
@@ -132,24 +148,23 @@ namespace UnityEngine
         {
             if (Flat || uvs == null) { color = _flat; return true; }
             Vector2 Uv(int channel) { var u = uvs[channel]; return new Vector2(u[0].x * a + u[1].x * b + u[2].x * c, u[0].y * a + u[1].y * b + u[2].y * c); }
-            float fine = spread[0]; int second = (int)F("_Main2ndTex_UVMode"), lit = (int)F(_lil ? "_EmissionMap_UVMode" : "_EmissionMapUV"), masked = (int)F("_EmissionMaskUV");
-            var uv = Uv(0); var v = Read(_base ? "_BaseTexture" : "_MainTex", uv, fine, !_base);
-            if (_lil && _m.HasProperty("_MainTexHSVG")) PokoPixels.ToneCorrection(ref v.r, ref v.g, ref v.b, _m.GetVector("_MainTexHSVG"));
-            v *= Tint(_m.HasProperty("_BaseColor") ? "_BaseColor" : "_Color");
+            float fine = spread[0]; int second = (int)_secondUv, lit = (int)_litUv, masked = (int)_maskedUv;
+            var uv = Uv(0); var v = Read(_main, uv, fine, !_base);
+            if (_lil && _toned) PokoPixels.ToneCorrection(ref v.r, ref v.g, ref v.b, _tone);
+            v *= _tint;
             if (_lil)
             {
                 // most textures of lilToon follow the tiling of the main one
-                Vector2 s = _m.GetTextureScale("_MainTex"), o = _m.GetTextureOffset("_MainTex"); var main = new Vector2(uv.x * s.x + o.x, uv.y * s.y + o.y);
-                if (F("_UseMain2ndTex") != 0) { var d = Read("_Main2ndTex", Uv(second), spread[second]) * Tint("_Color2nd"); var k = d.a * Read("_Main2ndBlendMask", main, fine).r; v = new Color(Mathf.Lerp(v.r, d.r, k), Mathf.Lerp(v.g, d.g, k), Mathf.Lerp(v.b, d.b, k), v.a); }
-                if (F("_AlphaMaskMode") == 1) v.a = Read("_AlphaMask", main, fine).r * F("_AlphaMaskScale", 1) + F("_AlphaMaskValue");
-                else if (F("_AlphaMaskMode") == 2) v.a *= Read("_AlphaMask", main, fine).r * F("_AlphaMaskScale", 1) + F("_AlphaMaskValue");
-                if (F("_UseEmission") != 0) v = Add(v, Read("_EmissionMap", Uv(lit), spread[lit]) * Tint("_EmissionColor"), Read("_EmissionBlendMask", main, fine).r);
-                if (F("_UseShadow") != 0) { var k = Read("_ShadowStrengthMask", main, fine).r * .5f; v = new Color(v.r * (1 - k), v.g * (1 - k), v.b * (1 - k), v.a); }
+                Vector2 s = _main.Scale, o = _main.Offset; var main = new Vector2(uv.x * s.x + o.x, uv.y * s.y + o.y);
+                if (_second != 0) { var d = Read(_top, Uv(second), spread[second]) * _tintSecond; var k = d.a * Read(_topMask, main, fine).r; v = new Color(Mathf.Lerp(v.r, d.r, k), Mathf.Lerp(v.g, d.g, k), Mathf.Lerp(v.b, d.b, k), v.a); }
+                if (_maskMode == 1) v.a = Read(_alphaMask, main, fine).r * _maskScale + _maskValue;
+                else if (_maskMode == 2) v.a *= Read(_alphaMask, main, fine).r * _maskScale + _maskValue;
+                if (_glows != 0) v = Add(v, Read(_glow, Uv(lit), spread[lit]) * _tintGlow, Read(_glowBlend, main, fine).r);
+                if (_shaded != 0) { var k = Read(_shadow, main, fine).r * .5f; v = new Color(v.r * (1 - k), v.g * (1 - k), v.b * (1 - k), v.a); }
             }
-            else if (_poi && F("_EnableEmission") != 0) v = Add(v, Read("_EmissionMap", Uv(lit), spread[lit]) * Tint("_EmissionColor"), Read("_EmissionMask", Uv(masked), spread[masked]).r);
+            else if (_poi && _glows != 0) v = Add(v, Read(_glow, Uv(lit), spread[lit]) * _tintGlow, Read(_glowMask, Uv(masked), spread[masked]).r);
             color = new Color32(GraphicsCard.ToByte(GraphicsCard.ToSrgb(v.r)), GraphicsCard.ToByte(GraphicsCard.ToSrgb(v.g)), GraphicsCard.ToByte(GraphicsCard.ToSrgb(v.b)), GraphicsCard.ToByte(v.a));
-            var name = _m.shader.name;
-            if (name.IndexOf("Cutout", StringComparison.Ordinal) >= 0 || _poi && F("_Mode") == 1) return v.a + F("_AlphaMod") >= F("_Cutoff", .5f);
+            if (_cutout || _poi && _cutMode == 1) return v.a + _shift >= _limit;
             return true;
         }
 

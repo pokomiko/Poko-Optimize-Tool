@@ -60,11 +60,22 @@ namespace PokoOptimizedTool.FunctionalTests
         [Test("MergePhysBones: a contact or a constraint that only follows a bone does not keep its PhysBone apart")]
         public void JoinsFollowedPhysBones()
         {
-            var a = Ribbons(2, 2, out var ribbons);
-            TestAvatar.Bone("Pat", a.Root.transform).gameObject.AddComponent<FollowingContact>().rootTransform = ribbons[0][0];
-            a.Outfit("MergePhysBones");
-            Assert.AreEqual(1, a.Count<VRCPhysBone>(), "PhysBones");
+            foreach (var what in new[] { "contact", "constraint of Unity", "constraint of VRChat", "head chop", "unknown" })
+            {
+                var a = Ribbons(2, 2, out var ribbons);
+                var on = TestAvatar.Bone("Pat", a.Root.transform).gameObject;
+                if (what == "contact") on.AddComponent<FollowingContact>().rootTransform = ribbons[0][0];
+                if (what == "constraint of Unity") on.AddComponent<FollowingConstraint>().source = ribbons[0][0];
+                if (what == "constraint of VRChat") on.AddComponent<VRC.Dynamics.VRCParentConstraint>().Source = ribbons[0][0];
+                if (what == "head chop") on.AddComponent<VRCHeadChop>().target = ribbons[0][0];
+                if (what == "unknown") on.AddComponent<SomebodysTool.Chain>().start = ribbons[0][0];
+                a.Outfit("MergePhysBones");
+                Assert.AreEqual(what == "unknown" ? 2 : 1, a.Count<VRCPhysBone>(), what);
+            }
         }
+        sealed class FollowingConstraint : MonoBehaviour, UnityEngine.Animations.IConstraint { public Transform source; }
+        /// <summary>The tool only knows it by its name.</summary>
+        sealed class VRCHeadChop : MonoBehaviour { public Transform target; }
         sealed class FollowingContact : VRC.Dynamics.ContactBase { public Transform rootTransform; }
 
         [Test("RemoveEndBones: end bones below an object that an unknown tool points at stay")]

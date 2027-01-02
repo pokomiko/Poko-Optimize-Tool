@@ -1,12 +1,16 @@
 #!/usr/bin/env python3
 """Tests of the scripts that judge the tests: check_reach.py, run_mutations.py and the new parts of write_summary.py."""
 
+import contextlib
+import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "Tools~", "Validation"))
@@ -63,7 +67,41 @@ class MutationTests(unittest.TestCase):
                 for edit in [item] + item.get("also", []):
                     self.assertNotEqual(edit["old"], edit["new"])
                     run_mutations.change(run_mutations.read(os.path.join(ROOT, edit["file"])), edit["old"], edit["new"])
-                self.assertTrue(run_mutations.suites_of(item["tests"]), "no test has one of these names")
+                for name in item["tests"].split("|"):
+                    self.assertTrue(run_mutations.suites_of(name), f"no test is called {name}")
+
+    def test_a_test_that_fails_anyway_finds_nothing(self):
+        items = [{"name": "a", "tests": "KeepsSyncedLayers"}, {"name": "b", "tests": "KeepsSyncedLayers|KeepsTheFace"}]
+        with mock.patch.object(run_mutations, "run_suite", return_value=["HistoryTests.KeepsSyncedLayers"]) as run:
+            self.assertEqual(["HistoryTests.KeepsSyncedLayers"], run_mutations.failing_before("folder", items))
+        run.assert_called_once_with("folder", "functional", "KeepsSyncedLayers|KeepsTheFace")
+        with tempfile.TemporaryDirectory() as temp:
+            path = os.path.join(temp, "list.json")
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump(items, handle)
+            with mock.patch.object(run_mutations, "copy_repo"), mock.patch.object(run_mutations, "failing_before", return_value=["A.B"]), \
+                    mock.patch.object(run_mutations, "try_mutation") as tried, mock.patch.object(sys, "argv", ["run_mutations.py", "--list", path]), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(2, run_mutations.main())
+            tried.assert_not_called()
+
+
+class WorkflowTests(unittest.TestCase):
+    """What is easy to forget in one of the workflows."""
+
+    def read(self, name):
+        return run_mutations.read(os.path.join(ROOT, ".github", "workflows", name)).replace("\r\n", "\n")
+
+    def test_a_release_needs_the_same_checks_as_ci(self):
+        for name in ("ci.yml", "release.yml"):
+            text = self.read(name)
+            for part in ("validate_package.py", "PokoPureCore.NetStandard.csproj", "PokoApiCheck.Ndmf.csproj", "PokoOptimizedTool.OfflineTests.csproj", "PokoOptimizedTool.FunctionalTests.csproj", "check_reach.py", "test_vpm_listing.py", "test_validation_scripts.py"):
+                self.assertIn(part, text, name)
+
+    def test_deep_tests_refuse_seeds_that_make_no_avatars(self):
+        found = re.search(r'"\$SEEDS" =~ (\S+) && "\$SEEDS" -le (\d+)', self.read("deep-tests.yml"))
+        self.assertTrue(found, "the check of the number")
+        allowed = lambda n: bool(re.fullmatch(found.group(1).strip("^$"), n)) and int(n) <= int(found.group(2))
+        self.assertEqual([True, True, True, False, False, False, False], [allowed(n) for n in ("1", "40", "500", "0", "000", "501", "x")])
 
 
 class SummaryTests(unittest.TestCase):

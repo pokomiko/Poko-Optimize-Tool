@@ -46,8 +46,9 @@ jobs:
         run: |
           SEEDS="${INPUT_SEEDS:-40}"
           FIRST="${INPUT_FIRST:-$((RUN_NUMBER * 100000))}"
-          if ! [[ "$SEEDS" =~ ^[0-9]{1,3}$ && "$FIRST" =~ ^[0-9]{1,9}$ ]]; then
-            echo "error: seeds and first_seed have to be numbers" >&2
+          # 0 would make a single avatar and look like a success
+          if ! [[ "$SEEDS" =~ ^[1-9][0-9]{0,2}$ && "$SEEDS" -le 500 && "$FIRST" =~ ^[0-9]{1,9}$ ]]; then
+            echo "error: seeds has to be 1 to 500, and first_seed a number" >&2
             exit 2
           fi
           echo "Random avatars from number $FIRST, $SEEDS times as many as in CI." >> "$GITHUB_STEP_SUMMARY"

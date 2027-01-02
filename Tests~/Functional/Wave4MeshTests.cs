@@ -65,6 +65,20 @@ namespace PokoOptimizedTool.FunctionalTests
             }
         }
 
+        [Test("RemoveHiddenPolygons: hidden skin also goes from a join that was looked at when no shape is at zero")]
+        public void HiddenSkinGoesWithoutOtherShapes()
+        {
+            var a = Skin(out var skin);
+            Scale(skin, "Shrink_Arm", .05f, 1, 100);
+            a.Skinned("Hair", a.Root.transform, new[] { TestAvatar.Bone("Head", a.Chest, .6f) }, Colored("Hair", 0));
+            a.Looks.Clear();
+            a.Settings.CheckLook = true;
+            a.Baked(Hidden.Append("MergeMeshes").ToArray());
+            Assert.AreEqual(1, a.Count<SkinnedMeshRenderer>(), "meshes");
+            Assert.AreEqual(1, a.Report.LooksChecked, "looks");
+            Assert.AreEqual(1, Triangles(a.Only), "triangles of the skin");
+        }
+
         [Test("MergeMeshes: a join that is looked at keeps the shapes that are at zero")]
         public void JoinWithALookKeepsShapes()
         {

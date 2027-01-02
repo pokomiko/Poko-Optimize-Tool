@@ -1,9 +1,10 @@
 name: CI
 
 on:
+  # a branch is tested by its pull request. With both, every commit ran twice, one after the other on the same runner
   push:
     branches:
-      - '**'
+      - main
   pull_request:
   workflow_dispatch:
 
@@ -48,8 +49,7 @@ jobs:
         id: compile
         run: |
           dotnet build Tests~/Compatibility/PokoPureCore.NetStandard.csproj -c Release
-          dotnet build Tools~/ApiCheck/PokoApiCheck.Runtime.csproj -c Release
-          dotnet build Tools~/ApiCheck/PokoApiCheck.Editor.csproj -c Release
+          # this one builds PokoApiCheck.Runtime and PokoApiCheck.Editor as well
           dotnet build Tools~/ApiCheck/PokoApiCheck.Ndmf.csproj -c Release
 
       - name: Run offline and regression tests (C#)

@@ -74,6 +74,20 @@ def build(folder, suite):
     return ["dotnet", "exec", os.path.join(out, os.path.basename(project).replace(".csproj", ".dll"))]
 
 
+def run_suite(folder, suite, tests):
+    """Returns the tests that failed."""
+    run = subprocess.run(build(folder, suite) + ["--filter", tests], cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if run.returncode not in (0, 1):
+        raise ValueError(f"the {suite} tests ended with {run.returncode}: {run.stdout[-300:]}{run.stderr[-300:]}")
+    return [l.strip().split("] ", 1)[-1] for l in run.stdout.splitlines() if l.startswith("  FAIL [")]
+
+
+def failing_before(folder, items):
+    """The named tests that fail without any mistake. Such a test would seem to find every mistake."""
+    names = sorted({t for item in items for t in item["tests"].split("|") if t})
+    return [f for suite in suites_of("|".join(names)) for f in run_suite(folder, suite, "|".join(names))]
+
+
 def try_mutation(folder, item):
     """Returns (caught, what happened)."""
     originals = {}
@@ -86,10 +100,7 @@ def try_mutation(folder, item):
             write(path, change(text, edit["old"], edit["new"]))
         failed = []
         for suite in suites_of(item["tests"]):
-            run = subprocess.run(build(folder, suite) + ["--filter", item["tests"]], cwd=folder, capture_output=True, text=True, encoding="utf-8", errors="replace")
-            failed += [l.strip().split("] ", 1)[-1] for l in run.stdout.splitlines() if l.startswith("  FAIL [")]
-            if run.returncode not in (0, 1):
-                raise ValueError(f"the {suite} tests ended with {run.returncode}: {run.stdout[-300:]}{run.stderr[-300:]}")
+            failed += run_suite(folder, suite, item["tests"])
         return bool(failed), ", ".join(failed) or "no test noticed it"
     except ValueError as problem:
         return False, str(problem)
@@ -119,6 +130,13 @@ def main():
             os.makedirs(folder)
             copy_repo(folder)
             free.put(folder)
+
+        first = free.get()
+        already = failing_before(first, items)
+        free.put(first)
+        if already:
+            print("error: these tests fail without any mistake, so they prove nothing: " + ", ".join(already), file=sys.stderr)
+            return 2
 
         def work(item):
             folder = free.get()

@@ -75,6 +75,7 @@ python3 Tests~/Offline/test_vpm_listing.py --json test-results/vpm-tests.json
 | `WindowTests`, `PanelTests`, `InfoTests` | every view in every language, every button, the benchmark, hints, ranks, limits and the report |
 | `HistoryTests`, `../Regression` | mistakes of earlier versions, see [docs~/BUGS.md](../docs~/BUGS.md) |
 | `RareTests` | cases that few avatars have |
+| `ParameterTests` | which parameters can become part of a blend tree: puppets, drivers, contacts, PhysBones, animations, normal values |
 | `RandomTests` | random avatars, clothes, toggles and pictures; the same seed always makes the same avatar |
 
 ### Random avatars

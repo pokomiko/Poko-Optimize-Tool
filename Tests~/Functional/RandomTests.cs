@@ -55,6 +55,29 @@ namespace PokoOptimizedTool.FunctionalTests
             a.Settings.KeepMmd = P(r, .2); a.Baked(P(r, .5) ? new[] { "MergeToggleLayers" } : new[] { "MergeToggleLayers", "RemoveUselessLayers" }); NothingFailed(a);
         });
 
+        /// <summary>One or two numbers, with normal values that the menu may not have, as whole numbers or as the ones with decimals that Modular Avatar makes of them.</summary>
+        static void DressesByTypes(int seed, System.Random r)
+        {
+            bool real = P(r, .6); var names = P(r, .5) ? new[] { "A" } : new[] { "A", "B" }; var every = names.Length == 1 ? Enumerable.Range(0, 20).Select(v => (float)v).Append(255).ToArray() : Enumerable.Range(0, 9).Select(v => (float)v).ToArray();
+            var a = Wave4RigTests.Wardrobe(every, names.Select(n => (n, Enumerable.Range(0, r.Next(1, 5)).Select(_ => (float)r.Next(8)).Append(0).Distinct().ToArray())).ToArray());
+            var normal = names.Select(_ => P(r, .5) ? 0 : r.Next(12)).ToArray(); for (var i = 0; i < names.Length; i++) a.Descriptor.expressionParameters.parameters[i].defaultValue = normal[i];
+            a.Fx.parameters = names.Select((n, i) => new AnimatorControllerParameter { name = n, type = real ? AnimatorControllerParameterType.Float : AnimatorControllerParameterType.Int, defaultInt = normal[i], defaultFloat = normal[i] }).ToArray();
+            for (var d = r.Next(2, 5); d > 0; d--)
+            {
+                List<When> on = new List<When>(), off = new List<When>();
+                foreach (var n in names.Where(_ => P(r, .7)).DefaultIfEmpty(names[0]))
+                {
+                    float v = r.Next(9), low = real ? v - .5f : v - 1, high = real ? v + .5f : v + 1, next = real ? high : v;
+                    var (yes, no) = One(r, (new[] { (n, More, low), (n, Less, high) }, new[] { (n, Less, real ? low : v), (n, More, real ? high : v) }), (new[] { (n, More, next) }, new[] { (n, Less, high) }), (new[] { (n, Less, high) }, new[] { (n, More, next) }), real ? (new[] { (n, More, low) }, new[] { (n, Less, low) }) : (new[] { (n, Is, v) }, new[] { (n, Not, v) }));
+                    on.AddRange(yes); off.AddRange(no);
+                }
+                Wave4RigTests.Dress(a, "Dress" + d, on.ToArray(), off.ToArray());
+            }
+            a.Baked("MergeToggleLayers"); NothingFailed(a);
+        }
+        [Test("Toggles by one or two numbers of any type and any normal value show the same clothes for every number")]
+        public void DressesByTypedNumbers() => Seeds(60, 0, DressesByTypes);
+
         [Test("One layer with an outfit for every number of the menu: a number that is not in the menu still shows one whole outfit")]
         public void OutfitsByNumbers() => Seeds(40, 0, (seed, r) =>
         {

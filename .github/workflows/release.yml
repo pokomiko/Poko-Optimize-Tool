@@ -79,8 +79,7 @@ jobs:
         id: compile
         run: |
           dotnet build Tests~/Compatibility/PokoPureCore.NetStandard.csproj -c Release
-          dotnet build Tools~/ApiCheck/PokoApiCheck.Runtime.csproj -c Release
-          dotnet build Tools~/ApiCheck/PokoApiCheck.Editor.csproj -c Release
+          # this one builds PokoApiCheck.Runtime and PokoApiCheck.Editor as well
           dotnet build Tools~/ApiCheck/PokoApiCheck.Ndmf.csproj -c Release
 
       - name: Run offline and regression tests (C#)
@@ -98,6 +97,12 @@ jobs:
             --parallel 0 \
             --json test-results/functional-tests.json \
             --junit test-results/functional-tests.xml \
+            --reach test-results/functional-reach.txt
+
+      - name: Check that every function is called by a test
+        run: |
+          python3 Tools~/Validation/check_reach.py \
+            --reach test-results/offline-reach.txt \
             --reach test-results/functional-reach.txt
 
       - name: Run VPM listing, release automation and script tests (Python)

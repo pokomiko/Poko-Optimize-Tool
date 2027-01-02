@@ -50,11 +50,11 @@ namespace UnityEngine
             return (s.Texels(level), Math.Max(1, s.width >> level), Math.Max(1, s.height >> level));
         }
 
-        internal static int Around(int v, int n) { v %= n; return v < 0 ? v + n : v; }
+        internal static int Around(int v, int n) { if ((uint)v < (uint)n) return v; v %= n; return v < 0 ? v + n : v; }
         internal static V4 Bilinear(V4[] px, int w, int h, float u, float v, bool clampU = false, bool clampV = false)
         {
             float x = u * w - .5f, y = v * h - .5f; int x0 = (int)MathF.Floor(x), y0 = (int)MathF.Floor(y); float fx = x - x0, fy = y - y0;
-            int At(int i, int n, bool clamp) => clamp ? Math.Clamp(i, 0, n - 1) : Around(i, n);
+            static int At(int i, int n, bool clamp) => clamp ? Math.Clamp(i, 0, n - 1) : Around(i, n);
             int a = At(x0, w, clampU), b = At(x0 + 1, w, clampU), c = At(y0, h, clampV) * w, d = At(y0 + 1, h, clampV) * w;
             return V4.Lerp(V4.Lerp(px[c + a], px[c + b], fx), V4.Lerp(px[d + a], px[d + b], fx), fy);
         }
@@ -304,6 +304,8 @@ namespace UnityEngine
         /// <summary>A level the way a shader gets it: numbers in linear light.</summary>
         internal V4[] Texels(int level)
         {
+            // asked for every pixel of a picture, by several threads
+            var seen = _seen; if (_flush == null && seen != null && System.Threading.Volatile.Read(ref seen[level]) is V4[] known) { GraphicsCard.Need(); return known; }
             var raw = Raw;
             lock (this)
             {
@@ -666,7 +668,8 @@ namespace UnityEngine
 
         static float Sat(float v) => !(v > 0) ? 0 : v > 1 ? 1 : v;
         static V4 Sat(V4 v) => V4.Clamp(v, V4.Zero, V4.One);
-        static V4 Rgb(V4 c, Func<float, float> f) => new V4(f(c.X), f(c.Y), f(c.Z), c.W);
+        static V4 Srgb(V4 c) => new V4(GraphicsCard.ToSrgb(c.X), GraphicsCard.ToSrgb(c.Y), GraphicsCard.ToSrgb(c.Z), c.W);
+        static V4 Linear(V4 c) => new V4(GraphicsCard.ToLinear(c.X), GraphicsCard.ToLinear(c.Y), GraphicsCard.ToLinear(c.Z), c.W);
 
         float Light(V3 n, V3 d)
         {
@@ -696,9 +699,9 @@ namespace UnityEngine
         V4 Shown(V4 c, V3 facing = default)
         {
             float x = c.X * c.W * 2 - 1, y = c.Y * 2 - 1;
-            return _kind == 3 ? Lit(x, y, facing) : _kind == 2 ? new V4(x, y, 0, 0) : _kind == 1 ? Rgb(c, GraphicsCard.ToSrgb) : c;
+            return _kind == 3 ? Lit(x, y, facing) : _kind == 2 ? new V4(x, y, 0, 0) : _kind == 1 ? Srgb(c) : c;
         }
-        V4 Stored(V4 s) => _kind == 2 ? new V4(s.X * .5f + .5f, s.Y * .5f + .5f, MathF.Sqrt(Sat(1 - s.X * s.X - s.Y * s.Y)) * .5f + .5f, 1) : _kind == 1 ? Rgb(s, GraphicsCard.ToLinear) : s;
+        V4 Stored(V4 s) => _kind == 2 ? new V4(s.X * .5f + .5f, s.Y * .5f + .5f, MathF.Sqrt(Sat(1 - s.X * s.X - s.Y * s.Y)) * .5f + .5f, 1) : _kind == 1 ? Linear(s) : s;
 
         int Inside(int x, int y, int w, int h) => (_clampV ? Math.Clamp(y, 0, h - 1) : GraphicsCard.Around(y, h)) * w + (_clampU ? Math.Clamp(x, 0, w - 1) : GraphicsCard.Around(x, w));
         V4 Judged(V4 c)
@@ -747,7 +750,7 @@ namespace UnityEngine
             {
                 case 0: return (x, y) => Area(x, y, false);
                 case 1: return Fill;
-                case 2: return Sharpen;
+                case 2: Compare(); return Sharpen;
                 case 3: return Soften;
                 case 4: return Subtract;
                 case 5: return Rate;
@@ -773,6 +776,15 @@ namespace UnityEngine
             return n > 0 ? sum / n : c;
         }
 
+        /// <summary>For every pixel of the source what is shown there, and how much of it the small image has lost. Sharpen needs each of them about four times.</summary>
+        V4[] _now, _lost;
+        void Compare()
+        {
+            _now = new V4[_w * _h]; _lost = new V4[_w * _h];
+            Parallel.For(0, _h, y => { for (var x = 0; x < _w; x++) if (Seen(x, y)) _lost[y * _w + x] = Lost(x, y, _now[y * _w + x] = Shown(Source(x, y))); });
+        }
+        V4 Lost(int x, int y, V4 now) => now - Shown(Enlarged((x + .5f) * _tx, (y + .5f) * _ty));
+
         V4 Sharpen(int ax, int ay)
         {
             float fx = _w * _stx, fy = _h * _sty, cx = (ax + .5f) * fx, cy = (ay + .5f) * fy; fx = MathF.Max(fx, 1); fy = MathF.Max(fy, 1);
@@ -783,7 +795,7 @@ namespace UnityEngine
                     if (!Seen(x, y)) continue;
                     var w = Sat(1 - MathF.Abs((x + .5f - cx) / fx)) * Sat(1 - MathF.Abs((y + .5f - cy) / fy));
                     if (w <= 0) continue;
-                    V4 a = Shown(Source(x, y)), d = a - Shown(Enlarged((x + .5f) * _tx, (y + .5f) * _ty)); var k = _blend ? w * MathF.Max(a.W, 1f / 512) : w;
+                    var inside = (uint)x < (uint)_w && (uint)y < (uint)_h; V4 a = inside ? _now[y * _w + x] : Shown(Source(x, y)), d = inside ? _lost[y * _w + x] : Lost(x, y, a); var k = _blend ? w * MathF.Max(a.W, 1f / 512) : w;
                     sum += d * k; alpha += d.W * w; all += w; seen += k; lo = V4.Min(lo, a); hi = V4.Max(hi, a);
                 }
             if (all == 0) return kept;
