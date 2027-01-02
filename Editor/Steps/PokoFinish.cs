@@ -383,6 +383,8 @@ namespace PokoOptimizedTool
             if (set.Count > 1)
                 foreach (var k in _curves.Keys.Where(k => k.path == home && k.property.StartsWith("blendShape.", StringComparison.Ordinal) && host.sharedMesh.GetBlendShapeIndex(k.property.Substring(11)) < 0)) map[k] = null;
 
+            // only for a picture, and a shape without weight can not be seen in one
+            if (!keep) shapes.RemoveAll(s => s.Weight == 0);
             var built = PokoMeshBuilder.Build(Usage, host.sharedMesh.name, parts, materials.Count, shapes);
             _o.Store.Add(built.Mesh, host.name);
             var always = skinned.All(r => r.updateWhenOffscreen);

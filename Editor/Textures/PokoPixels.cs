@@ -101,6 +101,18 @@ namespace PokoOptimizedTool
         public static TextureFormat WithoutCrunch(TextureFormat f) =>
             f == TextureFormat.DXT1Crunched ? TextureFormat.DXT1 : f == TextureFormat.DXT5Crunched ? TextureFormat.DXT5 : f == TextureFormat.ETC_RGB4Crunched ? TextureFormat.ETC_RGB4 : f == TextureFormat.ETC2_RGBA8Crunched ? TextureFormat.ETC2_RGBA8 : f;
 
+        /// <summary>
+        /// Switches off the texture limit of the quality settings until the result is disposed. Unity loads every texture again each time the limit changes,
+        /// and without this <see cref="Loaded"/> would change it twice for every single measurement.
+        /// </summary>
+        public static IDisposable FullSize() => new Limit();
+        sealed class Limit : IDisposable
+        {
+            readonly int _was = QualitySettings.globalTextureMipmapLimit;
+            public Limit() { if (_was != 0) QualitySettings.globalTextureMipmapLimit = 0; }
+            public void Dispose() { if (_was != 0) QualitySettings.globalTextureMipmapLimit = _was; }
+        }
+
         /// <summary>Makes sure the full resolution is on the GPU while <paramref name="action"/> runs.</summary>
         public static T Loaded<T>(Texture2D t, Func<T> action)
         {

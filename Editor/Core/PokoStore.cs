@@ -39,10 +39,15 @@ namespace PokoOptimizedTool
         public bool Made(Object o) => o && _made.Contains(o);
         public IEnumerable<Texture2D> Textures => _done.Concat(_made).OfType<Texture2D>().Where(t => t);
 
+        static readonly HashSet<int> Pictures = new HashSet<int>();
+        /// <summary>True for a texture that this tool has made, also in an earlier step of the same build or for a clone.</summary>
+        public static bool IsOurs(Texture t) => Pictures.Contains(t.GetInstanceID()) || PokoInfo.PlaceOf(AssetDatabase.GetAssetPath(t)) != null;
+
         public T Add<T>(T o, string name) where T : Object
         {
             o.name = Unique(name);
             _made.Add(o);
+            if (o is Texture) Pictures.Add(o.GetInstanceID());
             return o;
         }
 
@@ -87,13 +92,14 @@ namespace PokoOptimizedTool
             var kept = _made.Where(o => o && !EditorUtility.IsPersistent(o)).OrderBy(o => o.GetType().Name).ThenBy(o => o.name, StringComparer.Ordinal).ToArray();
             if (Folder == null)
             {
-                // a material file can only point to textures that are stored already
-                Together(kept.Where(o => !(o is Material)), _save);
+                // a material file can only point to textures that are stored already, and a clip to such materials
+                Together(kept.Where(o => o is Mesh || o is Texture), _save);
                 Together(kept.OfType<Material>(), m =>
                 {
                     if (_materials == null || Loose(m)) _save(m);
                     else AssetDatabase.CreateAsset(m, AssetDatabase.GenerateUniqueAssetPath(_materials + "/" + m.name + ".mat"));
                 });
+                Together(kept.Where(o => !(o is Mesh || o is Texture || o is Material)), _save);
                 return;
             }
             // it stays in the scene, next to the textures it needs

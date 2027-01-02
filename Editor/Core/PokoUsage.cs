@@ -36,6 +36,8 @@ namespace PokoOptimizedTool
         public readonly HashSet<Material> LockedMaterials;
         /// <summary>Materials in a list of exceptions: their textures can change, but they must not be mixed with other materials.</summary>
         public readonly HashSet<Material> LonelyMaterials = new HashSet<Material>();
+        /// <summary>Every material that a component other than a renderer names, in whatever way.</summary>
+        public readonly HashSet<Material> ComponentMaterials = new HashSet<Material>();
         public bool KeepsToItself(Material m) => LockedMaterials.Contains(m) || LonelyMaterials.Contains(m);
 
         /// <summary>Textures that TexTransTool looks for on the materials. It only finds the very same file, so no copy may take its place.</summary>
@@ -121,6 +123,7 @@ namespace PokoOptimizedTool
                         if (o is RuntimeAnimatorController || o is Motion) plays = true;
                         if (o is Material mat && !(c is Renderer))
                         {
+                            ComponentMaterials.Add(mat);
                             if (!it.propertyPath.EndsWith("]")) LockedMaterials.Add(mat);
                             else if (IsListOfExceptions(it.propertyPath)) LonelyMaterials.Add(mat);
                         }
