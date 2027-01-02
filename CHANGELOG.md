@@ -2,6 +2,49 @@
 
 Small changes and fixes raise the last number (1.0.0 to 1.0.1), many new functions raise the middle one (1.0.0 to 1.1.0). The number is shown at the top right of the window.
 
+## 1.2.5 - 2027-01-02
+
+**What's Changed**
+
+- Fixed: meshes whose shader looks up vertices by their number could be rebuilt at the end of an upload, or when slots were merged and textures packed. These are SPS of VRCFury, TPS, and the ID mask of lilToon by vertex number. They now stay as they are.
+- Fixed: meshes with a shader that forbids batching are no longer merged at the end of an upload.
+- Fixed: lilToon materials with and without an ID mask or UDIM discard could be taken for equal.
+- Fixed: accessories with AudioLink or a dissolve that starts from their own position stay separate, because the effect would move with a merged mesh.
+- Fixed: bones that a VRCFury Armature Link joins were not recognized when the outfit adds something to their names, such as `Hips_Dress` or `Armature.Dress`. Their PhysBones could be grouped although they had to stay. This also works when **Ignore name suffix/prefix** is left empty and VRCFury finds the addition itself.
+- Fixed: the preview of the PhysBone numbers did not notice changed animations, meshes and components of other tools, also not the animations in **Merge Animator** and in VRCFury. While it waits, the window says that it will count again.
+- Fixed: **Remove layers that do nothing** could move bones to a wrong place when the FX controller has an additive layer, because even empty layers matter there. They now stay.
+- Fixed: one Modular Avatar **Shape Changer** for several outfits could lose entries or change the wrong mesh when its meshes were merged into more than one. Clothes could then clip through each other, or the meshes stayed unmerged.
+- Fixed: textures and colors that only a VRCFury toggle with **Material Property** uses could be removed or mixed with others, and parts that **Scale** makes larger could look blurry. VRCFury creates these animations later, so the tool now reads the toggles themselves.
+- Fixed: the mesh of an SPS plug that VRCFury finds by its bones stays as it is. Before, it could be merged with clothes, which then moved with it.
+- Fixed: lilToon textures of a dissolve and of the 2nd and 3rd shadow stay when an animation switches them on.
+- Fixed: textures that a TexTransTool component names stay the same file, paths that a VRCFury Full Controller rewrites are followed, and settings that a lilycalInventory item switches on are kept.
+- Fixed: accessories without bones stay separate when another tool works on them, such as Avatar Optimizer, Meshia or a toggle of lilycalInventory.
+- Fixed: lilToon gems keep their cubemap and smoothness. A deep glow, shadow color tables, lit outlines and effects that go by the place of the object are handled as well.
+- Fixed: normal maps that were imported as colors, and textures with **Mip Maps Preserve Coverage** or **Fadeout Mip Maps**, keep their look from further away.
+- Fixed: a PhysBone that starts outside of the avatar no longer changes that other object. A hidden object that is a bone of a PhysBone stays.
+- Fixed: toggles with numbers that only come from outside, for example over OSC, are not merged any more.
+- Fixed: an uploaded clone hands its avatar ID on to the clone that replaces it, so the next upload does not become a new avatar.
+- Fixed: the glow of a lilToon material could disappear when it was joined with a material without one, if the glow has its own tiling or UV. With **Compare pictures before and after** on, the two stayed separate instead. They are now joined and keep the glow.
+- Fixed: textures without smoothing (Filter Mode **Point**) could become blurry when they shared a mask with other materials and landed on the same Atlas.
+- Fixed: with several scenes open, the files of a clone stayed in the project when another scene was saved before the one the clone was in.
+- Fixed: a d4rkAvatarOptimizer that is switched off, or sits on an object that is off, no longer keeps steps from being done here.
+- Changed: **Revert** and **Replace** move the files of a clone to the recycle bin instead of deleting them. When the clone is in the saved scene, this waits until the scene is saved without it.
+- New: when a merged set of meshes looks different at the end of an upload, the mesh that does not fit is searched for and the others are still merged. Before, the whole set could stay apart. A large real avatar ends up with 47 meshes instead of 48.
+- New: **Merge equal materials** also finds copies of one texture in several files, as when two outfits bring the same matcap. Only one of them is kept, and materials that only differed in that become one. Textures have to match in every pixel and in their settings, and kept textures stay.
+- New: when a Quest clone is uploaded for the PC, opaque textures that were small on Quest become DXT1, which needs half the memory of BC7. Fine color gradients can look slightly coarser there.
+- New: the textures of color menus get smaller too. Materials that a menu swaps are changed at the end of the upload, when it is certain where each color is shown. The step is left out when AAO or d4rkAvatarOptimizer is on the avatar.
+- New: textures that a material still has from an earlier shader are left out of the upload.
+- New: hidden objects that nothing can switch on are removed even when they have physics, colliders, cloth or constraints.
+- New: PhysBones that ignore some of their own bones can be merged.
+- New: **Remove skin hidden under clothes**. Bodies often have Shrink Blendshapes that pull the skin together below a sleeve or a boot. When such a shape is always on, the polygons it has pulled together are left out. Skin that a menu or another Blendshape can show again stays. So does a part that is only made smaller, like short nails. Off in every preset.
+- New: **Replace other optimizers**, in the safety settings. Does the steps of d4rkAvatarOptimizer, AAO Trace And Optimize and Avatar Compressor here and switches them off on the copy that is uploaded. What was excluded in those tools stays as it is, on a clone too. Off by default.
+
+Creating a clone takes as long as with 1.2.4. Only the first one of every avatar takes longer, because all textures are judged again.
+
+**Thanks to**
+
+- [overgodev](https://github.com/overgodev), who made most of the changes of this version and the tests for them ([#6](https://github.com/pokomiko/Poko-Optimize-Tool/pull/6), [#7](https://github.com/pokomiko/Poko-Optimize-Tool/pull/7), [#8](https://github.com/pokomiko/Poko-Optimize-Tool/pull/8), [#9](https://github.com/pokomiko/Poko-Optimize-Tool/pull/9), [#10](https://github.com/pokomiko/Poko-Optimize-Tool/pull/10)).
+
 ## 1.2.4 - 2027-01-02
 
 **What's Changed**

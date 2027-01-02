@@ -438,8 +438,8 @@ Five copies of the same black fabric only need one label.<br>同じ黒い布が5
       <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-medium.png" height="20" alt="Medium"> <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/preset-high.png" height="20" alt="High">
     </td>
     <td valign="top">
-      Compares all settings of the materials. Those that look the same become one, even when they have different names, and then their slots can be merged too. Differences that nobody can see are ignored. Materials that an animation swaps are not merged.<br><br>
-      マテリアルの設定をすべて比べ、名前が違っても見た目が同じものを1つにします。そのあと、スロットもまとめられるようになります。見た目に影響しない違いは無視し、アニメーションで差し替えるマテリアルは統合しません。
+      Compares all settings of the materials. Those that look the same become one, even when they have different names, and then their slots can be merged too. Differences that nobody can see are ignored. Materials that an animation swaps are not merged. When two outfits bring their own copy of the same texture, both use one of them.<br><br>
+      マテリアルの設定をすべて比べ、名前が違っても見た目が同じものを1つにします。そのあと、スロットもまとめられるようになります。見た目に影響しない違いは無視し、アニメーションで差し替えるマテリアルは統合しません。2つの衣装に同じテクスチャが別々に入っているときは、1枚を共有します。
     </td>
   </tr>
   <tr>
