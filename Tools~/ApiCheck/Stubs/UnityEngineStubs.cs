@@ -53,7 +53,7 @@ namespace UnityEngine
 
     [Flags]
     public enum HideFlags { None = 0, HideInHierarchy = 1, HideInInspector = 2, DontSaveInEditor = 4, NotEditable = 8, DontSaveInBuild = 16, DontUnloadUnusedAsset = 32, DontSave = 52, HideAndDontSave = 61 }
-    public enum TextureFormat { Alpha8 = 1, ARGB4444 = 2, RGB24 = 3, RGBA32 = 4, ARGB32 = 5, RGB565 = 7, R16 = 9, DXT1 = 10, DXT5 = 12, RFloat = 20, RGFloat = 19, BC4 = 26, BC5 = 27, BC6H = 24, BC7 = 25, DXT1Crunched = 28, DXT5Crunched = 29, PVRTC_RGB2 = 30, PVRTC_RGBA2 = 31, PVRTC_RGB4 = 32, PVRTC_RGBA4 = 33, ETC_RGB4 = 34, ETC2_RGB = 45, ETC2_RGBA8 = 47, ASTC_4x4 = 48, ASTC_5x5 = 49, ASTC_6x6 = 50, ASTC_8x8 = 51, ASTC_10x10 = 52, ASTC_12x12 = 53, ETC_RGB4Crunched = 64, ETC2_RGBA8Crunched = 65 }
+    public enum TextureFormat { Alpha8 = 1, ARGB4444 = 2, RGB24 = 3, RGBA32 = 4, ARGB32 = 5, RGB565 = 7, R16 = 9, DXT1 = 10, DXT5 = 12, RFloat = 18, RGFloat = 19, RGBAFloat = 20, BC4 = 26, BC5 = 27, BC6H = 24, BC7 = 25, DXT1Crunched = 28, DXT5Crunched = 29, PVRTC_RGB2 = 30, PVRTC_RGBA2 = 31, PVRTC_RGB4 = 32, PVRTC_RGBA4 = 33, ETC_RGB4 = 34, ETC2_RGB = 45, ETC2_RGBA8 = 47, ASTC_4x4 = 48, ASTC_5x5 = 49, ASTC_6x6 = 50, ASTC_8x8 = 51, ASTC_10x10 = 52, ASTC_12x12 = 53, R8 = 63, ETC_RGB4Crunched = 64, ETC2_RGBA8Crunched = 65 }
     public enum RenderTextureFormat { ARGB32 = 0, Depth = 1, ARGBHalf = 2, ARGBFloat = 11, RGFloat = 12, RFloat = 14, R8 = 16 }
     public enum RenderTextureReadWrite { Default = 0, Linear = 1, sRGB = 2 }
     public enum TextureWrapMode { Repeat = 0, Clamp = 1, Mirror = 2, MirrorOnce = 3 }
@@ -65,7 +65,7 @@ namespace UnityEngine
     public enum TextClipping { Overflow = 0, Clip = 1 }
     public enum FontStyle { Normal = 0, Bold = 1, Italic = 2, BoldAndItalic = 3 }
     public enum ScaleMode { StretchToFill = 0, ScaleAndCrop = 1, ScaleToFit = 2 }
-    public enum EventType { MouseDown = 0, MouseUp = 1, MouseMove = 2, MouseDrag = 3, KeyDown = 4, KeyUp = 5, ScrollWheel = 6, Repaint = 7, Layout = 8, DragUpdated = 9, DragPerform = 10, ContextClick = 16, DragExited = 15, MouseEnterWindow = 20, MouseLeaveWindow = 21 }
+    public enum EventType { MouseDown = 0, MouseUp = 1, MouseMove = 2, MouseDrag = 3, KeyDown = 4, KeyUp = 5, ScrollWheel = 6, Repaint = 7, Layout = 8, DragUpdated = 9, DragPerform = 10, Used = 12, ContextClick = 16, DragExited = 15, MouseEnterWindow = 20, MouseLeaveWindow = 21 }
     public enum KeyCode { None = 0, Escape = 27, Return = 13, KeypadEnter = 271, Space = 32, Delete = 127, Backspace = 8, UpArrow = 273, DownArrow = 274 }
     public enum HumanBodyBones { Hips = 0, LeftUpperLeg = 1, RightUpperLeg = 2, LeftLowerLeg = 3, RightLowerLeg = 4, LeftFoot = 5, RightFoot = 6, Spine = 7, Chest = 8, Neck = 9, Head = 10, LeftShoulder = 11, RightShoulder = 12, LeftUpperArm = 13, RightUpperArm = 14, LeftLowerArm = 15, RightLowerArm = 16, LeftHand = 17, RightHand = 18, UpperChest = 54, LastBone = 55 }
     public enum LightType { Spot = 0, Directional = 1, Point = 2, Area = 3 }
@@ -498,11 +498,13 @@ namespace UnityEngine
     }
 #endif
 
+#if !POKO_FUNCTIONAL
     public static class ImageConversion
     {
         public static bool LoadImage(this Texture2D tex, byte[] data, bool markNonReadable = false) => throw new NotSupportedException();
         public static byte[] EncodeToPNG(this Texture2D tex) => throw new NotSupportedException();
     }
+#endif
 
 #if !POKO_FUNCTIONAL
     public sealed class RenderTexture : Texture
@@ -798,11 +800,14 @@ namespace UnityEngine
         public static bool streamingMipmapsActive { get; set; }
     }
 
+#if !POKO_FUNCTIONAL
     public static class Resources
     {
         public static T Load<T>(string path) where T : Object => throw new NotSupportedException();
     }
+#endif
 
+#if !POKO_FUNCTIONAL
     public static class Graphics
     {
         public static void Blit(Texture source, RenderTexture dest) => throw new NotSupportedException();
@@ -813,12 +818,15 @@ namespace UnityEngine
         public static void SetRenderTarget(RenderTexture rt) => throw new NotSupportedException();
         public static void DrawMeshNow(Mesh mesh, Matrix4x4 matrix) => throw new NotSupportedException();
     }
+#endif
 
+#if !POKO_FUNCTIONAL
     public static class GL
     {
-        public static void Flush() { }
+        public static void Flush() => throw new NotSupportedException();
         public static void Clear(bool clearDepth, bool clearColor, Color backgroundColor) => throw new NotSupportedException();
     }
+#endif
 
 #if !POKO_FUNCTIONAL
     public static class JsonUtility
@@ -830,6 +838,7 @@ namespace UnityEngine
     }
 #endif
 
+#if !POKO_FUNCTIONAL
     public class GUIContent
     {
         public string text { get; set; }
@@ -951,12 +960,16 @@ namespace UnityEngine
         public EventType GetTypeForControl(int controlID) => throw new NotSupportedException();
         public void Use() => throw new NotSupportedException();
     }
+#endif
 
+#if !POKO_FUNCTIONAL
     public class AsyncOperation
     {
         public event Action<AsyncOperation> completed;
     }
+#endif
 
+#if !POKO_FUNCTIONAL
     public static class GUIUtility
     {
         public static string systemCopyBuffer { get; set; }
@@ -968,6 +981,7 @@ namespace UnityEngine
         public static Rect ScreenToGUIRect(Rect screenRect) => throw new NotSupportedException();
         public static void ExitGUI() => throw new NotSupportedException();
     }
+#endif
 }
 
 namespace UnityEngine.Animations { public interface IConstraint { } }
@@ -976,6 +990,7 @@ namespace UnityEngine.Profiling
 #if !POKO_FUNCTIONAL
     public static class Profiler { public static long GetTotalAllocatedMemoryLong() => throw new NotSupportedException(); }
 #endif
+#if !POKO_FUNCTIONAL
     public sealed class CustomSampler
     {
         public static CustomSampler Create(string name, bool collectGpuData = false) => throw new NotSupportedException();
@@ -983,6 +998,8 @@ namespace UnityEngine.Profiling
         public void End() => throw new NotSupportedException();
         public Recorder GetRecorder() => throw new NotSupportedException();
     }
+#endif
+#if !POKO_FUNCTIONAL
     public sealed class Recorder
     {
         public static Recorder Get(string samplerName) => throw new NotSupportedException();
@@ -992,6 +1009,7 @@ namespace UnityEngine.Profiling
         public bool isValid => throw new NotSupportedException();
         public int sampleBlockCount => throw new NotSupportedException();
     }
+#endif
 }
 
 namespace UnityEngine.Rendering
@@ -1013,6 +1031,7 @@ namespace UnityEngine.Rendering
     {
         public static AsyncGPUReadbackRequest Request(Texture src, int mipIndex, int x, int width, int y, int height, int z, int depth) => throw new NotSupportedException();
     }
+#if !POKO_FUNCTIONAL
     public sealed class CommandBuffer : IDisposable
     {
         public string name { get; set; }
@@ -1021,6 +1040,7 @@ namespace UnityEngine.Rendering
         public void EndSample(UnityEngine.Profiling.CustomSampler sampler) => throw new NotSupportedException();
         public void Dispose() => throw new NotSupportedException();
     }
+#endif
 }
 
 namespace UnityEngine.Experimental.Rendering
@@ -1045,8 +1065,11 @@ namespace UnityEngine.Experimental.Rendering
 
 namespace UnityEngine.Networking
 {
+#if !POKO_FUNCTIONAL
     public sealed class DownloadHandler { public string text => throw new NotSupportedException(); }
     public sealed class UnityWebRequestAsyncOperation : AsyncOperation { }
+#endif
+#if !POKO_FUNCTIONAL
     public sealed class UnityWebRequest : IDisposable
     {
         public enum Result { InProgress = 0, Success = 1, ConnectionError = 2, ProtocolError = 3, DataProcessingError = 4 }
@@ -1057,6 +1080,7 @@ namespace UnityEngine.Networking
         public UnityWebRequestAsyncOperation SendWebRequest() => throw new NotSupportedException();
         public void Dispose() => throw new NotSupportedException();
     }
+#endif
 }
 
 #if !POKO_FUNCTIONAL

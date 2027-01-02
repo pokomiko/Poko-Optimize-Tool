@@ -26,6 +26,10 @@ namespace PokoOptimizedTool.OfflineTests
         public TestGroupAttribute(string name) { Name = name ?? "General"; }
     }
 
+    /// <summary>A static method that puts back what tests of this assembly can change for each other. Runs before every test.</summary>
+    [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
+    public sealed class BeforeEachAttribute : Attribute { }
+
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = false)]
     public sealed class SkipAttribute : Attribute
     {
@@ -241,11 +245,13 @@ namespace PokoOptimizedTool.OfflineTests
             return results;
         }
 
-        public static TestRunSummary Run(IList<TestCase> tests, string filter, string group)
+        public static TestRunSummary Run(IList<TestCase> tests, string filter, string group, int part = 0, int parts = 1)
         {
+            var number = 0;
             var summary = new TestRunSummary { Discovered = tests.Count };
             var total = Stopwatch.StartNew();
             var failures = new List<TestOutcome>();
+            var before = typeof(TestRunner).Assembly.GetTypes().SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)).Where(m => m.IsDefined(typeof(BeforeEachAttribute), false)).ToArray();
 
             foreach (var test in tests)
             {
@@ -255,13 +261,16 @@ namespace PokoOptimizedTool.OfflineTests
                     continue;
                 }
                 if (!string.IsNullOrEmpty(filter) &&
-                    test.FullName.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0 &&
-                    test.Group.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0 &&
-                    test.Description.IndexOf(filter, StringComparison.OrdinalIgnoreCase) < 0)
+                    filter.Split('|').All(f => test.FullName.IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0 &&
+                    test.Group.IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0 &&
+                    test.Description.IndexOf(f, StringComparison.OrdinalIgnoreCase) < 0))
                 {
                     summary.Filtered++;
                     continue;
                 }
+
+                // another process runs the other ones
+                if (number++ % parts != part) continue;
 
                 if (test.SkipReason != null)
                 {
@@ -271,6 +280,7 @@ namespace PokoOptimizedTool.OfflineTests
                     continue;
                 }
 
+                foreach (var m in before) m.Invoke(null, null);
                 var sw = Stopwatch.StartNew();
                 object instance = test.Method.IsStatic ? null : Activator.CreateInstance(test.DeclaringType);
                 try

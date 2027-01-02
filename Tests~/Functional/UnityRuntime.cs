@@ -160,7 +160,7 @@ namespace UnityEngine
         }
 
         public static T[] FindObjectsByType<T>(FindObjectsInactive inactive, FindObjectsSortMode sort) where T : Object =>
-            SceneManager.Roots.SelectMany(g => g.GetComponentsInChildren(typeof(T), inactive == FindObjectsInactive.Include)).Cast<T>().ToArray();
+            SceneManager.Roots.Where(g => g).SelectMany(g => g.GetComponentsInChildren(typeof(T), inactive == FindObjectsInactive.Include)).Cast<T>().ToArray();
         public static T[] FindObjectsOfType<T>(bool includeInactive) where T : Object => FindObjectsByType<T>(includeInactive ? FindObjectsInactive.Include : FindObjectsInactive.Exclude, FindObjectsSortMode.None);
     }
 
@@ -334,62 +334,46 @@ namespace UnityEngine
         public FilterMode filterMode { get => m_FilterMode; set => m_FilterMode = value; }
         public int anisoLevel { get => m_Aniso; set => m_Aniso = value; }
         public float mipMapBias { get => m_MipBias; set => m_MipBias = value; }
-        public IntPtr GetNativeTexturePtr() => throw new NotSupportedException();
-    }
-
-    /// <summary>Only the size and the format. Pixels need a graphics card, so reading or writing them is not supported, except for what the <see cref="Camera"/> has drawn.</summary>
-    public sealed class Texture2D : Texture
-    {
-        internal TextureFormat m_TextureFormat;
-        public Texture2D(int width, int height) : this(width, height, TextureFormat.RGBA32, true) { }
-        public Texture2D(int width, int height, TextureFormat format, bool mipChain) : this(width, height, format, mipChain, false) { }
-        public Texture2D(int width, int height, TextureFormat format, bool mipChain, bool linear)
-        {
-            m_Width = width; m_Height = height; m_TextureFormat = format;
-            m_MipCount = mipChain ? 1 + (int)Math.Log2(Math.Max(width, height)) : 1;
-            m_Format = GraphicsFormatUtility.GetGraphicsFormat(format, !linear);
-        }
-        public Texture2D(int width, int height, GraphicsFormat format, TextureCreationFlags flags) => throw new NotSupportedException();
-        public TextureFormat format => m_TextureFormat;
-        public bool streamingMipmaps => false;
-        public int requestedMipmapLevel { get; set; }
-        public bool IsRequestedMipmapLevelLoaded() => true;
-        public void ClearRequestedMipmapLevel() { }
-        public static Texture2D whiteTexture => throw new NotSupportedException();
-        public static Texture2D CreateExternalTexture(int width, int height, TextureFormat format, bool mipChain, bool linear, IntPtr nativeTex) => throw new NotSupportedException();
-        public NativeArray<T> GetRawTextureData<T>() where T : struct => throw new NotSupportedException();
-        internal Color32[] Drawn;
-        public void ReadPixels(Rect source, int destX, int destY, bool recalculateMipMaps = true) => Drawn = (Color32[])(RenderTexture.active?.Pixels ?? throw new NotSupportedException()).Clone();
-        public void SetPixels32(Color32[] colors, int miplevel = 0) => throw new NotSupportedException();
-        public Color32[] GetPixels32(int miplevel = 0) => Drawn ?? throw new NotSupportedException();
-        public void SetPixelData<T>(NativeArray<T> data, int mipLevel, int sourceDataStartIndex = 0) where T : struct => throw new NotSupportedException();
-        public void SetPixelData<T>(T[] data, int mipLevel, int sourceDataStartIndex = 0) => throw new NotSupportedException();
-        public bool Reinitialize(int width, int height) => throw new NotSupportedException();
-        public void Apply(bool updateMipmaps = true, bool makeNoLongerReadable = false) => throw new NotSupportedException();
+        public IntPtr GetNativeTexturePtr() => this is Texture2D t ? Texture2D.Share(t) : throw new NotSupportedException();
     }
 
     /// <summary>A shader is its name and its list of properties, and the tests write both.</summary>
     public sealed class Shader : Object
     {
-        internal sealed class Property { public string Name; public ShaderPropertyType Type; public float Number; public Vector4 Value; public string[] Attributes = new string[0]; }
+        internal sealed class Property { public string Name; public ShaderPropertyType Type; public float Number; public Vector4 Value; public string[] Attributes = new string[0]; public string Description, Default = "white"; }
         [NonSerialized] internal readonly List<Property> Properties = new List<Property>();
         [NonSerialized] internal readonly List<string> Passes = new List<string> { "ForwardBase", "ShadowCaster" };
         [NonSerialized] internal int Queue = 2000;
 
+        // what Unity has read from the code: what is blended and compared, with the name of a setting where the material decides
+        internal struct Fixed { public string name; public float val; }
+        internal struct Blend { public Fixed destBlend; }
+        internal struct Stencil { public Fixed comp; }
+        internal struct TagList { public List<Material.Tag> tags; }
+        internal sealed class State { public Blend rtBlend0; public Stencil stencilOp = Always, stencilOpFront = Always, stencilOpBack = Always; public TagList m_Tags = new TagList { tags = new List<Material.Tag>() }; static readonly Stencil Always = new Stencil { comp = new Fixed { val = 8 } }; }
+        internal sealed class Pass { public string m_UseName = ""; public State m_State = new State(); }
+        internal sealed class SubShader { public List<Pass> m_Passes = new List<Pass>(); }
+        internal sealed class Parsed { public List<SubShader> m_SubShaders = new List<SubShader>(); }
+        internal Parsed m_ParsedForm = new Parsed();
+
         internal Shader With(string property, ShaderPropertyType type, float number = 0, Vector4 value = default) { Properties.Add(new Property { Name = property, Type = type, Number = number, Value = value }); return this; }
         internal Property Of(string name) => Properties.Find(p => p.Name == name);
 
+        static readonly List<string> Ids = new List<string>();
+        public static int PropertyToID(string name) { var i = Ids.IndexOf(name); if (i < 0) { i = Ids.Count; Ids.Add(name); } return i; }
+        internal static string NameOf(int id) => Ids[id];
+
         public bool isSupported => true;
-        /// <summary>There is no graphics card, so the shaders of the tool are not there either.</summary>
-        public static Shader Find(string name) => null;
+        /// <summary>Without a graphics card the shaders of the tool are not there either.</summary>
+        public static Shader Find(string name) => !GraphicsCard.On ? null : name == GraphicsCard.Tool ? GraphicsCard.Work : name == GraphicsCard.Plain.name ? GraphicsCard.Plain : null;
         public int GetPropertyCount() => Properties.Count;
         public int FindPropertyIndex(string name) => Properties.FindIndex(p => p.Name == name);
         public string GetPropertyName(int i) => Properties[i].Name;
-        public string GetPropertyDescription(int i) => Properties[i].Name;
+        public string GetPropertyDescription(int i) => Properties[i].Description ?? Properties[i].Name;
         public ShaderPropertyType GetPropertyType(int i) => Properties[i].Type;
         public ShaderPropertyFlags GetPropertyFlags(int i) => ShaderPropertyFlags.None;
         public string[] GetPropertyAttributes(int i) => Properties[i].Attributes;
-        public string GetPropertyTextureDefaultName(int i) => "white";
+        public string GetPropertyTextureDefaultName(int i) => Properties[i].Default;
         public ShaderTagId FindPassTagValue(int pass, ShaderTagId tag) => tag.name == "LightMode" ? new ShaderTagId(Passes[pass]) : default;
     }
 
@@ -423,17 +407,17 @@ namespace UnityEngine
         public MaterialGlobalIlluminationFlags globalIlluminationFlags { get => m_LightmapFlags; set => m_LightmapFlags = value; }
         public string[] shaderKeywords { get => m_ValidKeywords.ToArray(); set => m_ValidKeywords = value.ToList(); }
         public string[] GetTexturePropertyNames() => m_Shader.Properties.Where(p => p.Type == ShaderPropertyType.Texture).Select(p => p.Name).ToArray();
-        public int[] GetTexturePropertyNameIDs() => throw new NotSupportedException();
+        public int[] GetTexturePropertyNameIDs() => GetTexturePropertyNames().Select(Shader.PropertyToID).ToArray();
         ShaderPropertyType? Kind(string name) => m_Shader.Of(name)?.Type;
         public bool HasProperty(string name) => Kind(name) != null;
-        public bool HasProperty(int nameID) => throw new NotSupportedException();
+        public bool HasProperty(int nameID) => HasProperty(Shader.NameOf(nameID));
         public bool HasFloat(string name) => Kind(name) == ShaderPropertyType.Float || Kind(name) == ShaderPropertyType.Range;
         public bool HasInteger(string name) => Kind(name) == ShaderPropertyType.Int;
         static void Put<T>(List<T> list, Predicate<T> same, T value) { var i = list.FindIndex(same); if (i < 0) list.Add(value); else list[i] = value; }
         Slot At(string name) { var i = m_TexEnvs.FindIndex(t => t.first == name); return i < 0 ? new Slot { first = name, second = new Env { m_Scale = Vector2.one } } : m_TexEnvs[i]; }
         void Set(Slot s) => Put(m_TexEnvs, t => t.first == s.first, s);
         public Texture GetTexture(string name) => At(name).second.m_Texture;
-        public Texture GetTexture(int nameID) => throw new NotSupportedException();
+        public Texture GetTexture(int nameID) => GetTexture(Shader.NameOf(nameID));
         public void SetTexture(string name, Texture value) { var s = At(name); s.second.m_Texture = value; Set(s); }
         public Vector2 GetTextureScale(string name) => At(name).second.m_Scale;
         public Vector2 GetTextureOffset(string name) => At(name).second.m_Offset;
@@ -448,14 +432,15 @@ namespace UnityEngine
         public void SetVector(string name, Vector4 value) => Put(m_Colors, c => c.first == name, new Tint { first = name, second = value });
         public Color GetColor(string name) { var v = GetVector(name); return new Color(v.x, v.y, v.z, v.w); }
         public void SetColor(string name, Color value) => SetVector(name, value);
-        public void SetVectorArray(string name, Vector4[] values) => throw new NotSupportedException();
+        [NonSerialized] internal readonly Dictionary<string, Vector4[]> Arrays = new Dictionary<string, Vector4[]>();
+        public void SetVectorArray(string name, Vector4[] values) => Arrays[name] = values;
         public string GetTag(string tag, bool searchFallbacks, string defaultValue = "") => stringTagMap.Find(t => t.first == tag).second ?? defaultValue;
         public void SetOverrideTag(string tag, string val) => Put(stringTagMap, t => t.first == tag, new Tag { first = tag, second = val });
         public bool GetShaderPassEnabled(string passName) => !m_DisabledPasses.Contains(passName);
         public bool IsKeywordEnabled(string keyword) => m_ValidKeywords.Contains(keyword);
         public void EnableKeyword(string keyword) { if (!IsKeywordEnabled(keyword)) m_ValidKeywords.Add(keyword); }
         public void DisableKeyword(string keyword) => m_ValidKeywords.Remove(keyword);
-        public bool SetPass(int pass) => throw new NotSupportedException();
+        public bool SetPass(int pass) => GraphicsCard.Use(this, pass);
         public int passCount => m_Shader.Passes.Count;
     }
 
@@ -499,7 +484,24 @@ namespace UnityEngine
         public Color32[] colors32 { get => m_Colors.Select(c => (Color32)c).ToArray(); set { m_Colors = PerVertex(value.Select(c => (Color)c).ToArray()); m_SmallColors = true; } }
         public Matrix4x4[] bindposes { get => (Matrix4x4[])m_BindPose.Clone(); set => m_BindPose = (Matrix4x4[])value.Clone(); }
         public int bindposeCount => m_BindPose.Length;
-        public BoneWeight[] boneWeights { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        /// <summary>The four bones with the most weight of every vertex.</summary>
+        public BoneWeight[] boneWeights
+        {
+            get
+            {
+                var at = 0;
+                return m_BonesPerVertex.Select(n =>
+                {
+                    var w = m_Weights.Skip(at).Take(n).OrderByDescending(x => x.weight).Concat(new BoneWeight1[4]).Take(4).ToArray(); at += n;
+                    return new BoneWeight { boneIndex0 = w[0].boneIndex, weight0 = w[0].weight, boneIndex1 = w[1].boneIndex, weight1 = w[1].weight, boneIndex2 = w[2].boneIndex, weight2 = w[2].weight, boneIndex3 = w[3].boneIndex, weight3 = w[3].weight };
+                }).ToArray();
+            }
+            set
+            {
+                m_BonesPerVertex = Enumerable.Repeat((byte)4, value.Length).ToArray();
+                m_Weights = value.SelectMany(w => new[] { (w.boneIndex0, w.weight0), (w.boneIndex1, w.weight1), (w.boneIndex2, w.weight2), (w.boneIndex3, w.weight3) }).Select(x => new BoneWeight1 { boneIndex = x.Item1, weight = x.Item2 }).ToArray();
+            }
+        }
         public MeshTopology GetTopology(int submesh) => m_SubMeshes[submesh].Topology;
         public int[] GetIndices(int submesh) => (int[])m_SubMeshes[submesh].Indices.Clone();
         public int[] GetTriangles(int submesh) => GetIndices(submesh);
@@ -594,7 +596,16 @@ namespace UnityEngine
         public uint renderingLayerMask { get => m_RenderingLayerMask; set => m_RenderingLayerMask = value; }
         public int sortingLayerID { get => m_SortingLayerID; set => m_SortingLayerID = value; }
         public int sortingOrder { get => m_SortingOrder; set => m_SortingOrder = value; }
-        public Bounds bounds => throw new NotSupportedException();
+        public Bounds bounds
+        {
+            get
+            {
+                var s = this as SkinnedMeshRenderer; var at = s && s.rootBone ? s.rootBone : transform; var b = s ? s.localBounds : GetComponent<MeshFilter>().sharedMesh.bounds;
+                Vector3 Corner(int i) => at.TransformPoint(b.center + Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, (i >> 1 & 2) - 1)));
+                var all = new Bounds(Corner(0), Vector3.zero); for (var i = 1; i < 8; i++) all.Encapsulate(Corner(i));
+                return all;
+            }
+        }
         public Bounds localBounds { get => this is MeshRenderer ? GetComponent<MeshFilter>()?.sharedMesh?.bounds ?? default : m_AABB; set => m_AABB = value; }
     }
 
@@ -618,16 +629,16 @@ namespace UnityEngine
         void Check(int index) { if (!m_Mesh || index < 0 || index >= m_Mesh.blendShapeCount) throw new ArgumentOutOfRangeException(nameof(index), "Array index (" + index + ") is out of bounds (size=" + (m_Mesh ? m_Mesh.blendShapeCount : 0) + ")"); }
         public float GetBlendShapeWeight(int index) { Check(index); return index < m_BlendShapeWeights.Length ? m_BlendShapeWeights[index] : 0; }
         public void SetBlendShapeWeight(int index, float value) { Check(index); if (index >= m_BlendShapeWeights.Length) Array.Resize(ref m_BlendShapeWeights, index + 1); m_BlendShapeWeights[index] = value; }
-        /// <summary>The bones place the vertices. Without <paramref name="useScale"/> the result is relative to the position and rotation of the object.</summary>
+        /// <summary>The bones place the vertices. The result is relative to the position and rotation of the object, and with <paramref name="useScale"/> also to its scale.</summary>
         public void BakeMesh(Mesh mesh, bool useScale = false)
         {
-            if (useScale || m_Mesh.m_Shapes.Any(s => s.Frames.Count > 1)) throw new NotSupportedException();
+            if (m_Mesh.m_Shapes.Any(s => s.Frames.Count > 1)) throw new NotSupportedException();
             PokoFields.CopyAll(m_Mesh, mesh);
             mesh.m_Shapes = new List<Mesh.Shape>(); mesh.m_BindPose = new Matrix4x4[0]; mesh.m_BonesPerVertex = new byte[0]; mesh.m_Weights = new BoneWeight1[0];
             var vertices = m_Mesh.vertices;
             for (var i = 0; i < m_Mesh.blendShapeCount; i++)
                 for (var v = 0; v < vertices.Length; v++) vertices[v] += m_Mesh.m_Shapes[i].Frames[0].Vertices[v] * (GetBlendShapeWeight(i) / m_Mesh.m_Shapes[i].Frames[0].Weight);
-            var back = Matrix4x4.TRS(transform.position, transform.rotation, Vector3.one).inverse;
+            var back = Matrix4x4.TRS(transform.position, transform.rotation, useScale ? transform.lossyScale : Vector3.one).inverse;
             var place = m_Bones.Select((b, i) => i < m_Mesh.m_BindPose.Length ? back * b.localToWorldMatrix * m_Mesh.m_BindPose[i] : back).ToArray();
             for (int v = 0, at = 0; v < vertices.Length; v++)
             {
@@ -686,19 +697,22 @@ namespace UnityEngine
         public AnimatorCullingMode cullingMode { get => m_CullingMode; set => m_CullingMode = value; }
         public bool applyRootMotion { get => m_ApplyRootMotion; set => m_ApplyRootMotion = value; }
         public bool isHuman => m_Avatar && m_Avatar.isHuman;
-        public bool isInitialized => throw new NotSupportedException();
-        public AnimatorControllerParameter[] parameters => throw new NotSupportedException();
-        public Transform GetBoneTransform(HumanBodyBones bone) => throw new NotSupportedException();
-        public bool IsParameterControlledByCurve(string name) => throw new NotSupportedException();
-        public bool IsParameterControlledByCurve(int id) => throw new NotSupportedException();
-        public void SetBool(string name, bool value) => throw new NotSupportedException();
-        public void SetBool(int id, bool value) => throw new NotSupportedException();
-        public void SetFloat(string name, float value) => throw new NotSupportedException();
-        public void SetFloat(int id, float value) => throw new NotSupportedException();
-        public void SetInteger(string name, int value) => throw new NotSupportedException();
-        public void SetInteger(int id, int value) => throw new NotSupportedException();
-        public void Rebind() => throw new NotSupportedException();
-        public void Update(float deltaTime) => throw new NotSupportedException();
+        public bool isInitialized => true;
+        // it plays nothing. What an animator shows is worked out by TestAvatar
+        public AnimatorControllerParameter[] parameters => m_Controller is UnityEditor.Animations.AnimatorController c ? c.parameters : new AnimatorControllerParameter[0];
+        public Transform GetBoneTransform(HumanBodyBones bone) => m_Avatar.m_HumanDescription.human.Where(h => h.humanName == bone.ToString()).Select(h => GetComponentsInChildren<Transform>(true).FirstOrDefault(t => t.name == h.boneName)).FirstOrDefault();
+        public bool IsParameterControlledByCurve(string name) => false;
+        public bool IsParameterControlledByCurve(int id) => false;
+        public void SetBool(string name, bool value) { }
+        /// <summary>What the tool has set, by number.</summary>
+        internal static readonly Dictionary<int, float> Set = new Dictionary<int, float>();
+        public void SetBool(int id, bool value) => Set[id] = value ? 1 : 0;
+        public void SetFloat(string name, float value) { }
+        public void SetFloat(int id, float value) => Set[id] = value;
+        public void SetInteger(string name, int value) { }
+        public void SetInteger(int id, int value) => Set[id] = value;
+        public void Rebind() { }
+        public void Update(float deltaTime) { }
     }
 
     public sealed class AnimatorControllerParameter
@@ -727,12 +741,16 @@ namespace UnityEngine
         public static void LogWarning(object message) { }
         public static void LogWarning(object message, Object context) { }
         public static void LogError(object message) => throw new InvalidOperationException("LogError: " + message);
-        public static void LogException(Exception exception) => throw new InvalidOperationException("LogException", exception);
+        /// <summary>Errors that a test expects are collected here. Without it every one of them fails the test.</summary>
+        internal static List<Exception> Expected;
+        public static void LogException(Exception exception) { if (Expected == null) throw new InvalidOperationException("LogException: " + exception, exception); Expected.Add(exception); }
     }
 
     public static class Application
     {
-        public static bool isBatchMode => true;
+        /// <summary>A computer that only builds is never asked for updates.</summary>
+        internal static bool Batch = true;
+        public static bool isBatchMode => Batch;
         public static bool isPlaying => false;
         public static string dataPath => System.IO.Path.GetFullPath("Assets").Replace('\\', '/');
         public static string unityVersion => "2022.3.22f1";
@@ -743,20 +761,22 @@ namespace UnityEngine
     public static class SystemInfo
     {
         public static int systemMemorySize => 16384;
-        public static int graphicsMemorySize => 0;
+        public static int graphicsMemorySize => GraphicsCard.On ? 4096 : 0;
         public static string graphicsDeviceName => "Null Device";
-        public static GraphicsDeviceType graphicsDeviceType => throw new NotSupportedException();
+        public static GraphicsDeviceType graphicsDeviceType => GraphicsDeviceType.Direct3D11;
         public static bool supportsAsyncGPUReadback => false;
-        public static bool supportsGpuRecorder => false;
-        public static bool SupportsTextureFormat(TextureFormat format) => false;
-        public static bool SupportsRenderTextureFormat(RenderTextureFormat format) => false;
+        public static bool supportsGpuRecorder => GraphicsCard.On;
+        public static bool SupportsTextureFormat(TextureFormat format) => GraphicsCard.On;
+        public static bool SupportsRenderTextureFormat(RenderTextureFormat format) => GraphicsCard.On;
     }
 
     public static class JsonUtility
     {
         public static string ToJson(object obj) => ToJson(obj, false);
-        public static string ToJson(object obj, bool prettyPrint) => PokoFields.Text(obj);
-        public static T FromJson<T>(string json) => throw new NotSupportedException();
+        // the text only has to be different for different values, so what was written is found again by it
+        static readonly Dictionary<string, object> Written = new Dictionary<string, object>();
+        public static string ToJson(object obj, bool prettyPrint) { var text = obj.GetType().Name + " " + PokoFields.Text(obj); Written[text] = PokoFields.Copy(obj); return text; }
+        public static T FromJson<T>(string json) => Written.TryGetValue(json, out var o) && o is T ? (T)PokoFields.Copy(o) : throw new ArgumentException("JSON parse error");
         public static void FromJsonOverwrite(string json, object objectToOverwrite) => throw new NotSupportedException();
     }
 }
@@ -804,5 +824,33 @@ namespace UnityEngine.SceneManagement
         public static int sceneCount => 1;
         public static Scene GetSceneAt(int index) => Main;
         public static void MoveGameObjectToScene(GameObject go, Scene scene) => go.Place = scene;
+    }
+}
+
+namespace UnityEngine
+{
+    public class AsyncOperation { public event Action<AsyncOperation> completed; internal void Complete() => completed?.Invoke(this); }
+}
+
+namespace UnityEngine.Networking
+{
+    public sealed class DownloadHandler { public string text { get; internal set; } }
+    public sealed class UnityWebRequestAsyncOperation : AsyncOperation { }
+    /// <summary>Never goes anywhere. A test decides what comes back, and when.</summary>
+    public sealed class UnityWebRequest : IDisposable
+    {
+        public enum Result { InProgress = 0, Success = 1, ConnectionError = 2, ProtocolError = 3, DataProcessingError = 4 }
+        internal static readonly List<UnityWebRequest> Sent = new List<UnityWebRequest>();
+        readonly UnityWebRequestAsyncOperation _work = new UnityWebRequestAsyncOperation();
+        internal string Url;
+        internal bool Disposed;
+        public int timeout { get; set; }
+        public Result result { get; private set; }
+        public DownloadHandler downloadHandler { get; } = new DownloadHandler();
+        public static UnityWebRequest Get(string uri) => new UnityWebRequest { Url = uri };
+        public UnityWebRequestAsyncOperation SendWebRequest() { Sent.Add(this); return _work; }
+        /// <summary>Null stands for a computer without a connection.</summary>
+        internal void Answer(string text) { result = text != null ? Result.Success : Result.ConnectionError; downloadHandler.text = text; _work.Complete(); }
+        public void Dispose() => Disposed = true;
     }
 }

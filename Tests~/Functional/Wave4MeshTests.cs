@@ -117,6 +117,18 @@ namespace PokoOptimizedTool.FunctionalTests
             Assert.AreEqual(frames[0], frames[1], "frames of blendshapes");
         }
 
+        [Test("MergeMeshes: a join at the end of a build that was looked at is not built a second time when the picture had every shape")]
+        public void JoinAtTheEndIsBuiltOnce()
+        {
+            var frames = new[] { false, true }.Select(look =>
+            {
+                var a = new TestAvatar(); foreach (var n in new[] { "Shirt", "Hair" }) TestAvatar.Shape(a.Skinned(n, Colored(n, 0)), "Smile" + n, Vector3.up, 50); a.Settings.CheckLook = look;
+                a.ToggleShapes("Smile", "Shirt", "SmileShirt", "Hair", "SmileHair"); var before = Mesh.FramesWritten; a.Baked("MergeMeshes");
+                Assert.AreEqual(1, a.Count<SkinnedMeshRenderer>(), "meshes"); Assert.AreEqual(look ? 1 : 0, a.Report.LooksChecked, "looks"); return Mesh.FramesWritten - before;
+            }).ToArray();
+            Assert.AreEqual(frames[0], frames[1], "frames of blendshapes with and without a look");
+        }
+
         [Test("RemoveHiddenPolygons: skin that another shape pulls apart again stays")]
         public void OtherShapesCountForHiddenSkin()
         {

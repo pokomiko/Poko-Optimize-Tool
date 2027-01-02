@@ -316,8 +316,19 @@ namespace UnityEngine
         }
         public Vector4 GetColumn(int i) => new Vector4(this[0, i], this[1, i], this[2, i], this[3, i]);
         public float this[int index] { get => this[index % 4, index / 4]; set => this[index % 4, index / 4] = value; }
-        public Vector3 lossyScale => throw new NotSupportedException();
-        public Quaternion rotation => throw new NotSupportedException();
+        /// <summary>A mirrored matrix gets a negative width, like in Unity.</summary>
+        public Vector3 lossyScale => new Vector3(((Vector3)GetColumn(0)).magnitude * (determinant < 0 ? -1 : 1), ((Vector3)GetColumn(1)).magnitude, ((Vector3)GetColumn(2)).magnitude);
+        public Quaternion rotation
+        {
+            get
+            {
+                var s = lossyScale; double a = m00 / s.x, b = m11 / s.y, c = m22 / s.z;
+                double x = Math.Sqrt(Math.Max(0, 1 + a - b - c)) / 2, y = Math.Sqrt(Math.Max(0, 1 - a + b - c)) / 2, z = Math.Sqrt(Math.Max(0, 1 - a - b + c)) / 2, w = Math.Sqrt(Math.Max(0, 1 + a + b + c)) / 2;
+                double yz = m21 / s.y, zy = m12 / s.z, xz = m02 / s.z, zx = m20 / s.x, yx = m10 / s.x, xy = m01 / s.y;
+                if (w < .001) throw new NotSupportedException("half a turn");
+                return new Quaternion((float)(yz < zy ? -x : x), (float)(xz < zx ? -y : y), (float)(yx < xy ? -z : z), (float)w);
+            }
+        }
         public void SetColumn(int index, Vector4 column)
         {
             this[0, index] = column.x; this[1, index] = column.y; this[2, index] = column.z; this[3, index] = column.w;
@@ -510,46 +521,44 @@ namespace UnityEngine.Experimental.Rendering
 {
     public enum GraphicsFormat
     {
-        None = 0, R8G8B8A8_SRGB = 37, R8G8B8A8_UNorm = 39,
-        R32G32_SFloat = 53, R32G32B32A32_SFloat = 59,
+        None = 0, R8_UNorm = 1, R8G8B8A8_SRGB = 37, R8G8B8A8_UNorm = 39,
+        R32_SFloat = 49, R32G32_SFloat = 53, R16G16B16A16_SFloat = 57, R32G32B32A32_SFloat = 59,
         RGBA_DXT1_SRGB = 96, RGBA_DXT1_UNorm = 97,
         RGBA_DXT5_SRGB = 100, RGBA_DXT5_UNorm = 101,
         R_BC4_UNorm = 102, RG_BC5_UNorm = 104,
         RGB_BC6H_UFloat = 107,
         RGBA_BC7_SRGB = 109, RGBA_BC7_UNorm = 110,
+        RGB_ETC_UNorm = 111, RGB_ETC2_SRGB = 112, RGBA_ETC2_SRGB = 113, RGBA_ETC2_UNorm = 114,
         RGBA_ASTC4X4_SRGB = 115, RGBA_ASTC4X4_UNorm = 116,
         RGBA_ASTC5X5_SRGB = 117, RGBA_ASTC5X5_UNorm = 118,
+        RGBA_ASTC6X6_SRGB = 119, RGBA_ASTC6X6_UNorm = 120,
+        RGBA_ASTC8X8_SRGB = 121, RGBA_ASTC8X8_UNorm = 122,
+        RGBA_ASTC10X10_SRGB = 123, RGBA_ASTC10X10_UNorm = 124,
+        RGBA_ASTC12X12_SRGB = 125, RGBA_ASTC12X12_UNorm = 126,
     }
 
     public static class GraphicsFormatUtility
     {
-        public static bool IsSRGBFormat(GraphicsFormat f) =>
-            f == GraphicsFormat.R8G8B8A8_SRGB || f == GraphicsFormat.RGBA_DXT1_SRGB ||
-            f == GraphicsFormat.RGBA_DXT5_SRGB || f == GraphicsFormat.RGBA_BC7_SRGB ||
-            f == GraphicsFormat.RGBA_ASTC4X4_SRGB || f == GraphicsFormat.RGBA_ASTC5X5_SRGB;
+        /// <summary>Bytes and side of one block of every compressed format.</summary>
+        static (uint bytes, uint side) Block(GraphicsFormat f)
+        {
+            if (f == GraphicsFormat.RGBA_DXT1_SRGB || f == GraphicsFormat.RGBA_DXT1_UNorm || f == GraphicsFormat.R_BC4_UNorm || f == GraphicsFormat.RGB_ETC_UNorm || f == GraphicsFormat.RGB_ETC2_SRGB) return (8, 4);
+            if (f >= GraphicsFormat.RGBA_ASTC12X12_SRGB) return (16, 12);
+            if (f >= GraphicsFormat.RGBA_ASTC10X10_SRGB) return (16, 10);
+            if (f >= GraphicsFormat.RGBA_ASTC8X8_SRGB) return (16, 8);
+            if (f >= GraphicsFormat.RGBA_ASTC6X6_SRGB) return (16, 6);
+            if (f >= GraphicsFormat.RGBA_ASTC5X5_SRGB) return (16, 5);
+            return f >= GraphicsFormat.RGBA_DXT5_SRGB ? (16u, 4u) : (0u, 1u);
+        }
 
-        public static bool IsUNormFormat(GraphicsFormat f) =>
-            f == GraphicsFormat.R8G8B8A8_UNorm || f == GraphicsFormat.RGBA_DXT1_UNorm ||
-            f == GraphicsFormat.RGBA_DXT5_UNorm || f == GraphicsFormat.R_BC4_UNorm ||
-            f == GraphicsFormat.RG_BC5_UNorm || f == GraphicsFormat.RGBA_BC7_UNorm ||
-            f == GraphicsFormat.RGBA_ASTC4X4_UNorm || f == GraphicsFormat.RGBA_ASTC5X5_UNorm;
-
-        public static bool IsCompressedFormat(GraphicsFormat f) =>
-            f == GraphicsFormat.RGBA_DXT1_SRGB || f == GraphicsFormat.RGBA_DXT1_UNorm ||
-            f == GraphicsFormat.RGBA_DXT5_SRGB || f == GraphicsFormat.RGBA_DXT5_UNorm ||
-            f == GraphicsFormat.R_BC4_UNorm || f == GraphicsFormat.RG_BC5_UNorm ||
-            f == GraphicsFormat.RGB_BC6H_UFloat || f == GraphicsFormat.RGBA_BC7_SRGB ||
-            f == GraphicsFormat.RGBA_BC7_UNorm || f == GraphicsFormat.RGBA_ASTC4X4_SRGB ||
-            f == GraphicsFormat.RGBA_ASTC4X4_UNorm || f == GraphicsFormat.RGBA_ASTC5X5_SRGB ||
-            f == GraphicsFormat.RGBA_ASTC5X5_UNorm;
+        public static bool IsSRGBFormat(GraphicsFormat f) => f.ToString().EndsWith("_SRGB", StringComparison.Ordinal);
+        public static bool IsUNormFormat(GraphicsFormat f) => f.ToString().EndsWith("_UNorm", StringComparison.Ordinal);
+        public static bool IsCompressedFormat(GraphicsFormat f) => Block(f).bytes > 0;
+        public static bool IsASTCFormat(GraphicsFormat f) => f >= GraphicsFormat.RGBA_ASTC4X4_SRGB;
 
         public static bool IsCrunchFormat(TextureFormat f) =>
             f == TextureFormat.DXT1Crunched || f == TextureFormat.DXT5Crunched ||
             f == TextureFormat.ETC_RGB4Crunched || f == TextureFormat.ETC2_RGBA8Crunched;
-
-        public static bool IsASTCFormat(GraphicsFormat f) =>
-            f == GraphicsFormat.RGBA_ASTC4X4_SRGB || f == GraphicsFormat.RGBA_ASTC4X4_UNorm ||
-            f == GraphicsFormat.RGBA_ASTC5X5_SRGB || f == GraphicsFormat.RGBA_ASTC5X5_UNorm;
 
         public static GraphicsFormat GetGraphicsFormat(TextureFormat f, bool isSRGB) => f switch
         {
@@ -559,27 +568,26 @@ namespace UnityEngine.Experimental.Rendering
             TextureFormat.BC5 => GraphicsFormat.RG_BC5_UNorm,
             TextureFormat.BC6H => GraphicsFormat.RGB_BC6H_UFloat,
             TextureFormat.BC7 => isSRGB ? GraphicsFormat.RGBA_BC7_SRGB : GraphicsFormat.RGBA_BC7_UNorm,
+            TextureFormat.ETC_RGB4 or TextureFormat.ETC_RGB4Crunched => isSRGB ? GraphicsFormat.RGB_ETC2_SRGB : GraphicsFormat.RGB_ETC_UNorm,
+            TextureFormat.ETC2_RGBA8 or TextureFormat.ETC2_RGBA8Crunched => isSRGB ? GraphicsFormat.RGBA_ETC2_SRGB : GraphicsFormat.RGBA_ETC2_UNorm,
             TextureFormat.ASTC_4x4 => isSRGB ? GraphicsFormat.RGBA_ASTC4X4_SRGB : GraphicsFormat.RGBA_ASTC4X4_UNorm,
             TextureFormat.ASTC_5x5 => isSRGB ? GraphicsFormat.RGBA_ASTC5X5_SRGB : GraphicsFormat.RGBA_ASTC5X5_UNorm,
+            TextureFormat.ASTC_6x6 => isSRGB ? GraphicsFormat.RGBA_ASTC6X6_SRGB : GraphicsFormat.RGBA_ASTC6X6_UNorm,
+            TextureFormat.ASTC_8x8 => isSRGB ? GraphicsFormat.RGBA_ASTC8X8_SRGB : GraphicsFormat.RGBA_ASTC8X8_UNorm,
+            TextureFormat.ASTC_10x10 => isSRGB ? GraphicsFormat.RGBA_ASTC10X10_SRGB : GraphicsFormat.RGBA_ASTC10X10_UNorm,
+            TextureFormat.ASTC_12x12 => isSRGB ? GraphicsFormat.RGBA_ASTC12X12_SRGB : GraphicsFormat.RGBA_ASTC12X12_UNorm,
+            TextureFormat.RFloat => GraphicsFormat.R32_SFloat,
+            TextureFormat.RGFloat => GraphicsFormat.R32G32_SFloat,
+            TextureFormat.RGBAFloat => GraphicsFormat.R32G32B32A32_SFloat,
             _ => isSRGB ? GraphicsFormat.R8G8B8A8_SRGB : GraphicsFormat.R8G8B8A8_UNorm,
         };
 
-        public static uint GetBlockSize(GraphicsFormat f) => f switch
+        public static uint GetBlockSize(GraphicsFormat f)
         {
-            GraphicsFormat.RGBA_DXT1_SRGB or GraphicsFormat.RGBA_DXT1_UNorm or GraphicsFormat.R_BC4_UNorm => 8,
-            GraphicsFormat.RGBA_DXT5_SRGB or GraphicsFormat.RGBA_DXT5_UNorm or GraphicsFormat.RG_BC5_UNorm or
-            GraphicsFormat.RGB_BC6H_UFloat or GraphicsFormat.RGBA_BC7_SRGB or GraphicsFormat.RGBA_BC7_UNorm or
-            GraphicsFormat.RGBA_ASTC4X4_SRGB or GraphicsFormat.RGBA_ASTC4X4_UNorm or
-            GraphicsFormat.RGBA_ASTC5X5_SRGB or GraphicsFormat.RGBA_ASTC5X5_UNorm => 16,
-            _ => 4,
-        };
-
-        public static uint GetBlockWidth(GraphicsFormat f) => f switch
-        {
-            GraphicsFormat.RGBA_ASTC5X5_SRGB or GraphicsFormat.RGBA_ASTC5X5_UNorm => 5,
-            _ => IsCompressedFormat(f) ? 4u : 1u,
-        };
-
-        public static uint GetBlockHeight(GraphicsFormat f) => GetBlockWidth(f);
+            var b = Block(f).bytes;
+            return b > 0 ? b : f == GraphicsFormat.R8_UNorm ? 1 : f == GraphicsFormat.R32G32_SFloat || f == GraphicsFormat.R16G16B16A16_SFloat ? 8 : f == GraphicsFormat.R32G32B32A32_SFloat ? 16u : 4u;
+        }
+        public static uint GetBlockWidth(GraphicsFormat f) => Block(f).side;
+        public static uint GetBlockHeight(GraphicsFormat f) => Block(f).side;
     }
 }

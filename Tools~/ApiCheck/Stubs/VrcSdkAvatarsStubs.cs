@@ -7,10 +7,12 @@ using VRC.SDK3.Avatars.ScriptableObjects;
 namespace VRC
 {
     public enum ContentType { Avatar = 0, World = 1 }
+#if !POKO_FUNCTIONAL
     public static class ValidationHelpers
     {
         public static long GetAssetBundleSizeLimit(ContentType contentType, bool isMobile, bool isCompressed) => throw new NotSupportedException();
     }
+#endif
 }
 
 namespace VRC.SDKBase
@@ -151,10 +153,12 @@ namespace VRC.SDK3.Avatars.Components
 
 namespace VRC.SDKBase.Validation
 {
+#if !POKO_FUNCTIONAL
     public static class AvatarValidation
     {
         public static readonly string[] ShaderWhiteList = Array.Empty<string>();
     }
+#endif
 }
 
 namespace VRC.SDKBase.Validation.Performance
@@ -174,6 +178,7 @@ namespace VRC.SDKBase.Validation.Performance
 namespace VRC.SDKBase.Validation.Performance.Stats
 {
     public class AvatarPerformanceStatsLevelPhysBone { public int componentCount, transformCount, colliderCount, collisionCheckCount; }
+#if !POKO_FUNCTIONAL
     public class AvatarPerformanceStatsLevel : ScriptableObject
     {
         public int polyCount;
@@ -188,6 +193,7 @@ namespace VRC.SDKBase.Validation.Performance.Stats
         public static AvatarPerformanceStatsLevel GetStatLevelForRating(VRC.SDKBase.Validation.Performance.PerformanceRating rating, bool isMobile) => null;
         public static string GetPerformanceCategoryDisplayName(VRC.SDKBase.Validation.Performance.AvatarPerformanceCategory category) => throw new NotSupportedException();
     }
+#endif
 }
 
 namespace VRC.SDKBase.Editor
@@ -198,11 +204,13 @@ namespace VRC.SDKBase.Editor
         event EventHandler<string> OnSdkBuildSuccess;
     }
 
+#if !POKO_FUNCTIONAL
     public class VRCSdkControlPanel
     {
         public static UnityEngine.Object window => throw new NotSupportedException();
         public static bool TryGetBuilder<T>(out T builder) where T : class => throw new NotSupportedException();
     }
+#endif
 }
 
 namespace VRC.SDKBase.Editor.BuildPipeline

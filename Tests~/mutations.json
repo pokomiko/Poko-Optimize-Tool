@@ -1,0 +1,177 @@
+[
+  {
+    "name": "1.2.6: a number between two values mixes two outfits",
+    "file": "Editor/Animator/PokoAnimator.cs",
+    "old": "if (i + 1 < values.Length && motions[i] != motions[i + 1] && values[i + 1] - 1 > values[i])",
+    "new": "if (false)",
+    "tests": "EveryNumberLooksTheSame|MergesEqualBesideLimits|DressesByNumbers|OutfitsByNumbers"
+  },
+  {
+    "name": "1.2.6: a contact keeps its PhysBone apart",
+    "file": "Editor/Steps/PokoPhysBones.cs",
+    "old": " || OnlyFollows(c)))",
+    "new": "))",
+    "tests": "JoinsFollowedPhysBones"
+  },
+  {
+    "name": "1.2.6: the alpha shift of Poiyomi is ignored",
+    "file": "Editor/Textures/PokoShaders.cs",
+    "old": "(F(m, \"_Cutoff\", -1) - F(m, \"_AlphaMod\"))",
+    "new": "F(m, \"_Cutoff\", -1)",
+    "tests": "KnowsEdgeInPoiyomi|KeepsEdgesOfPoiyomi"
+  },
+  {
+    "name": "1.2.6: fur counts as a cut-out edge",
+    "file": "Editor/Textures/PokoShaders.cs",
+    "old": " || Is(m, \"Fur\") && animated != null",
+    "new": "",
+    "tests": "KnowsDitherInLilToon"
+  },
+  {
+    "name": "1.2.6: a join that was looked at is built twice",
+    "file": "Editor/Steps/PokoFinish.cs",
+    "old": "if (pictures && (used.Count < shapes.Count || Options.RemoveHiddenPolygons))",
+    "new": "if (pictures)",
+    "tests": "JoinAtTheEndIsBuiltOnce"
+  },
+  {
+    "name": "1.2.6: an EditorOnly object hides the real one",
+    "file": "Editor/Core/PokoUsage.cs",
+    "old": "if (!byPath.TryGetValue(p, out var twin) || PokoStats.EditorOnly(twin, root.transform) && !PokoStats.EditorOnly(t, root.transform)) byPath[p] = t;",
+    "new": "if (!byPath.ContainsKey(p)) byPath[p] = t;",
+    "tests": "EditorOnlyTwin|TakesNormalValuesFromTheRealObject|FindsTheTarget"
+  },
+  {
+    "name": "1.2.5: a mesh with an SPS or TPS shader is merged",
+    "file": "Editor/Steps/PokoMeshes.cs",
+    "old": "n.Contains(\"penetrat\") || n.Contains(\"orifice\") || ByNumber.Any(p => m.HasProperty(p) && m.GetTexture(p))",
+    "new": "false",
+    "tests": "KeepsVertexNumbers|SwappedMaterialsKeepVertexNumbers"
+  },
+  {
+    "name": "1.2.5: a shader that forbids batching is merged",
+    "file": "Editor/Steps/PokoMeshes.cs",
+    "old": "NeedsNumbers(m) || m.GetTag(\"DisableBatching\", false, \"False\") == \"True\";",
+    "new": "NeedsNumbers(m);",
+    "tests": "KeepsDeformingShadersApart"
+  },
+  {
+    "name": "1.2.5: hard pixels share an Atlas with soft ones",
+    "file": "Editor/Textures/PokoSheets.cs",
+    "old": "(x.filterMode == FilterMode.Point) != (y.filterMode == FilterMode.Point)",
+    "new": "false",
+    "tests": "KeepsPointTextures",
+    "also": [
+      {
+        "file": "Editor/Textures/PokoSheetPlan.cs",
+        "old": "if (plan.Misfits.Count > 0)\n            {\n                plan.Problem = \"textures with and without smoothing: \"",
+        "new": "plan.Misfits.Clear(); if (plan.Misfits.Count > 0)\n            {\n                plan.Problem = \"textures with and without smoothing: \""
+      }
+    ]
+  },
+  {
+    "name": "1.2.5: an additive layer does not keep the others",
+    "file": "Editor/Animator/PokoAnimator.cs",
+    "old": "if (layers.Any(l => l.blendingMode == AnimatorLayerBlendingMode.Additive)) remove.Clear();",
+    "new": "",
+    "tests": "KeepsLayersBesideAdditiveOnes"
+  },
+  {
+    "name": "1.2.5: levels with coverage are made again from the file",
+    "file": "Editor/Textures/PokoDetail.cs",
+    "old": "i && (i.mipMapsPreserveCoverage || i.fadeout)",
+    "new": "i && false",
+    "tests": "KeepsLevelsWithCoverage"
+  },
+  {
+    "name": "1.2.4: lilToon with and without AudioLink are equal",
+    "file": "Editor/Textures/PokoShaders.cs",
+    "old": "AudioLinkWorks(a, null) == AudioLinkWorks(b, null) && ",
+    "new": "",
+    "tests": "TellsAudioLinkApart"
+  },
+  {
+    "name": "1.2.3: Thai loses the base letter below a tone mark",
+    "file": "Editor/UI/PokoThai.cs",
+    "old": "else if (!Below(c)) {",
+    "new": "else {",
+    "tests": "V123_ThaiTallConsonantWithLowerVowel"
+  },
+  {
+    "name": "1.2.2: a synced layer does not keep the others",
+    "file": "Editor/Animator/PokoAnimator.cs",
+    "old": "if (layers.Any(l => l.syncedLayerIndex >= 0)) return false;",
+    "new": "",
+    "tests": "KeepsSyncedLayers"
+  },
+  {
+    "name": "1.2.1: PhysBones go over the limit of Quest",
+    "file": "Editor/Steps/PokoPhysBones.cs",
+    "old": "if (!PokoPixels.Mobile && !PokoQuest.Is(_o.Root)) return int.MaxValue;",
+    "new": "return int.MaxValue;",
+    "tests": "StopsAtTheQuestLimit"
+  },
+  {
+    "name": "1.2.0: a blendshape above its maximum gets stronger",
+    "file": "Editor/Steps/PokoMeshBuilder.cs",
+    "old": "Mathf.Clamp(weight, Mathf.Min(0, mesh.GetBlendShapeFrameWeight(shape, 0)), Mathf.Max(0, mesh.GetBlendShapeFrameWeight(shape, mesh.GetBlendShapeFrameCount(shape) - 1)));",
+    "new": "weight;",
+    "tests": "V120_BlendShapeWeightClampedToFrames"
+  },
+  {
+    "name": "1.2.0: the face is merged while MMD is kept",
+    "file": "Editor/Steps/PokoFinish.cs",
+    "old": "o.Settings.KeepMmd && r.name == \"Body\"",
+    "new": "false && r.name == \"Body\"",
+    "tests": "KeepsTheFace|KeepsDanceNamesFree"
+  },
+  {
+    "name": "1.2.0: a mesh that is always hidden is merged",
+    "file": "Editor/Steps/PokoFinish.cs",
+    "old": "                    if (on == \"\") return null;\n                    shown.Add(on);",
+    "new": "                    shown.Add(on);",
+    "tests": "KeepsHiddenMeshesApart"
+  },
+  {
+    "name": "1.2.0: an animation finds the second of two objects",
+    "file": "Editor/Core/PokoUsage.cs",
+    "old": "Twins(t).FirstOrDefault(x => x) is Transform first ? first == t : true;",
+    "new": "true;",
+    "tests": "Twin|KeepsSecondOutfitOfTheSameNameVisible"
+  },
+  {
+    "name": "1.1.3: the number in a Layer Control does not follow",
+    "file": "Editor/Animator/PokoAnimator.cs",
+    "old": "b.layer = index[b.layer];",
+    "new": "{ }",
+    "tests": "KeepsFadedLayers"
+  },
+  {
+    "name": "1.1.0: a clone saves what the user has not saved",
+    "file": "Editor/Core/PokoStore.cs",
+    "old": "AssetDatabase.SaveAssetIfDirty(o);",
+    "new": "{ AssetDatabase.SaveAssetIfDirty(o); foreach (var r in Object.FindObjectsOfType<Renderer>(true)) foreach (var m in r.sharedMaterials) AssetDatabase.SaveAssetIfDirty(m); }",
+    "tests": "SavesOnlyItsOwnFiles"
+  },
+  {
+    "name": "1.1.0: work without an end goes on",
+    "file": "Editor/Core/PokoLimit.cs",
+    "old": "if ((++_calls & 7) != 0 || _off) return;",
+    "new": "return;",
+    "tests": "LeavesOutWhatTakesTooLong|LimitChecksTimeoutAndNoneBypass"
+  },
+  {
+    "name": "1.1.0: a clone comes back from Undo without files",
+    "file": "Editor/Core/PokoFiles.cs",
+    "old": "Undo.undoRedoPerformed += DropEmpty;",
+    "new": "Undo.undoRedoPerformed += () => { };",
+    "tests": "DropsClonesWithoutFiles"
+  },
+  {
+    "name": "The comparison of pictures never finds anything",
+    "file": "Editor/Textures/PokoLook.cs",
+    "old": "const float Limit = 6f;",
+    "new": "const float Limit = 999f;",
+    "tests": "SeesMovedPatterns|TakesBack|KeepsOrderOfSeeThroughClothes|JoinsAroundAMisfit"
+  }
+]

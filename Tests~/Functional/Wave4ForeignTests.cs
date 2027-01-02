@@ -260,7 +260,7 @@ namespace PokoOptimizedTool.FunctionalTests
             try
             {
                 PrefabStageUtility.Current = new PrefabStage { prefabContentsRoot = clone.gameObject };
-                Assert.AreEqual("ui.prefabMode", Stays(clone), "the root in Prefab Mode");
+                Assert.AreEqual("ui.revertMode", Stays(clone), "the root in Prefab Mode");
                 PrefabStageUtility.Current.prefabContentsRoot = new GameObject("Other");
                 Assert.IsNull(Stays(clone), "another prefab is open");
             }

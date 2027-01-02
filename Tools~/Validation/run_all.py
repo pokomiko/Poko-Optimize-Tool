@@ -25,6 +25,7 @@ def main():
     parser.add_argument("--build-packages", action="store_true", help="Also build and verify dist/ packages")
     parser.add_argument("--out-dir", default="dist", help="Package output directory when --build-packages is set")
     parser.add_argument("--results-dir", default="test-results", help="Test results output directory")
+    parser.add_argument("--mutations", action="store_true", help="Also put old mistakes back and expect the tests to fail (some minutes)")
     parser.add_argument("--no-restore", action="store_true", help="Pass --no-restore to dotnet commands")
     args = parser.parse_args()
 
@@ -46,6 +47,7 @@ def main():
                 "-c", "Release", *nr, "--",
                 "--json", os.path.join(args.results_dir, "offline-tests.json"),
                 "--junit", os.path.join(args.results_dir, "offline-tests.xml"),
+                "--reach", os.path.join(args.results_dir, "offline-reach.txt"),
             ],
         ),
         (
@@ -53,8 +55,19 @@ def main():
             [
                 "dotnet", "run", "--project", "Tests~/Functional/PokoOptimizedTool.FunctionalTests.csproj",
                 "-c", "Release", *nr, "--",
+                "--parallel", "0",
                 "--json", os.path.join(args.results_dir, "functional-tests.json"),
                 "--junit", os.path.join(args.results_dir, "functional-tests.xml"),
+                "--reach", os.path.join(args.results_dir, "functional-reach.txt"),
+            ],
+        ),
+        (
+            "Every function is called by a test",
+            [
+                py, "Tools~/Validation/check_reach.py",
+                "--reach", os.path.join(args.results_dir, "offline-reach.txt"),
+                "--reach", os.path.join(args.results_dir, "functional-reach.txt"),
+                "--json", os.path.join(args.results_dir, "reach.json"),
             ],
         ),
         (
@@ -64,7 +77,11 @@ def main():
                 "--json", os.path.join(args.results_dir, "vpm-tests.json"),
             ],
         ),
+        ("Tests of the validation scripts", [py, "Tests~/Offline/test_validation_scripts.py"]),
     ]
+
+    if args.mutations:
+        steps.append(("Old mistakes are found again", [py, "Tools~/Validation/run_mutations.py", "--json", os.path.join(args.results_dir, "mutations.json")]))
 
     if args.build_packages:
         steps.append(("Build and validate release packages", [py, "Tools~/Build/build_packages.py", "--repo", ".", "--out-dir", args.out_dir]))

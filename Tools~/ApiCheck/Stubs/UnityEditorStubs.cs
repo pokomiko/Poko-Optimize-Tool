@@ -23,6 +23,7 @@ namespace UnityEditor
     public enum MessageType { None = 0, Info = 1, Warning = 2, Error = 3 }
     public enum PlayModeStateChange { EnteredEditMode = 0, ExitingEditMode = 1, EnteredPlayMode = 2, ExitingPlayMode = 3 }
 
+#if !POKO_FUNCTIONAL
     public class Editor : ScriptableObject
     {
         public Object target => throw new NotSupportedException();
@@ -46,6 +47,7 @@ namespace UnityEditor
         public void Repaint() => throw new NotSupportedException();
         public void Focus() => throw new NotSupportedException();
     }
+#endif
 
 #if !POKO_FUNCTIONAL
     public static class EditorApplication
@@ -69,6 +71,7 @@ namespace UnityEditor
         public static event Action afterAssemblyReload;
     }
 
+#if !POKO_FUNCTIONAL
     public static class PlayerSettings { public static ColorSpace colorSpace => throw new NotSupportedException(); }
 
     public sealed class SceneView : EditorWindow
@@ -76,7 +79,8 @@ namespace UnityEditor
         public static SceneView lastActiveSceneView => throw new NotSupportedException();
         public void FrameSelected() => throw new NotSupportedException();
     }
-
+#endif
+#if !POKO_FUNCTIONAL
     public static class AssetPreview
     {
         public static void SetPreviewTextureCacheSize(int size) => throw new NotSupportedException();
@@ -84,7 +88,9 @@ namespace UnityEditor
         public static Texture2D GetMiniThumbnail(Object obj) => throw new NotSupportedException();
         public static bool IsLoadingAssetPreview(int instanceID) => throw new NotSupportedException();
     }
+#endif
 
+#if !POKO_FUNCTIONAL
     public sealed class GenericMenu
     {
         public delegate void MenuFunction();
@@ -93,6 +99,7 @@ namespace UnityEditor
         public void AddSeparator(string path) => throw new NotSupportedException();
         public void ShowAsContext() => throw new NotSupportedException();
     }
+#endif
 
 #if !POKO_FUNCTIONAL
     public static class EditorUserBuildSettings { public static BuildTarget activeBuildTarget => throw new NotSupportedException(); }
@@ -251,12 +258,13 @@ namespace UnityEditor
     }
 #endif
 
+#if !POKO_FUNCTIONAL
     public static class Undo
     {
         public delegate void UndoRedoCallback();
         public static UndoRedoCallback undoRedoPerformed;
-        public static void ClearUndo(Object identifier) { }
-        public static void RegisterCreatedObjectUndo(Object objectToUndo, string name) { }
+        public static void ClearUndo(Object identifier) => throw new NotSupportedException();
+        public static void RegisterCreatedObjectUndo(Object objectToUndo, string name) => throw new NotSupportedException();
         public static void RecordObject(Object objectToUndo, string name) => throw new NotSupportedException();
         public static T AddComponent<T>(GameObject gameObject) where T : Component => throw new NotSupportedException();
         public static void DestroyObjectImmediate(Object objectToUndo) => throw new NotSupportedException();
@@ -268,6 +276,7 @@ namespace UnityEditor
         public static bool IsPartOfAnyPrefab(Object componentOrGameObject) => throw new NotSupportedException();
         public static void RecordPrefabInstancePropertyModifications(Object targetObject) => throw new NotSupportedException();
     }
+#endif
 
     public static class Selection
     {
@@ -276,13 +285,16 @@ namespace UnityEditor
         public static Object[] objects { get; set; }
     }
 
+#if !POKO_FUNCTIONAL
     public static class DragAndDrop
     {
         public static Object[] objectReferences { get; set; }
         public static DragAndDropVisualMode visualMode { get; set; }
         public static void AcceptDrag() => throw new NotSupportedException();
     }
+#endif
 
+#if !POKO_FUNCTIONAL
     public sealed class SceneVisibilityManager
     {
         public static SceneVisibilityManager instance => throw new NotSupportedException();
@@ -290,7 +302,9 @@ namespace UnityEditor
         public void Hide(GameObject gameObject, bool includeDescendants) => throw new NotSupportedException();
         public bool IsHidden(GameObject gameObject, bool includeDescendants) => throw new NotSupportedException();
     }
+#endif
 
+#if !POKO_FUNCTIONAL
     public static class EditorGUI
     {
         public sealed class DisabledScope : IDisposable { public DisabledScope(bool disabled) { } public void Dispose() { } }
@@ -302,12 +316,14 @@ namespace UnityEditor
         public static void BeginChangeCheck() => throw new NotSupportedException();
         public static bool EndChangeCheck() => throw new NotSupportedException();
     }
+#endif
 
     public static class ShaderUtil
     {
         public static bool allowAsyncCompilation { get; set; }
     }
 
+#if !POKO_FUNCTIONAL
     public static class EditorGUILayout
     {
         public sealed class ScrollViewScope : IDisposable
@@ -331,7 +347,9 @@ namespace UnityEditor
         public static void BeginChangeCheck() => throw new NotSupportedException();
         public static bool EndChangeCheck() => throw new NotSupportedException();
     }
+#endif
 
+#if !POKO_FUNCTIONAL
     public static class EditorGUIUtility
     {
         public static bool isProSkin => throw new NotSupportedException();
@@ -344,7 +362,9 @@ namespace UnityEditor
         public static GUIContent ObjectContent(Object obj, Type type) => throw new NotSupportedException();
         public static Texture2D FindTexture(string name) => throw new NotSupportedException();
     }
+#endif
 
+#if !POKO_FUNCTIONAL
     public static class EditorStyles
     {
         public static GUIStyle label => throw new NotSupportedException();
@@ -355,6 +375,7 @@ namespace UnityEditor
         public static GUIStyle foldout => throw new NotSupportedException();
         public static GUIStyle toolbarSearchField => throw new NotSupportedException();
     }
+#endif
 }
 
 #if !POKO_FUNCTIONAL
@@ -369,19 +390,18 @@ namespace UnityEditor.Compilation
 
 namespace UnityEditor.SceneManagement
 {
+#if !POKO_FUNCTIONAL
     public sealed class PrefabStage : ScriptableObject
     {
-        public GameObject prefabContentsRoot { get; internal set; }
+        public GameObject prefabContentsRoot => throw new NotSupportedException();
         public string assetPath => throw new NotSupportedException();
     }
 
     public static class PrefabStageUtility
     {
-        internal static PrefabStage Current;
-        public static PrefabStage GetCurrentPrefabStage() => Current;
+        public static PrefabStage GetCurrentPrefabStage() => throw new NotSupportedException();
     }
 
-#if !POKO_FUNCTIONAL
     public static class EditorSceneManager
     {
         public static Scene NewPreviewScene() => throw new NotSupportedException();
@@ -395,6 +415,7 @@ namespace UnityEditor.SceneManagement
 
 namespace UnityEditor.PackageManager
 {
+#if !POKO_FUNCTIONAL
     public sealed class PackageInfo
     {
         public string version { get; }
@@ -403,14 +424,17 @@ namespace UnityEditor.PackageManager
         public static PackageInfo FindForAssembly(System.Reflection.Assembly assembly) => throw new NotSupportedException();
         public static PackageInfo[] GetAllRegisteredPackages() => throw new NotSupportedException();
     }
+#endif
 }
 
 namespace UnityEditorInternal
 {
+#if !POKO_FUNCTIONAL
     public static class InternalEditorUtility
     {
         public static void RepaintAllViews() => throw new NotSupportedException();
     }
+#endif
 }
 
 #if !POKO_FUNCTIONAL

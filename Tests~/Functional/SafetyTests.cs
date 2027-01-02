@@ -21,11 +21,11 @@ namespace PokoOptimizedTool.FunctionalTests
         static readonly string Place = PokoInfo.Generated;
 
         /// <summary>A project on the disk with one folder of files for every name.</summary>
-        static void Project(string[] names, Action<Dictionary<string, string[]>> test)
+        internal static void Project(string[] names, Action<Dictionary<string, string[]>> test)
         {
             var back = Directory.GetCurrentDirectory();
             var at = Path.Combine(Path.GetTempPath(), "poko-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(at);
+            Directory.CreateDirectory(at + "/Assets");
             Directory.SetCurrentDirectory(at);
             try
             {

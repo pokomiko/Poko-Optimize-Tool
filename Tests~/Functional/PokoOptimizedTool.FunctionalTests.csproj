@@ -15,13 +15,16 @@
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <DefineConstants>$(DefineConstants);POKO_FUNCTIONAL</DefineConstants>
     <Deterministic>true</Deterministic>
+    <!-- with optimization .NET puts short functions into their callers, and then the list of called functions (Reach.cs) depends on the speed of the computer -->
+    <Optimize>false</Optimize>
+    <DebugType>portable</DebugType>
     <NoWarn>CS0067;CS0169;CS0649;CS1591</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
     <Compile Include="*.cs" />
     <Compile Include="..\Shared\**\*.cs" />
-    <Compile Include="..\Offline\TestFramework.cs;..\Offline\Program.cs" LinkBase="Framework" />
+    <Compile Include="..\Offline\TestFramework.cs;..\Offline\Program.cs;..\Offline\Reach.cs;..\Offline\Processes.cs" LinkBase="Framework" />
     <Compile Include="..\..\Tools~\ApiCheck\Stubs\*.cs" Exclude="..\..\Tools~\ApiCheck\Stubs\NdmfStubs.cs" LinkBase="Stubs" />
     <Compile Include="..\..\Runtime\**\*.cs" LinkBase="Prod\Runtime" />
     <Compile Include="..\..\Editor\**\*.cs" Exclude="..\..\Editor\Ndmf\**\*.cs" LinkBase="Prod\Editor" />

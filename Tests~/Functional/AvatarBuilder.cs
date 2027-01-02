@@ -36,6 +36,7 @@ namespace PokoOptimizedTool.FunctionalTests
 
         public TestAvatar()
         {
+            GraphicsCard.On = false;
             UnityEngine.SceneManagement.SceneManager.Roots.Clear();
             UnityEngine.SceneManagement.SceneManager.Roots.Add(Root);
             Descriptor = Root.AddComponent<VRCAvatarDescriptor>();
@@ -150,7 +151,7 @@ namespace PokoOptimizedTool.FunctionalTests
             return machine;
         }
 
-        public void AddParameter(string name) => Fx.parameters = Fx.parameters.Append(new AnimatorControllerParameter { name = name, type = AnimatorControllerParameterType.Bool }).ToArray();
+        public void AddParameter(string name, AnimatorControllerParameterType type = AnimatorControllerParameterType.Bool, float value = 0) => Fx.parameters = Fx.parameters.Append(new AnimatorControllerParameter { name = name, type = type, defaultFloat = value }).ToArray();
 
         /// <summary>A layer that switches between two clips, and the looks to check for it.</summary>
         public void Toggle(string parameter, AnimationClip off, AnimationClip on)
@@ -161,6 +162,12 @@ namespace PokoOptimizedTool.FunctionalTests
             b.transitions = new[] { new AnimatorStateTransition { destinationState = a, conditions = new[] { new AnimatorCondition { mode = AnimatorConditionMode.IfNot, parameter = parameter } } } };
             AddLayer(parameter, a, b);
             foreach (var look in Looks.ToArray()) Looks.Add(new Dictionary<string, float>(look) { [parameter] = 1 });
+        }
+        /// <summary>A toggle that moves shapes between 0 and 100, given as mesh and shape in turns.</summary>
+        public void ToggleShapes(string parameter, params string[] shapes)
+        {
+            (string, Type, string, float)[] At(float v) => Enumerable.Range(0, shapes.Length / 2).Select(i => (shapes[i * 2], typeof(SkinnedMeshRenderer), "blendShape." + shapes[i * 2 + 1], v)).ToArray();
+            Toggle(parameter, Clip(parameter + " off", At(0)), Clip(parameter + " on", At(100)));
         }
         public void ToggleObject(string parameter, params string[] paths) =>
             Toggle(parameter, Clip(parameter + " off", paths.Select(p => (p, typeof(GameObject), "m_IsActive", 0f)).ToArray()), Clip(parameter + " on", paths.Select(p => (p, typeof(GameObject), "m_IsActive", 1f)).ToArray()));
@@ -202,7 +209,7 @@ namespace PokoOptimizedTool.FunctionalTests
         /// Every triangle that can be seen, with the place, normal and UV of its corners, the side it can be seen from and the look of its material. The body is posed, so wrong bones
         /// and bind poses show up, and the FX animator is played with the given parameters.
         /// </summary>
-        string[] Picture(Dictionary<string, float> parameters)
+        internal string[] Picture(Dictionary<string, float> parameters)
         {
             var copy = Object.Instantiate(Root);
             try

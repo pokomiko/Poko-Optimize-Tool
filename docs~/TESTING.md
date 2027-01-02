@@ -20,6 +20,11 @@ python3 Tools~/Validation/run_all.py
 python3 Tools~/Validation/run_all.py --build-packages
 ```
 
+```bash
+# Also put old mistakes back and expect the tests to fail (some minutes)
+python3 Tools~/Validation/run_all.py --mutations
+```
+
 Useful standalone commands:
 
 ```bash
@@ -31,6 +36,7 @@ dotnet build Tools~/ApiCheck/PokoApiCheck.Ndmf.csproj -c Release
 dotnet run --project Tests~/Offline/PokoOptimizedTool.OfflineTests.csproj -c Release -- --group Regression
 dotnet run --project Tests~/Functional/PokoOptimizedTool.FunctionalTests.csproj -c Release
 python3 Tests~/Offline/test_vpm_listing.py
+python3 Tests~/Offline/test_validation_scripts.py
 ```
 
 ## What Offline Checks Cover
@@ -51,10 +57,21 @@ python3 Tests~/Offline/test_vpm_listing.py
 4. **Functional tests of the optimizer** (`Tests~/Functional/`)
    - Runs the real `PokoOptimizer` with every production file except the NDMF plugin on avatars built in memory, with at least one test for every `PokoOptions` field, all presets, exclusions, `KeepMmd` and the recovery from a failed step.
    - After every run it compares all visible triangles (posed, and for each toggle) and checks that no asset of the project was changed.
-   - Needs no graphics card. Texture packing, format changes, fitting and shrinking are only tested for stepping back without one. See `Tests~/README.md` for the limits.
+   - Packs, shrinks and compresses textures with real pixels on an imitated graphics card, which is compared with numbers of a real one, and checks that the surfaces keep their colors.
+   - Draws the whole window in every language, clicks every button, makes clones and single outfits, runs uploads without NDMF and the benchmark.
+   - Makes random avatars with fixed seeds. See `Tests~/README.md` for all of this and for the limits.
 5. **VPM listing and release automation tests** (`Tests~/Offline/test_vpm_listing.py`)
    - Exercises `index.json` updates against a local copy of `upstream/gh-pages:index.json` (with a synthetic fallback for shallow clones).
    - Verifies minimal raw JSON diffs, historical version/checksum preservation, unknown metadata and unrelated packages, SemVer out-of-order insertion, idempotent reruns, conflict rejection, invalid inputs, local bare-repo concurrent push retries, localhost HTTP stale/retry/corruption checks, mocked GitHub Pages build API states, idempotent release handling, and release recovery.
+
+6. **Checks of the tests themselves**
+   - `docs~/BUGS.md` lists every fix of the changelog with its test. `BugListTests` fails when a fix is missing there or a named test does not exist.
+   - `Tools~/Validation/check_reach.py` fails when a function of the tool is called by no test and has no reason in `Tests~/not-called.txt`.
+   - `Tools~/Validation/run_mutations.py` puts old mistakes back and fails when no test notices them.
+
+## Deep Tests
+
+`.github/workflows/deep-tests.yml` runs once a week and by hand (**Actions -> Deep tests -> Run workflow**). It makes 40 times as many random avatars as CI, with other numbers in every run, and puts all old mistakes back. A failure of it does not block a release, but it is a mistake in the tool or in the tests: run the seed it names again as described in `Tests~/README.md`.
 
 ## What Offline Checks Do Not Replace
 
@@ -62,10 +79,10 @@ Offline checks verify pure C# behavior, the optimizer on an in-memory stand-in f
 archive/metadata invariants, and compilation against minimal API stubs. They **do not** verify:
 
 - Real Unity Editor compilation against official Unity 2022.3 assemblies.
-- Unity runtime behavior (`AssetDatabase`, `SerializedObject`, `Undo`/`Redo`, scene hierarchy mutations, material/shader compilation, EditorWindow IMGUI rendering).
+- The real behavior of Unity where the imitation differs from it, shader compilation, and how the window looks.
 - Real VRChat SDK avatar validation, upload hooks, PhysBone behavior, or Quest build limits inside Unity.
 - Real Modular Avatar, VRCFury, or NDMF pass execution and visual output.
-- Visual rendering equivalence or GPU shader output.
+- How the real shaders draw the avatar.
 
 When updating Unity, VRChat SDK, or NDMF APIs in production code, update only the
 minimal matching signatures in `Tools~/ApiCheck/Stubs/` (see `Tools~/ApiCheck/README.md`)
@@ -76,6 +93,7 @@ belong in `Tests~/Functional/`.
 
 Every CI run writes a GitHub Actions Job Summary and uploads `test-results/` for 14 days:
 
+- **Functions called by tests**, and the ones without a test if there are any.
 - **Discovered / Passed / Failed / Skipped / Filtered** counts for the C# and Python suites.
 - Package build smoke test artifact table with exact byte sizes and SHA-256 checksums.
 - A non-zero exit code is returned on any failure or when zero tests are discovered or matched by a filter.

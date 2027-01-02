@@ -57,6 +57,16 @@ namespace PokoOptimizedTool.FunctionalTests
             }
         }
 
+        [Test("MergePhysBones: a contact or a constraint that only follows a bone does not keep its PhysBone apart")]
+        public void JoinsFollowedPhysBones()
+        {
+            var a = Ribbons(2, 2, out var ribbons);
+            TestAvatar.Bone("Pat", a.Root.transform).gameObject.AddComponent<FollowingContact>().rootTransform = ribbons[0][0];
+            a.Outfit("MergePhysBones");
+            Assert.AreEqual(1, a.Count<VRCPhysBone>(), "PhysBones");
+        }
+        sealed class FollowingContact : VRC.Dynamics.ContactBase { public Transform rootTransform; }
+
         [Test("RemoveEndBones: end bones below an object that an unknown tool points at stay")]
         public void KeepsEndBonesOfOtherTools()
         {
@@ -133,7 +143,7 @@ namespace PokoOptimizedTool.FunctionalTests
             new AnimatorStateTransition { destinationState = to, duration = duration, conditions = when.Select(w => new AnimatorCondition { parameter = w.Item1, mode = w.Item2, threshold = w.Item3 }).ToArray() };
 
         /// <summary>An avatar whose menu sets these numbers, without any layer that uses them.</summary>
-        static TestAvatar Wardrobe(float[] looks, params (string name, float[] menu)[] numbers)
+        internal static TestAvatar Wardrobe(float[] looks, params (string name, float[] menu)[] numbers)
         {
             var a = new TestAvatar();
             a.Settings.KeepMmd = false;
@@ -148,7 +158,7 @@ namespace PokoOptimizedTool.FunctionalTests
         }
 
         /// <summary>A layer for one dress. It goes on when all of the first conditions hold, and off when one of the others does.</summary>
-        static AnimatorState[] Dress(TestAvatar a, string name, When[] on, When[] off, float duration = 0)
+        internal static AnimatorState[] Dress(TestAvatar a, string name, When[] on, When[] off, float duration = 0)
         {
             a.Skinned(name, TestAvatar.Material(name));
             AnimatorState no = new AnimatorState { name = "Off", motion = TestAvatar.Clip(name + " off", (name, typeof(GameObject), "m_IsActive", 0)) }, yes = new AnimatorState { name = "On", motion = TestAvatar.Clip(name + " on", (name, typeof(GameObject), "m_IsActive", 1)) };
@@ -237,6 +247,20 @@ namespace PokoOptimizedTool.FunctionalTests
             a.Baked("MergeToggleLayers");
             a.Expect("log.toggleLayers", "2");
             Assert.SequenceEqual(new[] { "Base", "Hat", PokoInfo.Title }, a.LayerNames, "layers");
+        }
+
+        [Test("MergeToggleLayers: a layer that waits for certain numbers still becomes one with a layer that has a limit, and shows one dress for numbers in between")]
+        public void MergesEqualBesideLimits()
+        {
+            var a = Wardrobe(new float[] { 0, 1, 2, 5 }, ("Number", new float[] { 0, 1, 2, 5 }));
+            var any = Dress(a, "Hat", new When[0], new When[0]);
+            foreach (var s in any) s.transitions = new AnimatorStateTransition[0];
+            a.Fx.layers.Last().stateMachine.anyStateTransitions = new[] { To(any[0], 0, ("Number", Is, 0)), To(any[0], 0, ("Number", Is, 1)), To(any[0], 0, ("Number", Is, 2)), To(any[1], 0, ("Number", Is, 5)) };
+            Dress(a, "Dress1", new When[] { ("Number", Greater, 0) }, new When[] { ("Number", Less, 1) });
+            a.Baked("MergeToggleLayers");
+            a.Expect("log.toggleLayers", "2");
+            var tree = a.NowFx.layers.Last().stateMachine.states.Single().state.motion as BlendTree;
+            Assert.IsTrue(tree.children.Select(c => c.motion).OfType<BlendTree>().Any(t => t.children.Select(c => c.threshold).SequenceEqual(new float[] { 0, 1, 2, 4, 5 })), "the number before the next dress");
         }
 
         [Test("MergeToggleLayers: avatars that compare numbers in all ways look the same for every number from 0 to 255")]

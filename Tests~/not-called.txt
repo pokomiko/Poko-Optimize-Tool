@@ -1,0 +1,6 @@
+# Functions of the tool that no test calls, each with the reason.
+# Tools~/Validation/check_reach.py fails when a function is not called and not in this list. Write a test first, and only add a line when there can be none.
+
+PokoOptimizer.HoldsExcluded(Transform) | nothing in the tool uses it any more
+PokoShader.WhyNotPack(Material,ISet`1) | every kind of shader has its own
+GraphicsCases.Text() | belongs to the tests: Unity calls it to write Fixtures/graphics-card.txt

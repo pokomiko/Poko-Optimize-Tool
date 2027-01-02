@@ -58,21 +58,33 @@ jobs:
           mkdir -p test-results
           dotnet run --project Tests~/Offline/PokoOptimizedTool.OfflineTests.csproj -c Release -- \
             --json test-results/offline-tests.json \
-            --junit test-results/offline-tests.xml
+            --junit test-results/offline-tests.xml \
+            --reach test-results/offline-reach.txt
 
       - name: Run functional tests of the optimizer (C#)
         id: functional_tests
         run: |
           mkdir -p test-results
           dotnet run --project Tests~/Functional/PokoOptimizedTool.FunctionalTests.csproj -c Release -- \
+            --parallel 0 \
             --json test-results/functional-tests.json \
-            --junit test-results/functional-tests.xml
+            --junit test-results/functional-tests.xml \
+            --reach test-results/functional-reach.txt
 
-      - name: Run VPM listing and release automation tests (Python)
+      - name: Check that every function is called by a test
+        id: reach
+        run: |
+          python3 Tools~/Validation/check_reach.py \
+            --reach test-results/offline-reach.txt \
+            --reach test-results/functional-reach.txt \
+            --json test-results/reach.json
+
+      - name: Run VPM listing, release automation and script tests (Python)
         id: vpm_tests
         run: |
           mkdir -p test-results
           python3 Tests~/Offline/test_vpm_listing.py --json test-results/vpm-tests.json
+          python3 Tests~/Offline/test_validation_scripts.py
 
       - name: Package build smoke test and archive validation
         id: package
@@ -94,6 +106,7 @@ jobs:
             --results test-results/offline-tests.json \
             --functional-results test-results/functional-tests.json \
             --vpm-results test-results/vpm-tests.json \
+            --reach test-results/reach.json \
             --checksums dist/SHA256SUMS.txt \
             --dist-dir dist \
             --metadata-status "$METADATA_STATUS" \

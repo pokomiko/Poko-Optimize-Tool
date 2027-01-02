@@ -255,7 +255,9 @@ namespace PokoOptimizedTool.FunctionalTests
             Assert.AreClose(.5, Cut(m, "_MainTex"), 1e-5, "without");
             Assert.AreEqual(-1f, Cut(With(m, ("_UseDither", 1)), "_MainTex"), "with");
             Assert.AreEqual(-1f, Cut(m, "_MainTex", "_UseDither"), "in a menu");
-            Assert.AreEqual(-1f, Cut(With(Make("Hidden/lilToonFurCutout", "_Cutoff"), ("_Cutoff", .5f)), "_MainTex"), "fur");
+            var fur = With(Make("Hidden/lilToonFurCutout", "_Cutoff"), ("_Cutoff", .5f));
+            Assert.AreEqual(-1f, Cut(fur, "_MainTex"), "fur");
+            Assert.AreClose(.5, PokoShader.Of(fur).Cutoff(fur, "_MainTex", null), 1e-5, "the surface below the fur");
         }
 
         [Test("Poiyomi: the cut-out edge is unknown with a dither, samples, an added alpha or a menu that moves it")]
@@ -265,9 +267,10 @@ namespace PokoOptimizedTool.FunctionalTests
             Assert.AreClose(.5, Cut(m, "_MainTex", "_Color", "_Color.a=1", "_AlphaMaskValue", "_AlphaSharpenedA2C"), 1e-5, "at rest");
             foreach (var n in new[] { "_AlphaDithering", "_AlphaToCoverage", "_AlphaMod" })
             {
-                Assert.AreEqual(-1f, Cut(With(m, (n, 1)), "_MainTex"), n);
+                if (n != "_AlphaMod") Assert.AreEqual(-1f, Cut(With(m, (n, 1)), "_MainTex"), n);
                 Assert.AreEqual(-1f, Cut(m, "_MainTex", n), n + " in a menu");
             }
+            Assert.AreClose(.6, Cut(With(m, ("_AlphaMod", -.1f)), "_MainTex"), 1e-5, "a fixed shift of the alpha moves the edge as well");
             var sharp = With(m, ("_AlphaToCoverage", 1), ("_AlphaSharpenedA2C", 1));
             Assert.AreClose(.5, Cut(sharp, "_MainTex"), 1e-5, "samples with a sharp border");
             Assert.AreEqual(-1f, Cut(sharp, "_MainTex", "_AlphaSharpenedA2C"), "a sharp border that can go");
@@ -275,6 +278,7 @@ namespace PokoOptimizedTool.FunctionalTests
             Assert.AreEqual(-1f, Cut(With(m, ("_MainAlphaMaskMode", 2)), "_MainTex", "_AlphaMaskValue"), "value of the mask");
             m.SetOverrideTag("_CutoffAnimated", "1");
             Assert.AreEqual(-1f, Cut(m, "_MainTex"), "a tag");
+            Assert.AreClose(.5, PokoShader.Of(m).Cutoff(m, "_MainTex", null), 1e-5, "the edge as it is now");
         }
 
         [Test("Other shaders: the cut-out edge is unknown when a menu moves it")]
@@ -311,7 +315,7 @@ namespace PokoOptimizedTool.FunctionalTests
             var m = With(Make(Cutout, "_Cutoff", "_IDMaskCompile", "_IDMask1", "_UseParallax", "_MainTex_ScrollRotate=", "_BumpMap", "_UseMain2ndTex", "_Main2ndTex", "_Main2ndTexIsDecal"), ("_Cutoff", .5f), ("_UseMain2ndTex", 1));
             Assert.AreEqual((false, 1, false, 1), Judge(With(m, ("_IDMaskCompile", 1), ("_IDMask1", 1)), "_MainTex"), "with an ID mask");
             Assert.AreEqual((true, 0, false, 1), Judge(With(m, ("_UseParallax", 1)), "_MainTex"), "with parallax");
-            Assert.AreEqual((false, 1, true, 0), Judge(m, "_MainTex", "_Color.a=0.5"), "with an alpha in a menu");
+            Assert.AreEqual((false, 1, true, 1), Judge(m, "_MainTex", "_Color.a=0.5"), "with an alpha in a menu, where the edge of now counts as well");
             Assert.AreEqual((true, 0), (Judge(With(m, "_MainTex_ScrollRotate", new Vector4(0, .1f, 0, 0)), "_BumpMap").unplaced, Judge(With(m, "_MainTex_ScrollRotate", new Vector4(0, .1f, 0, 0)), "_BumpMap").uses), "a normal map that runs along");
             Assert.AreEqual((false, 1, true, 0), Judge(m, "_Main2ndTex"), "the second color texture");
             Assert.AreEqual((true, 0, true, 0), Judge(With(m, ("_Main2ndTexIsDecal", 1)), "_Main2ndTex"), "a decal");

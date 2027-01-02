@@ -67,6 +67,8 @@ def main():
     parser.add_argument("--results", default="test-results/offline-tests.json")
     parser.add_argument("--functional-results", default=None)
     parser.add_argument("--vpm-results", default=None)
+    parser.add_argument("--reach", default=None, help="Numbers written by check_reach.py")
+    parser.add_argument("--mutations", default=None, help="Results written by run_mutations.py")
     parser.add_argument("--checksums", default=None)
     parser.add_argument("--dist-dir", default=None)
     parser.add_argument("--metadata-status", default=None)
@@ -108,11 +110,24 @@ def main():
 
     if args.results and os.path.isfile(args.results):
         _render_test_table(lines, "Offline & Regression Tests (C#)", _load_json(args.results))
-    elif args.results and not (args.release_summary or args.vpm_publish_summary or args.vpm_live_summary):
+    elif args.results and not (args.functional_results and not os.path.isfile(args.results)) and not (args.release_summary or args.vpm_publish_summary or args.vpm_live_summary):
         _render_test_table(lines, "Offline & Regression Tests (C#)", None)
 
     if args.functional_results:
         _render_test_table(lines, "Functional Tests of the Optimizer (C#)", _load_json(args.functional_results))
+
+    reach = _load_json(args.reach)
+    if reach:
+        lines += ["### Functions called by tests", "", f"**{reach['called']} of {reach['functions']}**, and {reach['unknown']} that .NET can not be asked about.", ""]
+        lines += [f"- {text}" for text in reach["missing"]] + ([""] if reach["missing"] else [])
+
+    mutations = _load_json(args.mutations)
+    if mutations:
+        lines += ["### Old mistakes that the tests find again", "", f"**{mutations['found']} of {mutations['mistakes']}**", "", "| Mistake | Found by |", "|---|---|"]
+        for item in mutations["results"]:
+            detail = item["detail"].splitlines()[0].replace("|", "/") if item["detail"] else ""
+            lines.append(f"| {item['name']} | {detail if item['found'] else '**missed**: ' + detail} |")
+        lines.append("")
 
     vpm_tests = _load_json(args.vpm_results) if args.vpm_results else None
     if vpm_tests is not None:
@@ -205,9 +220,9 @@ def main():
         lines.append("")
 
     lines.append(
-        "> Scope note: offline checks verify pure C# logic, package metadata, VPM listing/recovery logic "
-        "against local fixtures, and compilation against minimal Unity/VRCSDK/NDMF API stubs. They do not "
-        "replace real Unity Editor compilation, runtime behavior, VRChat SDK upload, or visual rendering checks."
+        "> Scope note: these checks run the real optimizer on avatars in memory, with a small imitation of Unity, its graphics "
+        "card and the VRChat SDK, and compile against minimal API stubs. They do not replace a test in the real Unity Editor, "
+        "a real upload, or a look at the avatar in VRChat."
     )
     output = "\n".join(lines) + "\n"
 

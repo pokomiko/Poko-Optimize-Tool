@@ -15,6 +15,8 @@
     <RootNamespace>PokoOptimizedTool.OfflineTests</RootNamespace>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <Deterministic>true</Deterministic>
+    <!-- keeps the list of called functions (Reach.cs) the same on every computer -->
+    <Optimize>false</Optimize>
     <NoWarn>CS0067;CS0169;CS0649;CS1591</NoWarn>
   </PropertyGroup>
 

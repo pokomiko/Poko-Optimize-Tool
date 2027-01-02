@@ -88,19 +88,23 @@ jobs:
           mkdir -p test-results
           dotnet run --project Tests~/Offline/PokoOptimizedTool.OfflineTests.csproj -c Release -- \
             --json test-results/offline-tests.json \
-            --junit test-results/offline-tests.xml
+            --junit test-results/offline-tests.xml \
+            --reach test-results/offline-reach.txt
 
       - name: Run functional tests of the optimizer (C#)
         run: |
           mkdir -p test-results
           dotnet run --project Tests~/Functional/PokoOptimizedTool.FunctionalTests.csproj -c Release -- \
+            --parallel 0 \
             --json test-results/functional-tests.json \
-            --junit test-results/functional-tests.xml
+            --junit test-results/functional-tests.xml \
+            --reach test-results/functional-reach.txt
 
-      - name: Run VPM listing and release automation tests (Python)
+      - name: Run VPM listing, release automation and script tests (Python)
         run: |
           mkdir -p test-results
           python3 Tests~/Offline/test_vpm_listing.py --json test-results/vpm-tests.json
+          python3 Tests~/Offline/test_validation_scripts.py
 
       - name: Extract changelog release notes
         env:

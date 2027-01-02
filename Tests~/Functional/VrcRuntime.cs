@@ -90,11 +90,80 @@ namespace VRC.SDKBase.Validation.Performance
         public static void CalculatePerformanceStats(string avatarName, GameObject avatarObject, Stats.AvatarPerformanceStats stats, bool isMobile)
         {
             bool Counts(Component c) { for (var t = c.transform; t; t = t.parent) if (t.CompareTag("EditorOnly")) return false; return ShouldIgnoreComponent?.Invoke(c) != true; }
+            var shown = avatarObject.GetComponentsInChildren<Renderer>(true).Where(Counts).ToArray();
+            Mesh Of(Renderer r) => r is SkinnedMeshRenderer s ? s.sharedMesh : r.TryGetComponent<MeshFilter>(out var f) ? f.sharedMesh : null;
+            stats.polyCount = shown.Select(Of).Where(m => m).Sum(m => Enumerable.Range(0, m.subMeshCount).Sum(i => m.GetIndices(i).Length / 3));
+            stats.skinnedMeshCount = shown.Count(r => r is SkinnedMeshRenderer); stats.materialCount = shown.Sum(r => r.sharedMaterials.Length); stats.contactCount = 0;
             stats.physBone = new Stats.AvatarPerformanceStatsLevelPhysBone
             {
                 componentCount = avatarObject.GetComponentsInChildren<VRC.Dynamics.VRCPhysBoneBase>(true).Count(Counts),
                 colliderCount = avatarObject.GetComponentsInChildren<VRC.Dynamics.VRCPhysBoneColliderBase>(true).Count(Counts)
             };
         }
+    }
+}
+
+namespace VRC.SDKBase.Validation
+{
+    /// <summary>The shaders that VRChat allows on phones. A few of them are enough.</summary>
+    public static class AvatarValidation { public static readonly string[] ShaderWhiteList = { "VRChat/Mobile/Toon Lit", "VRChat/Mobile/Toon Standard", "VRChat/Mobile/Standard Lite" }; }
+}
+
+namespace VRC.SDKBase.Validation.Performance.Stats
+{
+    public class AvatarPerformanceStatsLevel : ScriptableObject
+    {
+        public int polyCount, skinnedMeshCount, materialCount, contactCount;
+        public float textureMegabytes;
+        public AvatarPerformanceStatsLevelPhysBone physBone;
+    }
+
+    /// <summary>The numbers of an avatar and the public limits of VRChat for the ranks from Excellent to Poor.</summary>
+    public class AvatarPerformanceStats
+    {
+        public int? polyCount, skinnedMeshCount, materialCount, contactCount;
+        public AvatarPerformanceStatsLevelPhysBone physBone;
+        readonly bool _mobile;
+        public AvatarPerformanceStats(bool isMobile) { _mobile = isMobile; }
+
+        static AvatarPerformanceStatsLevel Level(int polygons, int skinned, int materials, float textures, int bones) => new AvatarPerformanceStatsLevel { polyCount = polygons, skinnedMeshCount = skinned, materialCount = materials, textureMegabytes = textures, contactCount = bones * 2, physBone = new AvatarPerformanceStatsLevelPhysBone { componentCount = bones, transformCount = bones * 16, colliderCount = bones, collisionCheckCount = bones * 32 } };
+        static readonly AvatarPerformanceStatsLevel[] Pc = { Level(32000, 1, 4, 40, 4), Level(70000, 2, 8, 75, 8), Level(70000, 8, 16, 110, 16), Level(70000, 16, 32, 150, 32) }, Phone = { Level(7500, 1, 1, 10, 0), Level(10000, 1, 1, 18, 4), Level(15000, 2, 2, 25, 6), Level(20000, 2, 4, 40, 8) };
+        /// <summary>For a test: a version of the SDK that can not tell its limits.</summary>
+        internal static bool Silent;
+        public static AvatarPerformanceStatsLevel GetStatLevelForRating(PerformanceRating rating, bool isMobile) => Silent || rating < PerformanceRating.Excellent || rating > PerformanceRating.Poor ? null : (isMobile ? Phone : Pc)[(int)rating - 1];
+
+        public PerformanceRating GetPerformanceRatingForCategory(AvatarPerformanceCategory category)
+        {
+            if (category == AvatarPerformanceCategory.Overall) return ((AvatarPerformanceCategory[])Enum.GetValues(typeof(AvatarPerformanceCategory))).Where(c => c != category).Max(GetPerformanceRatingForCategory);
+            int? Of(Func<AvatarPerformanceStatsLevel, int> most, int? value) => value == null ? 0 : Enumerable.Range(1, 4).Cast<int?>().FirstOrDefault(r => value <= most(GetStatLevelForRating((PerformanceRating)r.Value, _mobile))) ?? 5;
+            switch (category)
+            {
+                case AvatarPerformanceCategory.PolyCount: return (PerformanceRating)Of(l => l.polyCount, polyCount);
+                case AvatarPerformanceCategory.SkinnedMeshCount: return (PerformanceRating)Of(l => l.skinnedMeshCount, skinnedMeshCount);
+                case AvatarPerformanceCategory.MaterialCount: return (PerformanceRating)Of(l => l.materialCount, materialCount);
+                case AvatarPerformanceCategory.PhysBoneComponentCount: return (PerformanceRating)Of(l => l.physBone.componentCount, physBone?.componentCount);
+                case AvatarPerformanceCategory.PhysBoneColliderCount: return (PerformanceRating)Of(l => l.physBone.colliderCount, physBone?.colliderCount);
+                default: return PerformanceRating.None;
+            }
+        }
+        public static string GetPerformanceCategoryDisplayName(AvatarPerformanceCategory category) => category == AvatarPerformanceCategory.PolyCount ? "Polygons" : category == AvatarPerformanceCategory.SkinnedMeshCount ? "Skinned Meshes" : category == AvatarPerformanceCategory.MaterialCount ? "Material Slots" : throw new KeyNotFoundException();
+    }
+}
+
+namespace VRC
+{
+    /// <summary>The public limits: 200 MB for the PC and 10 MB for phones, and more for the unpacked file.</summary>
+    public static class ValidationHelpers { public static long GetAssetBundleSizeLimit(ContentType contentType, bool isMobile, bool isCompressed) => (isMobile ? isCompressed ? 10L : 40L : isCompressed ? 200L : 500L) << 20; }
+}
+
+namespace VRC.SDKBase.Editor
+{
+    /// <summary>The window of the SDK. It is closed unless a test opens it with a builder.</summary>
+    public class VRCSdkControlPanel
+    {
+        internal static UnityEngine.Object Open;
+        internal static object Builder;
+        public static UnityEngine.Object window => Open;
+        public static bool TryGetBuilder<T>(out T builder) where T : class { builder = Builder as T; return builder != null; }
     }
 }

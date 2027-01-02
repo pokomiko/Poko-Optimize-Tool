@@ -240,11 +240,11 @@ namespace UnityEditor
             if (keyframes != null) clip.m_PPtrCurves.Add(new AnimationClip.Swap { path = binding.path, attribute = binding.propertyName, Kind = binding.type, keys = keyframes.ToList() });
         }
 
+        /// <summary>The first object with this whole path. When the first of two objects with one name has no such child, the second one is looked at as well (tried in Unity 2022.3.22f1).</summary>
         static Transform At(GameObject root, string path)
         {
-            var t = root.transform;
-            foreach (var part in path.Split('/')) if (part.Length > 0 && t) t = t.Cast<Transform>().FirstOrDefault(c => c.name == part);
-            return t;
+            Transform Below(Transform t, string[] way, int at) => at == way.Length ? t : t.Cast<Transform>().Where(c => c.name == way[at]).Select(c => Below(c, way, at + 1)).FirstOrDefault(x => x);
+            return Below(root.transform, path.Split('/').Where(p => p.Length > 0).ToArray(), 0);
         }
         public static Object GetAnimatedObject(GameObject root, EditorCurveBinding b) => !(At(root, b.path) is Transform t) ? null : b.type == typeof(GameObject) ? t.gameObject : (Object)t.GetComponent(b.type);
 
@@ -263,8 +263,10 @@ namespace UnityEditor
             }
             if (p.StartsWith("material."))
             {
-                var m = (o as Renderer)?.sharedMaterials.FirstOrDefault(x => x && x.HasFloat(p.Substring(9)));
-                if (m) data = m.GetFloat(p.Substring(9));
+                // the whole mesh gets the value of its first material that has this setting
+                var name = p.Substring(9); var part = name.Length > 2 && name[name.Length - 2] == '.' ? "rgbaxyzw".IndexOf(name[name.Length - 1]) % 4 : -1; if (part >= 0) name = name.Substring(0, name.Length - 2);
+                var m = (o as Renderer)?.sharedMaterials.FirstOrDefault(x => x && x.HasProperty(name));
+                if (m) data = part >= 0 ? m.GetVector(name)[part] : m.GetFloat(name);
                 return m;
             }
             var axis = p.Length > 2 && p[p.Length - 2] == '.' ? "xyzw".IndexOf(p[p.Length - 1]) : -1;
@@ -317,14 +319,19 @@ namespace UnityEditor
             foreach (var c in components) g.AddComponent(c);
             return g;
         }
-        public static void CompressTexture(Texture2D texture, TextureFormat format, TextureCompressionQuality quality) => throw new NotSupportedException();
+        public static void CompressTexture(Texture2D texture, TextureFormat format, TextureCompressionQuality quality) => texture.Compress(format);
         public static void DisplayProgressBar(string title, string info, float progress) { }
         public static void ClearProgressBar() { }
-        public static bool DisplayDialog(string title, string message, string ok, string cancel = null) => throw new NotSupportedException();
-        public static int DisplayDialogComplex(string title, string message, string ok, string cancel, string alt) => throw new NotSupportedException();
-        public static Object InstanceIDToObject(int instanceID) => throw new NotSupportedException();
-        public static int GetDirtyCount(Object target) => 0;
-        public static void SetDirty(Object target) { }
+        /// <summary>What the user answers to every question, and the questions. Without an answer a question is an error.</summary>
+        internal static bool? Answer;
+        internal static readonly List<string> Asked = new List<string>();
+        public static bool DisplayDialog(string title, string message, string ok, string cancel = null) { Asked.Add(message); return cancel == null || (Answer ?? throw new NotSupportedException("asks: " + message)); }
+        public static int DisplayDialogComplex(string title, string message, string ok, string cancel, string alt) { Asked.Add(message); return (Answer ?? throw new NotSupportedException("asks: " + message)) ? 0 : 1; }
+        /// <summary>Only finds what is in the scene.</summary>
+        public static Object InstanceIDToObject(int instanceID) => UnityEngine.SceneManagement.SceneManager.Roots.Where(r => r).SelectMany(r => r.GetComponentsInChildren<Transform>(true)).Select(t => t.gameObject).FirstOrDefault(g => g.GetInstanceID() == instanceID);
+        static readonly Dictionary<Object, int> Changes = new Dictionary<Object, int>();
+        public static int GetDirtyCount(Object target) => Changes.TryGetValue(target, out var n) ? n : 0;
+        public static void SetDirty(Object target) => Changes[target] = GetDirtyCount(target) + 1;
     }
 
     /// <summary>There are no files. Objects made for a test count as stored when <see cref="Object.Stored"/> is set.</summary>
@@ -333,7 +340,7 @@ namespace UnityEditor
         public static string GetAssetPath(Object o) => !o || !o.Stored ? "" : Places.TryGetValue(o, out var file) ? file : "Assets/Test/" + o.GetInstanceID() + "_" + o.name + ".asset";
         /// <summary>The files of objects that were stored by <see cref="CreateAsset"/>.</summary>
         static readonly Dictionary<Object, string> Places = new Dictionary<Object, string>();
-        static void Place(Object o, string path) { o.Stored = true; Places[o] = path; }
+        internal static void Place(Object o, string path) { o.Stored = true; Places[o] = path; }
         public static string GUIDToAssetPath(string guid) => "";
         public static T LoadAssetAtPath<T>(string assetPath) where T : Object => null;
         public static Object LoadMainAssetAtPath(string assetPath) => null;
@@ -354,7 +361,9 @@ namespace UnityEditor
         public static string CreateFolder(string parentFolder, string newFolderName) => Files(() => { System.IO.Directory.CreateDirectory(parentFolder + "/" + newFolderName); return ""; });
         public static void CreateAsset(Object asset, string path) => Files(() => { System.IO.File.WriteAllText(path, ""); Place(asset, path); return true; });
         public static void AddObjectToAsset(Object objectToAdd, Object assetObject) => Place(objectToAdd, GetAssetPath(assetObject));
-        public static void SaveAssetIfDirty(Object obj) { }
+        /// <summary>The files that were written because something asked for it.</summary>
+        internal static readonly List<Object> Saved = new List<Object>();
+        public static void SaveAssetIfDirty(Object obj) => Saved.Add(obj);
         public static string GenerateUniqueAssetPath(string path)
         {
             var end = path.LastIndexOf('.');
@@ -372,7 +381,7 @@ namespace UnityEditor
         public static string[] FindAssets(string filter, string[] searchInFolders = null) => new string[0];
         public static void Refresh() { }
         public static Hash128 GetAssetDependencyHash(string path) => default;
-        public static Texture GetCachedIcon(string path) => throw new NotSupportedException();
+        public static Texture GetCachedIcon(string path) => EditorGUIUtility.whiteTexture;
         public static bool TryGetGUIDAndLocalFileIdentifier(Object obj, out string guid, out long localId) { guid = ""; localId = 0; return false; }
     }
 
@@ -390,7 +399,9 @@ namespace UnityEditor
         public bool convertToNormalmap { get; set; }
         public bool mipMapsPreserveCoverage { get; set; }
         public bool fadeout { get; set; }
-        public void GetSourceTextureWidthAndHeight(out int width, out int height) => throw new NotSupportedException();
+        /// <summary>Size of the image file.</summary>
+        internal int Width, Height;
+        public void GetSourceTextureWidthAndHeight(out int width, out int height) { width = Width; height = Height; }
     }
 
     public struct GlobalObjectId
@@ -415,6 +426,8 @@ namespace UnityEditor
         public static event Action update, hierarchyChanged, projectChanged, quitting;
         public static event Action<PlayModeStateChange> playModeStateChanged;
 #pragma warning restore 67
+        /// <summary>One update of the editor.</summary>
+        internal static void Tick() => update?.Invoke();
         internal static void Change(PlayModeStateChange to) => playModeStateChanged?.Invoke(to);
         public static void QueuePlayerLoopUpdate() { }
         public static Action delayCall;
@@ -424,13 +437,14 @@ namespace UnityEditor
 
     public static class EditorPrefs
     {
-        public static bool HasKey(string key) => false;
-        public static int GetInt(string key, int defaultValue = 0) => defaultValue;
-        public static void SetInt(string key, int value) { }
-        public static string GetString(string key, string defaultValue = "") => defaultValue;
-        public static void SetString(string key, string value) { }
-        public static bool GetBool(string key, bool defaultValue = false) => defaultValue;
-        public static void SetBool(string key, bool value) { }
+        public static bool HasKey(string key) => Kept.ContainsKey(key);
+        public static int GetInt(string key, int defaultValue = 0) => Kept.TryGetValue(key, out var v) ? int.Parse(v) : defaultValue;
+        public static void SetInt(string key, int value) => Kept[key] = value.ToString();
+        internal static readonly Dictionary<string, string> Kept = new Dictionary<string, string>();
+        public static string GetString(string key, string defaultValue = "") => Kept.TryGetValue(key, out var v) ? v : defaultValue;
+        public static void SetString(string key, string value) => Kept[key] = value;
+        public static bool GetBool(string key, bool defaultValue = false) => Kept.TryGetValue(key, out var v) ? v == "1" : defaultValue;
+        public static void SetBool(string key, bool value) => Kept[key] = value ? "1" : "0";
     }
 
     public static class SessionState
@@ -438,11 +452,46 @@ namespace UnityEditor
         static readonly Dictionary<string, string> Texts = new Dictionary<string, string>();
         public static string GetString(string key, string defaultValue) => Texts.TryGetValue(key, out var v) ? v : defaultValue;
         public static void SetString(string key, string value) => Texts[key] = value;
-        public static int GetInt(string key, int defaultValue) => defaultValue;
-        public static void SetInt(string key, int value) { }
-        public static void EraseInt(string key) { }
+        public static int GetInt(string key, int defaultValue) => Texts.TryGetValue(key, out var v) ? int.Parse(v) : defaultValue;
+        public static void SetInt(string key, int value) => Texts[key] = value.ToString();
+        public static void EraseInt(string key) => Texts.Remove(key);
+        internal static void Clear() => Texts.Clear();
         public static bool GetBool(string key, bool defaultValue) => Texts.TryGetValue(key, out var v) ? v == "1" : defaultValue;
         public static void SetBool(string key, bool value) => Texts[key] = value ? "1" : "0";
+    }
+}
+
+namespace UnityEditor
+{
+    public static class Undo
+    {
+        public delegate void UndoRedoCallback();
+        public static UndoRedoCallback undoRedoPerformed;
+        /// <summary>What one Undo would take away again.</summary>
+        internal static readonly List<Object> Created = new List<Object>();
+        public static void ClearUndo(Object identifier) => Created.Remove(identifier);
+        public static void RegisterCreatedObjectUndo(Object objectToUndo, string name) => Created.Add(objectToUndo);
+        public static void RecordObject(Object objectToUndo, string name) { }
+        public static T AddComponent<T>(GameObject gameObject) where T : Component { var c = gameObject.AddComponent<T>(); Created.Add(c); return c; }
+        public static void DestroyObjectImmediate(Object objectToUndo) => Object.DestroyImmediate(objectToUndo);
+    }
+
+    public sealed class SceneVisibilityManager
+    {
+        public static readonly SceneVisibilityManager instance = new SceneVisibilityManager();
+        readonly HashSet<GameObject> _hidden = new HashSet<GameObject>();
+        void Set(GameObject g, bool children, bool hide) { foreach (var t in children ? g.GetComponentsInChildren<Transform>(true) : new[] { g.transform }) if (hide) _hidden.Add(t.gameObject); else _hidden.Remove(t.gameObject); }
+        public void Show(GameObject gameObject, bool includeDescendants) => Set(gameObject, includeDescendants, false);
+        public void Hide(GameObject gameObject, bool includeDescendants) => Set(gameObject, includeDescendants, true);
+        public bool IsHidden(GameObject gameObject, bool includeDescendants = false) => _hidden.Contains(gameObject);
+    }
+
+    /// <summary>No object of the tests is an instance of a prefab.</summary>
+    public static class PrefabUtility
+    {
+        public static bool IsAnyPrefabInstanceRoot(GameObject instance) => false;
+        public static bool IsPartOfAnyPrefab(Object componentOrGameObject) => false;
+        public static void RecordPrefabInstancePropertyModifications(Object targetObject) { }
     }
 }
 
@@ -453,6 +502,15 @@ namespace UnityEditor.Compilation
 
 namespace UnityEditor.SceneManagement
 {
+    public sealed class PrefabStage : ScriptableObject { public GameObject prefabContentsRoot { get; internal set; } public string assetPath => "Assets/Test.prefab"; }
+
+    public static class PrefabStageUtility
+    {
+        /// <summary>The prefab that is open in Prefab Mode.</summary>
+        internal static PrefabStage Current;
+        public static PrefabStage GetCurrentPrefabStage() => Current;
+    }
+
     public static class EditorSceneManager
     {
         static int _last = 1;
@@ -505,7 +563,7 @@ namespace UnityEditor.Animations
     {
         internal BlendTreeType m_BlendType;
         internal string m_BlendParameter = "", m_BlendParameterY = "";
-        internal bool m_UseAutomaticThresholds = true;
+        internal bool m_UseAutomaticThresholds = true, m_NormalizedBlendValues;
         internal ChildMotion[] m_Childs = new ChildMotion[0];
         public BlendTreeType blendType { get => m_BlendType; set => m_BlendType = value; }
         public string blendParameter { get => m_BlendParameter; set => m_BlendParameter = value; }
@@ -587,5 +645,20 @@ namespace UnityEditor.Animations
                 return m_AnimatorLayers.Where(l => l.m_StateMachine).SelectMany(l => States(l.m_StateMachine)).SelectMany(s => In(s.m_Motion)).ToArray();
             }
         }
+    }
+}
+
+namespace UnityEditor.PackageManager
+{
+    public sealed class PackageInfo
+    {
+        /// <summary>The packages of the project, by name.</summary>
+        internal static readonly Dictionary<string, string> Installed = new Dictionary<string, string> { ["com.vrchat.avatars"] = "3.10.1", ["jp.lilxyzw.liltoon"] = "2.4.1" };
+        public string name { get; private set; }
+        public string version { get; private set; }
+        static PackageInfo Of(string n) => Installed.TryGetValue(n, out var v) ? new PackageInfo { name = n, version = v } : null;
+        public static PackageInfo FindForAssetPath(string assetPath) => Of(assetPath.Split('/')[1]);
+        public static PackageInfo FindForAssembly(System.Reflection.Assembly assembly) => null;
+        public static PackageInfo[] GetAllRegisteredPackages() => Installed.Keys.Select(Of).ToArray();
     }
 }

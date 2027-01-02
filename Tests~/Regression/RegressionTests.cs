@@ -31,9 +31,8 @@ namespace PokoOptimizedTool.OfflineTests
             }
         }
 
-        [Test("Known bug: PokoThai loses tall-consonant Left shift after lower vowels U+0E38-U+0E3A (e.g. ปุ่ม, ฝุ่น)")]
-        [Skip("Known production bug in Editor/UI/PokoThai.cs:42-48: lower vowels U+0E38-U+0E3A overwrite base letter tracking before Tone(c), preventing Left shift on tall consonants in words like ปุ่ม and ฝุ่น (affects 10 UI strings in Editor/UI/PokoText.*.cs). Kept isolated without weakening assertions for a separate bug-fix PR.")]
-        public static void KnownBug_ThaiTallConsonantWithLowerVowel()
+        [Test("v1.2.3: PokoThai keeps the Left shift of a tall consonant after lower vowels U+0E38-U+0E3A (e.g. ปุ่ม, ฝุ่น)")]
+        public static void V123_ThaiTallConsonantWithLowerVowel()
         {
             var of = typeof(PokoThai).GetMethod("Of", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
             foreach (var word in new[] { "ปุ่ม", "ฝุ่น" })

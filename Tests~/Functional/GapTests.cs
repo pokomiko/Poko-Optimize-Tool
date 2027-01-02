@@ -171,6 +171,13 @@ namespace PokoOptimizedTool.FunctionalTests
                     if (last) a.Baked("MergeMeshes"); else a.Outfit("MergeMeshes");
                     Assert.AreEqual(on ? 2 : 1, a.Count<Renderer>(), (on ? "with" : "without") + " its picture" + (last ? " at the end" : ""));
                 }
+            // a shader says so itself when it needs the mesh as it is
+            foreach (var last in new[] { false, true })
+            {
+                var a = new TestAvatar(); var alone = TestAvatar.Material("Alone"); alone.SetOverrideTag("DisableBatching", "True"); a.Skinned("Shirt", Red); a.Skinned("Special", alone);
+                if (last) a.Baked("MergeMeshes"); else a.Outfit("MergeMeshes");
+                Assert.AreEqual(2, a.Count<Renderer>(), "forbids batching" + (last ? " at the end" : ""));
+            }
         }
 
         [Test("An accessory with an effect that measures from its own place stays alone")]
