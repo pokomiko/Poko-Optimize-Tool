@@ -41,6 +41,13 @@
   <a href="https://pokomiko.github.io/Poko-Optimize-Tool/"><img src="https://img.shields.io/badge/VCC-Add-F9C2DA?style=flat&amp;labelColor=5B6B8C" alt="Add to VCC"></a>
 </p>
 
+<a name="languages"></a>
+
+<p align="center">
+  Poko speaks six languages · Poko が話せる6つのことば<br>
+  <b>English · 日本語 · 한국어 · 简体中文 · 繁體中文 · Thai</b>
+</p>
+
 <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/divider.png" width="100%" alt="">
 
 <a name="concept"></a>
@@ -868,10 +875,6 @@ Try all outfits and menus once after the upload, above all when several optimize
 Put the object into **Excluded objects and textures**, or choose a lower preset, and create the clone again. Poko also points out problems of the avatar itself, such as objects with the same name that an animation can not reach, meshes whose bones are missing, and mixed **Write Defaults**.<br>そのオブジェクトを**除外するオブジェクトとテクスチャ**に入れるか、低いプリセットを選んで、クローンを作り直してみてください。同じ名前のためアニメーションが届かないオブジェクト、ボーンがなくなったメッシュ、**Write Defaults** の混在など、アバター自体の問題もお知らせします。
 
 Still there? Press **Debug**, then **Copy**, and paste the text into an [issue](../../issues).<br>それでも直らないときは、**Debug**、**Copy** の順に押し、その内容を [Issue](../../issues) に貼り付けてください。
-
-<a name="languages"></a>
-
-Poko speaks English, Japanese, Thai, Korean, Simplified Chinese and Traditional Chinese.<br>Poko は英語・日本語・タイ語・韓国語・簡体字中国語・繁体字中国語を話せます。
 
 <img src="https://pokomiko.github.io/Poko-Optimize-Tool/images/divider.png" width="100%" alt="">
 
