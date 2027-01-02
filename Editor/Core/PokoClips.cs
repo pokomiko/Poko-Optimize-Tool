@@ -22,18 +22,21 @@ namespace PokoOptimizedTool
         static readonly HashSet<string> None = new HashSet<string>();
 
         /// <param name="curves">Reads the curves of a clip, for a caller that has read them before.</param>
-        public PokoClips(GameObject root, Func<AnimationClip, EditorCurveBinding[]> curves = null) : this(All(root), curves) { }
+        public PokoClips(GameObject root, Func<AnimationClip, EditorCurveBinding[]> curves = null) : this(All(root), curves, PokoFury.Rewrites(root)) { }
 
-        public PokoClips(IEnumerable<AnimationClip> clips, Func<AnimationClip, EditorCurveBinding[]> curves = null)
+        /// <param name="rewrites">How VRCFury will change the paths of a clip. What the clip says itself counts as well, because something else can play it too.</param>
+        public PokoClips(IEnumerable<AnimationClip> clips, Func<AnimationClip, EditorCurveBinding[]> curves = null, ILookup<AnimationClip, Func<string, string>> rewrites = null)
         {
             curves = curves ?? AnimationUtility.GetCurveBindings;
             Read = clips.ToArray();
             foreach (var clip in Read)
             {
-                foreach (var b in curves(clip)) { Add(b); if (b.propertyName.StartsWith("m_LocalScale.", StringComparison.Ordinal)) Scale(clip, b); }
+                var ways = rewrites?[clip].ToArray() ?? new Func<string, string>[0];
+                IEnumerable<string> Ways(string path) => ways.Select(w => w(path)).Where(p => p != null).Prepend(path);
+                foreach (var b in curves(clip)) foreach (var path in Ways(b.path)) { Add(path, b); if (b.propertyName.StartsWith("m_LocalScale.", StringComparison.Ordinal)) Scale(clip, b, path); }
                 foreach (var b in AnimationUtility.GetObjectReferenceCurveBindings(clip))
                 {
-                    Add(b);
+                    foreach (var path in Ways(b.path)) Add(path, b);
                     foreach (var k in AnimationUtility.GetObjectReferenceCurve(clip, b)) if (k.value is Material m) Materials.Add(m);
                 }
             }
@@ -84,15 +87,15 @@ namespace PokoOptimizedTool
             return clips;
         }
 
-        void Scale(AnimationClip clip, EditorCurveBinding b)
+        void Scale(AnimationClip clip, EditorCurveBinding b, string path)
         {
             var curve = AnimationUtility.GetEditorCurve(clip, b);
             if (curve == null || curve.length == 0) return;
-            Scales.TryGetValue(b.path, out var most);
+            Scales.TryGetValue(path, out var most);
             var axis = b.propertyName[b.propertyName.Length - 1] - 'x';
             if (axis < 0 || axis > 2) return;
             most[axis] = Mathf.Max(most[axis], curve.keys.Max(k => Mathf.Abs(k.value)));
-            Scales[b.path] = most;
+            Scales[path] = most;
         }
 
         /// <summary>The path can end like the one in a clip, see <see cref="Properties"/>.</summary>
@@ -109,10 +112,10 @@ namespace PokoOptimizedTool
             return most;
         }
 
-        void Add(EditorCurveBinding b)
+        void Add(string path, EditorCurveBinding b)
         {
-            if (string.IsNullOrEmpty(b.path)) { if (b.type != typeof(Animator)) Own.Add(b.propertyName); return; }
-            if (!Paths.TryGetValue(b.path, out var set)) Paths[b.path] = set = new HashSet<string>();
+            if (string.IsNullOrEmpty(path)) { if (b.type != typeof(Animator)) Own.Add(b.propertyName); return; }
+            if (!Paths.TryGetValue(path, out var set)) Paths[path] = set = new HashSet<string>();
             set.Add(b.propertyName);
         }
 

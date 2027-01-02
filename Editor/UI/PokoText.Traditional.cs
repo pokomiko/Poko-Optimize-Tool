@@ -24,12 +24,13 @@ namespace PokoOptimizedTool
             Traditional.Add("ui.noAvatar", "請把場景中的模型拖到這裡，需要帶有 VRC Avatar Descriptor。");
             Traditional.Add("ui.notRoot", "此元件必須放在帶有 VRC Avatar Descriptor 的模型根物件上。");
             Traditional.Add("ui.playMode", "請先離開 Play Mode。");
+            Traditional.Add("ui.prefabFile", "這是 Prefab 檔案。請把模型放到場景中，再選取場景中的模型。");
             Traditional.Add("ui.prefabMode", "請先離開 Prefab Mode。複本會放在原物件旁邊，而這裡無法放置。");
             Traditional.Add("ui.leftover", "未使用的資料夾：{0} 個 ({1} MB)");
             Traditional.Add("ui.leftover.clean", "清理");
             Traditional.Add("tip.leftover", "最佳化複本被手動刪除或用 Undo 復原後留下的檔案。本專案的場景、Prefab 和其他檔案都沒有使用它們。\n\n確認後會移到資源回收筒。");
             Traditional.Add("ui.leftover.ask", "要把這些未使用的資料夾移到資源回收筒嗎？\n\n{0}\n\n之後無法再用 Undo 或 Redo 恢復對應的複本。");
-            Traditional.Add("log.filesKept", "{0} 中的檔案仍被其他內容使用（例如 Prefab 或另一個複本），因此已保留。");
+            Traditional.Add("log.filesKept", "{0} 中的檔案仍被其他內容使用（例如 Prefab、另一個複本或已儲存的場景），因此已保留。");
             Traditional.Add("log.filesGone", "{0} 透過 Undo 恢復了，但檔案已在資源回收筒中，因此再次移除。");
             Traditional.Add("ui.isClone", "這是「{0}」最佳化後的複製體。");
             Traditional.Add("ui.isLostClone", "這是最佳化後的複製體，但場景中已找不到原模型。");
@@ -50,7 +51,7 @@ namespace PokoOptimizedTool
             Traditional.Add("preset.Medium.sub", "外觀和擺動不變");
             Traditional.Add("preset.High.sub", "外觀不變，PhysBone 最少");
             Traditional.Add("tip.preset.Low", "只移除看不到也感覺不到的東西：相同的 Slot，以及未使用的 Bone、PhysBone、物件、Layer 和 Texture。Mesh 和 Material 保持分開。\n\n適合：使用特殊 Shader 或機關的模型，或者 Medium 出現問題時。");
-            Traditional.Add("tip.preset.Medium", "在 Low 的基礎上，再合併 Mesh、Material、Texture、PhysBone 和開關 Layer，並在看不出差別的範圍內縮小 Texture。\n\n適合：幾乎所有模型。此設定力求外觀、擺動和選單不變，並會比較被修改部分的前後畫面。");
+            Traditional.Add("tip.preset.Medium", "在 Low 的基礎上，再合併 Mesh、Material、Texture、PhysBone 和開關 Layer，移除未使用的 Blendshape，並在看不出差別的範圍內縮小 Texture。\n\n適合：幾乎所有模型。此設定力求外觀、擺動和選單不變，並會比較被修改部分的前後畫面。");
             Traditional.Add("tip.preset.High", "在 Medium 的基礎上，再合併可以抓取的 PhysBone 和沒有 Bone 的飾品。Texture 的清晰度與 Medium 相同。\n\n適合：緞帶和裙子很多的模型，或者 PhysBone 接近 256 個上限的模型。\n\n注意：同一組緞帶一次只能抓住一條。");
             Traditional.Add("tip.preset.Custom", "你單獨更改了下面的設定，所以現在是自訂組合。選擇 Low、Medium 或 High 可恢復預設集。");
             Traditional.Add("tip.recommend", "最適合大多數模型的選擇。");

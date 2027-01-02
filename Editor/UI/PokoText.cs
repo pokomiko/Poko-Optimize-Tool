@@ -79,8 +79,8 @@ namespace PokoOptimizedTool
 
         public static string Format(string key, params object[] args) => Fill(Get(key), args);
 
-        /// <summary>For reports: an argument that starts with @ is a text key itself.</summary>
-        public static string Format(string key, string[] args) => Fill(Get(key), (args ?? new string[0]).Select(a => a != null && a.Length > 1 && a[0] == '@' ? (object)Get(a.Substring(1)) : a).ToArray());
+        /// <summary>For reports: an argument that starts with @ is a text key itself, unless there is no such text: names can start with @ as well.</summary>
+        public static string Format(string key, string[] args) => Fill(Get(key), (args ?? new string[0]).Select(a => a != null && a.Length > 1 && a[0] == '@' && Has(a.Substring(1)) ? (object)Get(a.Substring(1)) : a).ToArray());
 
         static string Fill(string text, object[] args)
         {

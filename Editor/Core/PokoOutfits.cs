@@ -24,6 +24,9 @@ namespace PokoOptimizedTool
         /// <summary>The optimized copies of an outfit, newest first.</summary>
         public static PokoOptimizedOutfit[] Clones(GameObject source) => source ? PokoFiles.Find<PokoOptimizedOutfit>().Where(c => c.Source == source).OrderByDescending(c => c.Folder, StringComparer.Ordinal).ToArray() : new PokoOptimizedOutfit[0];
 
+        /// <summary>The copies a new one can take the place of. An outfit from a file can also have copies on other avatars, and those stay.</summary>
+        public static PokoOptimizedOutfit[] Clones(GameObject source, GameObject avatar) => Clones(source).Where(c => !EditorUtility.IsPersistent(source) || AvatarOf(c.gameObject) == avatar).ToArray();
+
         public static PokoReport Report(PokoOptimizedOutfit clone) => clone && !string.IsNullOrEmpty(clone.Folder) ? PokoReport.Load(clone.Folder + "/" + ReportFile) : null;
 
         // ---------------------------------------------------------------- finding outfits

@@ -29,13 +29,14 @@ namespace PokoOptimizedTool
         /// <summary>Phones and Quest have much smaller limits than a PC.</summary>
         public static bool Mobile => EditorUserBuildSettings.activeBuildTarget == BuildTarget.Android || EditorUserBuildSettings.activeBuildTarget == BuildTarget.iOS;
 
-        public static PokoGauge[] Of(PokoStats s, bool mobile)
+        /// <param name="physBones">The PhysBones that VRChat will count, when that is known to be another number.</param>
+        public static PokoGauge[] Of(PokoStats s, bool mobile, int? physBones = null)
         {
             Limits(mobile, out var texture, out var polygons, out var bones);
             var gauges = new List<PokoGauge>
             {
                 new PokoGauge("textures", PokoZone.Texture, s.TextureBytes / 1048576.0, texture),
-                new PokoGauge("physbones", PokoZone.PhysBone, s.PhysBones, bones),
+                new PokoGauge("physbones", PokoZone.PhysBone, physBones ?? s.PhysBones, bones),
                 new PokoGauge("triangles", PokoZone.Mesh, s.Triangles, polygons)
             };
             if (s.Parameters >= 0) gauges.Add(new PokoGauge("parameters", PokoZone.Animator, s.Parameters, PokoParameters.Most));

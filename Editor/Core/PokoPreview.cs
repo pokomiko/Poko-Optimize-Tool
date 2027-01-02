@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -40,7 +41,7 @@ namespace PokoOptimizedTool
                 clone.name = UniqueName(source.name, clone.transform);
                 clone.transform.SetSiblingIndex(source.transform.GetSiblingIndex() + 1);
                 clone.SetActive(true);
-                if (!settings.KeepAvatarId) ClearAvatarId(clone);
+                if (!settings.KeepAvatarId) SetAvatarId(clone, "");
                 var own = settings.Copy();
                 var marks = PokoOutfits.Lift(clone);
                 own.KeptTextures.AddRange(marks.SelectMany(m => m.Textures));
@@ -99,7 +100,9 @@ namespace PokoOptimizedTool
         public static void Replace(IEnumerable<PokoOptimizedAvatar> old, PokoOptimizedAvatar clone)
         {
             var any = false;
-            foreach (var c in old) if (c && c != clone) { Remove(c); any = true; }
+            var gone = old.Where(c => c && c != clone).ToArray();
+            if (clone && gone.Length == 1) KeepUploadId(gone[0], clone);
+            foreach (var c in gone) { Remove(c); any = true; }
             if (any && clone && clone.Source) clone.name = UniqueName(clone.Source.name, clone.transform);
         }
 
@@ -156,6 +159,8 @@ namespace PokoOptimizedTool
         {
             foreach (var c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
             name = name.Trim(' ', '.', '-');
+            // Windows opens a device for these, also with a folder before and an extension behind
+            if (Regex.IsMatch(name, @"^(CON|PRN|AUX|NUL|COM\d|LPT\d) *(\.|$)", RegexOptions.IgnoreCase)) name = "_" + name;
             return name.Length == 0 ? "Avatar" : name.Length > 60 ? name.Substring(0, 60) : name;
         }
 
@@ -173,7 +178,14 @@ namespace PokoOptimizedTool
             return path;
         }
 
-        static void ClearAvatarId(GameObject clone)
+        /// <summary>A clone that was uploaded has its own ID. The next one goes on with it, or its upload would become one more avatar.</summary>
+        static void KeepUploadId(PokoOptimizedAvatar old, PokoOptimizedAvatar clone)
+        {
+            var id = PokoUpload.IdOf(old.gameObject);
+            if (id.Length > 0 && PokoUpload.IdOf(clone.gameObject).Length == 0 && !(clone.Source && PokoUpload.IdOf(clone.Source) == id)) SetAvatarId(clone.gameObject, id);
+        }
+
+        static void SetAvatarId(GameObject clone, string id)
         {
             foreach (var c in clone.GetComponents<Component>())
             {
@@ -182,7 +194,7 @@ namespace PokoOptimizedTool
                 {
                     var p = so.FindProperty("blueprintId");
                     if (p == null) continue;
-                    p.stringValue = "";
+                    p.stringValue = id;
                     so.ApplyModifiedPropertiesWithoutUndo();
                 }
             }

@@ -704,7 +704,7 @@ class VpmLiveAndApiTests(unittest.TestCase):
         notes_path = os.path.join(self.root, "notes.md")
         open(notes_path, "w", encoding="utf-8").write("Notes\n")
 
-        store = {"releases": [], "asset_data": {}, "next_id": 1}
+        store = {"releases": [], "asset_data": {}, "next_id": 1, "deleted": []}
 
         def make_handler(port_box):
             class ReleaseHandler(http.server.BaseHTTPRequestHandler):
@@ -743,6 +743,14 @@ class VpmLiveAndApiTests(unittest.TestCase):
                     else:
                         self.send_response(404)
                         self.end_headers()
+
+                def do_DELETE(self):
+                    aid = int(urllib.parse.urlsplit(self.path).path.rsplit("/", 1)[1])
+                    store["deleted"].append(aid)
+                    for rel in store["releases"]:
+                        rel["assets"] = [a for a in rel["assets"] if a["id"] != aid]
+                    self.send_response(204)
+                    self.end_headers()
 
                 def do_POST(self):
                     parsed = urllib.parse.urlsplit(self.path)
@@ -826,6 +834,16 @@ class VpmLiveAndApiTests(unittest.TestCase):
             )
             self.assertEqual(completed["status"], "completed_missing_assets")
 
+            # An upload that broke off leaves an empty asset, which is replaced. Nothing else is ever deleted
+            broken = next(a for a in store["releases"][0]["assets"] if a["name"] == zname)
+            broken.update(state="starter", size=0)
+            store["asset_data"][broken["id"]] = b""
+            repaired = rel_api.ensure_release(
+                "owner/repo", "v1.2.3", "abc", "Title", "Notes\n", dist, sums_path, api_url=api_url, token="tok"
+            )
+            self.assertEqual(repaired["status"], "completed_missing_assets")
+            self.assertEqual(store["deleted"], [broken["id"]])
+
             # 5. Conflicting remote asset fails loudly
             zip_asset = next(a for a in store["releases"][0]["assets"] if a["name"] == zname)
             store["asset_data"][zip_asset["id"]] = b"tampered"
@@ -833,6 +851,7 @@ class VpmLiveAndApiTests(unittest.TestCase):
                 rel_api.ensure_release(
                     "owner/repo", "v1.2.3", "abc", "Title", "Notes\n", dist, sums_path, api_url=api_url, token="tok"
                 )
+            self.assertEqual(store["deleted"], [broken["id"]])
 
             # 6. Recovery rejects draft and prerelease tags
             store["releases"].append({

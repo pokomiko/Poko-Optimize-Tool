@@ -135,14 +135,8 @@ namespace PokoOptimizedTool
             // a half or a quarter of both sides is a mip level of the original
             var keep = at.x == at.y && at.x % 2 == 0 && (colors || block != PokoPixels.Block.None && PokoPixels.Plain(t) == format);
             bool red = format == TextureFormat.BC4, normal = format == TextureFormat.BC5, from = PokoPixels.IsSrgb(t), srgb = from && !red && !normal;
-            // the pixels are changed where they are, a second list of a large texture would take a lot of memory
-            Color32[] Stored(Color32[] px)
-            {
-                if (normal) Parallel.For(0, px.Length / Row + 1, n => { for (int i = n * Row, end = Math.Min(px.Length, i + Row); i < end; i++) { var p = px[i]; px[i] = new Color32((byte)(p.r * p.a / 255), p.g, 255, 255); } });
-                else if (red && from) Parallel.For(0, px.Length / Row + 1, n => { for (int i = n * Row, end = Math.Min(px.Length, i + Row); i < end; i++) px[i] = new Color32(PokoPixels.ToByte(PokoPixels.ToLinear(px[i].r)), 0, 0, 255); });
-                else if (!red && format == TextureFormat.DXT1) for (var i = 0; i < px.Length; i++) px[i].a = 255;
-                return px;
-            }
+            var alpha = _o.Detail.ReadsAlpha(t);
+            Color32[] Stored(Color32[] px) => PokoFormats.Stored(px, format, from, alpha);
             var again = !keep || at != Vector2Int.zero;
             var mips = t.mipmapCount > 1;
             Texture2D Make()
@@ -172,6 +166,19 @@ namespace PokoOptimizedTool
             copy.filterMode = t.filterMode; copy.anisoLevel = t.anisoLevel; copy.mipMapBias = t.mipMapBias;
             PokoPixels.SetFlag(copy, mips, false);
             return _o.Store.Add(copy, t.name);
+        }
+
+        /// <summary>The pixels as they go into this format. They are changed where they are, a second list of a large texture would take a lot of memory.</summary>
+        /// <param name="from">They are encoded as sRGB. The formats with one and two channels are linear, so there the graphics card does not turn them back.</param>
+        /// <param name="alpha">A shader reads the alpha. If not it was measured without it, and it would only take bits away from the colors.</param>
+        internal static Color32[] Stored(Color32[] px, TextureFormat format, bool from, bool alpha)
+        {
+            bool red = format == TextureFormat.BC4, normal = format == TextureFormat.BC5;
+            if (normal && from) Parallel.For(0, px.Length / Row + 1, n => { for (int i = n * Row, end = Math.Min(px.Length, i + Row); i < end; i++) { var p = px[i]; px[i] = new Color32(PokoPixels.ToByte(PokoPixels.ToLinear(p.r) * p.a / 255f), PokoPixels.ToByte(PokoPixels.ToLinear(p.g)), 255, 255); } });
+            else if (normal) Parallel.For(0, px.Length / Row + 1, n => { for (int i = n * Row, end = Math.Min(px.Length, i + Row); i < end; i++) { var p = px[i]; px[i] = new Color32((byte)(p.r * p.a / 255), p.g, 255, 255); } });
+            else if (red && from) Parallel.For(0, px.Length / Row + 1, n => { for (int i = n * Row, end = Math.Min(px.Length, i + Row); i < end; i++) px[i] = new Color32(PokoPixels.ToByte(PokoPixels.ToLinear(px[i].r)), 0, 0, 255); });
+            else if (!red && (format == TextureFormat.DXT1 || !alpha)) for (var i = 0; i < px.Length; i++) px[i].a = 255;
+            return px;
         }
 
         /// <summary>Takes the compressed blocks of the mip levels as they are. Null when they can not be read.</summary>

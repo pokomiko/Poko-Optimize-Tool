@@ -73,6 +73,8 @@ namespace PokoOptimizedTool
                 _o.Report.Done(PokoZone.Avatar, "log.hidden", t.name);
                 Object.DestroyImmediate(t.gameObject);
             }
+            // the PhysBones of those objects are gone as well
+            _chains = null;
 
             var empty = 0;
             Empty(root);
@@ -104,6 +106,8 @@ namespace PokoOptimizedTool
         {
             if (Usage.AnimatedProperties(t).Contains("m_IsActive") || Usage.IsNamedInComponent(t.name)) return false;
             var family = new HashSet<Transform>(t.GetComponentsInChildren<Transform>(true));
+            // a PhysBone that stays counts it as a bone, switched off or not, so without it the bone above would swing in another way
+            if (IsChain(t) && _o.Root.GetComponentsInChildren<VRCPhysBoneBase>(true).Any(p => !family.Contains(p.transform) && p.bones.Any(b => b.transform == t))) return false;
             foreach (var x in family)
             {
                 if (_o.IsExcluded(x) || _o.MayBeSearched(x) || Usage.IsHumanoid(x) || Usage.HasCounterpart(x, false)) return false;

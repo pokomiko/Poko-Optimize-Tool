@@ -45,7 +45,7 @@ namespace PokoOptimizedTool
             if (Outfit != _outfitSeen || !Outfit) { _outfitSeen = Outfit; _outfitStats = null; _outfitFailed = null; }
             _outfitClones = Avatar ? Avatar.GetComponentsInChildren<PokoOptimizedOutfit>(true).Where(c => c.Source).GroupBy(c => c.Source).Select(g => g.OrderByDescending(c => c.Folder, System.StringComparer.Ordinal).First()).ToList() : new List<PokoOptimizedOutfit>();
             if (_slow || !Outfit || mark) _outfitProblem = !Outfit ? null : mark ? "ui.outfit.lost" : PokoOutfits.Problem(Outfit);
-            _outfitClone = mark ? mark : PokoOutfits.Clones(Outfit).FirstOrDefault();
+            _outfitClone = mark ? mark : PokoOutfits.Clones(Outfit, Avatar ? Avatar : null).FirstOrDefault();
             _outfitReport = _outfitClone ? OutfitReport(_outfitClone) : null;
             if (Outfit && _outfitStats == null) _outfitStats = PokoStats.Measure(Outfit);
         }
@@ -180,7 +180,8 @@ namespace PokoOptimizedTool
                 var shown = !source || PokoPreview.IsShown(source);
                 if (S.Button(r[2], T(shown ? "ui.outfit.hide" : "ui.outfit.show"), S.Look.Normal, T("tip.outfit.hide"))) PokoPreview.Show(source, !shown);
             }
-            if (S.Button(r[3], T("ui.revert"), S.Look.Remove, T("tip.outfit.revert"))) Later(() => RevertOutfit(clone, source));
+            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
+                if (S.Button(r[3], T("ui.revert"), S.Look.Remove, T(EditorApplication.isPlayingOrWillChangePlaymode ? "ui.playMode" : "tip.outfit.revert"))) Later(() => RevertOutfit(clone, source));
             GUILayout.Space(5);
             S.Message(T(source ? "ui.outfit.use" : "ui.outfit.useFile"), S.Blue, "console.infoicon.sml");
             if (report == null) return;
@@ -221,15 +222,16 @@ namespace PokoOptimizedTool
         void CreateOutfit()
         {
             if (!Outfit || PokoOutfits.Problem(Outfit) != null) return;
-            var old = PokoOutfits.Clones(Outfit);
+            var avatar = Problem() == null ? Avatar : null;
+            var old = PokoOutfits.Clones(Outfit, avatar);
             if (old.Length > 0)
             {
-                var choice = EditorUtility.DisplayDialogComplex(PokoInfo.Title, PokoText.Format("ui.askReplace", old[0].name), T("ui.replace"), T("ui.cancel"), T("ui.keepBoth"));
+                var choice = EditorUtility.DisplayDialogComplex(PokoInfo.Title, PokoText.Format("ui.askReplace", string.Join(", ", old.Select(c => c.name))), T("ui.replace"), T("ui.cancel"), T("ui.keepBoth"));
                 if (choice == 1) return;
                 if (choice == 2) old = new PokoOptimizedOutfit[0];
             }
             PokoBench.Stop();
-            var clone = PokoOutfits.Create(Outfit, Problem() == null ? Avatar : null, ForOutfit(Settings), out var report);
+            var clone = PokoOutfits.Create(Outfit, avatar, ForOutfit(Settings), out var report);
             ForgetOutfit();
             if (!clone) { _outfitFailed = report; return; }
             // the old one is only given up when there is a new one

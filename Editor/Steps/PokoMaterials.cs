@@ -164,11 +164,14 @@ namespace PokoOptimizedTool
                     {
                         var list = so.FindProperty(path);
                         var items = Enumerable.Range(0, list.arraySize).Select(i => list.GetArrayElementAtIndex(i).objectReferenceValue).ToList();
+                        // lilycalInventory has a material for every slot of the renderer beside the list, so each one keeps its place there
+                        var bySlot = so.FindProperty(path.Substring(0, path.LastIndexOf('.') + 1) + "renderer")?.propertyType == SerializedPropertyType.ObjectReference;
                         var next = new List<Object>();
                         foreach (var item in items)
                         {
                             var replaced = item is Material m && map.TryGetValue(m, out var n) ? n : null;
                             if (!replaced) { next.Add(item); continue; }
+                            if (bySlot) { next.Add(stillUsed.Contains((Material)item) ? item : replaced); continue; }
                             if (stillUsed.Contains((Material)item)) next.Add(item);
                             if (!next.Contains(replaced) && !items.Contains(replaced)) next.Add(replaced);
                         }

@@ -38,6 +38,13 @@ namespace PokoOptimizedTool
         public readonly HashSet<Material> LonelyMaterials = new HashSet<Material>();
         public bool KeepsToItself(Material m) => LockedMaterials.Contains(m) || LonelyMaterials.Contains(m);
 
+        /// <summary>Textures that TexTransTool looks for on the materials. It only finds the very same file, so no copy may take its place.</summary>
+        public readonly HashSet<Texture2D> ChosenTextures = new HashSet<Texture2D>();
+        /// <summary>Names of meshes that VRCFury links the shapes of others to. It has only the name of them.</summary>
+        readonly HashSet<string> _linkedMeshes = new HashSet<string>();
+        /// <summary>Material settings that toggles of VRCFury and lilycalInventory change. Their clips are only made later in the build. Null stands for all meshes.</summary>
+        readonly List<(HashSet<Transform> on, string name)> _settings = new List<(HashSet<Transform>, string)>();
+
         /// <summary>Objects by their name, for components that only know the last part of a path.</summary>
         readonly Dictionary<string, List<Transform>> _byName = new Dictionary<string, List<Transform>>();
         /// <summary>Objects that Modular Avatar puts in the place of others. Animations of the old object then move the new one.</summary>
@@ -117,6 +124,7 @@ namespace PokoOptimizedTool
                             if (!it.propertyPath.EndsWith("]")) LockedMaterials.Add(mat);
                             else if (IsListOfExceptions(it.propertyPath)) LonelyMaterials.Add(mat);
                         }
+                        if (o is Texture2D chosen && it.name == "SelectTexture") ChosenTextures.Add(chosen);
                         var t = o is GameObject g ? g.transform : o is Component k ? k.transform : null;
                         if (!t || !t.IsChildOf(Root.transform)) continue;
                         if (o is Component) Add(_componentRefs, o, c);
@@ -130,6 +138,8 @@ namespace PokoOptimizedTool
                         var text = it.stringValue;
                         if (string.IsNullOrEmpty(text)) continue;
                         if (!shapeNamesOnly) (c is VRC.SDKBase.VRC_AvatarDescriptor ? _avatarStrings : _strings).Add(text);
+                        if (it.name == "baseObj") _linkedMeshes.Add(text);
+                        else if (it.name == "propertyName") _settings.Add((MeshesOf(so, it.propertyPath), text.Split('.')[0]));
                         var isPath = it.name.IndexOf("path", StringComparison.OrdinalIgnoreCase) >= 0;
                         if (byPath.TryGetValue(text, out var t)) { if (isPath || text.Contains("/")) { Add(_refs, t, c); pathOnly.Add(t); if (isReplace && t != c.transform) _replaces[c.transform] = t; } }
                         // Bone Proxy and Armature Link start at a bone of the body, so they only have the rest of the path
@@ -152,6 +162,20 @@ namespace PokoOptimizedTool
             if (!isMerge) return;
             if (mergePath != null && byPath.TryGetValue(mergePath, out var target)) mergeTarget = target;
             if (mergeTarget) Pair(c.transform, mergeTarget, prefix, suffix);
+        }
+
+        /// <summary>The meshes whose material setting is named here. VRCFury has the mesh beside the name, lilycalInventory has a list further up. Null when all are meant, or when it can not be read.</summary>
+        static HashSet<Transform> MeshesOf(SerializedObject so, string path)
+        {
+            for (var dot = path.LastIndexOf('.'); dot > 0; dot = path.LastIndexOf('.'))
+            {
+                path = path.Substring(0, dot);
+                if (so.FindProperty(path + ".affectAllMeshes") is SerializedProperty all) return !all.boolValue && so.FindProperty(path + ".renderer2")?.objectReferenceValue is GameObject g && g ? new HashSet<Transform> { g.transform } : null;
+                if (!(so.FindProperty(path + ".renderers") is SerializedProperty list) || !list.isArray || !list.arrayElementType.StartsWith("PPtr<", StringComparison.Ordinal)) continue;
+                var found = new HashSet<Transform>(Enumerable.Range(0, list.arraySize).Select(i => list.GetArrayElementAtIndex(i).objectReferenceValue as Renderer).Where(r => r).Select(r => r.transform));
+                return found.Count > 0 ? found : null;
+            }
+            return null;
         }
 
         IEnumerable<Transform> EndingWith(string path)
@@ -230,6 +254,10 @@ namespace PokoOptimizedTool
         public bool IsHumanoid(Transform t) => _human.Contains(t);
         /// <param name="avatarToo">Also looks in the avatar descriptor, which has the names of the shapes for speech and face tracking.</param>
         public bool IsNamedInComponent(string s, bool avatarToo = true) => _strings.Contains(s) || avatarToo && _avatarStrings.Contains(s);
+        /// <summary>True when VRCFury looks for a mesh with this name, to link the shapes of other meshes to it.</summary>
+        public bool IsLinkedByName(string mesh) => _linkedMeshes.Contains(mesh);
+        /// <summary>Settings of the materials on this object that will be animated by clips that do not exist yet.</summary>
+        public IEnumerable<string> SettingsToCome(Transform t) => _settings.Where(s => s.on == null || s.on.Contains(t)).Select(s => s.name);
         /// <summary>True when a component only knows the path of this object or of something below it, so it must not get another parent.</summary>
         public bool IsFoundByPath(Transform t) => _byPath.Contains(t);
 

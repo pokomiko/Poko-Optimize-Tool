@@ -384,7 +384,8 @@ namespace PokoOptimizedTool
         {
             var t = e.Tex;
             int sw = Math.Min(w, t.width), sh = Math.Min(h, t.height);
-            var small = _graphics.Small(from, sw, sh, How(e, alone), MaskOf(e), Keen(e, sw, sh));
+            // in its own size the texture is painted as it is, also beside the used areas. Filled there it would be easier to compress than what is really stored
+            var small = _graphics.Small(from, sw, sh, How(e, alone), w == t.width && h == t.height ? null : MaskOf(e), Keen(e, sw, sh));
             if (sw == w && sh == h) return small;
             try { return _graphics.Large(small, w, h, How(e, alone), PokoPixels.IsSrgb(t)); }
             finally { _graphics.Free(small); }
@@ -850,6 +851,9 @@ namespace PokoOptimizedTool
             return PokoPixels.IsPlainRange(t) && (PokoPixels.IsCompressed(t) || !e.Unsure && !PokoPixels.Mobile && PokoPixels.BitsPerPixel(t) <= 32);
         }
 
+        /// <summary>False when no shader of the avatar looks at the alpha.</summary>
+        public bool ReadsAlpha(Texture2D t) => Of(t).Reading.Channels.w > 0;
+
         public bool IsKept(Texture2D t) => Of(t).Kept;
 
         /// <summary>True when some of its pixels are not drawn because a value lies below a limit.</summary>
@@ -970,12 +974,15 @@ namespace PokoOptimizedTool
         /// <summary>True when <see cref="Pixels"/> really comes from the image file.</summary>
         public bool ReadsFile(Texture2D t) => HasFile(t);
 
+        /// <summary>True when Unity changed the smaller levels on purpose: cut-out hair keeps its width from further away, or a detail fades out. An average of the file would undo that.</summary>
+        internal static bool HasOwnLevels(Texture2D t) => AssetImporter.GetAtPath(AssetDatabase.GetAssetPath(t)) is TextureImporter i && (i.mipMapsPreserveCoverage || i.fadeout);
+
         /// <summary>A smaller mip level made from the image file, or null when the levels of the texture have to be used.</summary>
         public Color32[] Level(Texture2D t, int w, int h)
         {
             Release();
             // one pixel of a very small level would stand for too many pixels at once
-            if (w * 16 < t.width || h * 16 < t.height) return null;
+            if (w * 16 < t.width || h * 16 < t.height || HasOwnLevels(t)) return null;
             var from = Better(t);
             if (!from) return null;
             var e = Of(t);

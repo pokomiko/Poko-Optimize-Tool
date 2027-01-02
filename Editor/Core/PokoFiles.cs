@@ -21,6 +21,9 @@ namespace PokoOptimizedTool
         /// <summary>Folders the user has given up while something still used them. They go together with their last user.</summary>
         const string GivenUp = "PokoOptimizedTool.GivenUp";
 
+        /// <summary>The saved scene can be the last user, so the next save is a reason to look again.</summary>
+        const string Waits = "PokoOptimizedTool.GivenUpWaits";
+
         static readonly Regex Name = new Regex(@"_(\d{8}_\d{6})( \d+)?$");
         static readonly HashSet<string> Users = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".unity", ".prefab", ".mat", ".asset", ".controller", ".overrideController", ".anim", ".playable" };
 
@@ -81,30 +84,27 @@ namespace PokoOptimizedTool
         {
             var all = All().ToArray();
             if (all.Length == 0) return all;
-            var used = Used(all, new string[0], true);
+            var used = Used(all, new string[0]);
             return all.Where(f => !used.Contains(f)).ToArray();
         }
 
         /// <param name="folders">The folders in question.</param>
         /// <param name="certain">Folders that count as used without looking.</param>
-        /// <param name="saved">Also count what the saved files of the open scenes use, not only what is in them now.</param>
-        static HashSet<string> Used(string[] folders, IEnumerable<string> certain, bool saved)
+        static HashSet<string> Used(string[] folders, IEnumerable<string> certain)
         {
             var used = Marked();
             used.UnionWith(certain);
             // what is in the open scenes, also without our component
             var roots = new List<Object>();
-            var open = new HashSet<string>();
             for (var i = 0; i < SceneManager.sceneCount; i++)
             {
                 var s = SceneManager.GetSceneAt(i);
                 if (!s.isLoaded) continue;
                 // helpers that are never saved do not count: NDMF keeps copies of the renderers it has shown, long after the avatar is gone
                 roots.AddRange(s.GetRootGameObjects().Where(g => (g.hideFlags & HideFlags.DontSaveInEditor) == 0));
-                if (!saved) open.Add(s.path);
             }
             var top = PrefabRoot();
-            if (top) { roots.Add(top); if (!saved) open.Add(PrefabStageUtility.GetCurrentPrefabStage().assetPath); }
+            if (top) roots.Add(top);
             foreach (var o in EditorUtility.CollectDependencies(roots.ToArray())) if (o && FolderOf(AssetDatabase.GetAssetPath(o)) is string f) used.Add(f);
 
             // a file can only use a folder when it was written after the folder was made
@@ -114,13 +114,14 @@ namespace PokoOptimizedTool
             {
                 if (!Users.Contains(file.Extension) || file.LastWriteTime < since) continue;
                 var path = "Assets" + file.FullName.Substring(Application.dataPath.Length).Replace('\\', '/');
-                if (open.Contains(path)) continue;
                 var home = FolderOf(path);
                 foreach (var d in AssetDatabase.GetDependencies(path, false))
                 {
                     var f = FolderOf(d);
-                    if (f == null || f == home) continue;
-                    if (home == null || !IsOurs(home)) { used.Add(f); continue; }
+                    if (f == null) continue;
+                    // this tool never makes scenes or prefabs, so one in a folder of ours belongs to the user
+                    if (home == null || !IsOurs(home) || IsUsers(path)) { used.Add(f); continue; }
+                    if (f == home) continue;
                     if (!links.TryGetValue(home, out var to)) links[home] = to = new HashSet<string>();
                     to.Add(f);
                 }
@@ -131,6 +132,8 @@ namespace PokoOptimizedTool
             return used;
         }
 
+        static bool IsUsers(string path) => path.EndsWith(".prefab", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".unity", StringComparison.OrdinalIgnoreCase);
+
         /// <summary>When a folder was made, with a day to spare for clocks and time zones.</summary>
         static DateTime Made(string folder)
         {
@@ -138,31 +141,51 @@ namespace PokoOptimizedTool
             return DateTime.TryParseExact(text, "yyyyMMdd_HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) && t.Year > 2000 ? t.AddDays(-1) : DateTime.MinValue;
         }
 
-        /// <summary>The user does not want these copies any more. Their files go now, or together with the last thing that uses them.</summary>
+        /// <summary>
+        /// The user does not want these copies any more. Their files go into the recycle bin now, or together with the last thing that uses them.
+        /// The saved scene counts as well: after a crash or "Don't Save" it opens with the old copy.
+        /// </summary>
         public static void GiveUp(IEnumerable<string> folders)
         {
+            // Unity brings the copy back when Play Mode ends, but not its files
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             var gone = new HashSet<string>(SessionState.GetString(GivenUp, "").Split('|').Concat(folders).Where(f => IsOurs(f) && AssetDatabase.IsValidFolder(f)));
             if (gone.Count == 0) return;
-            var used = Used(gone.ToArray(), All().Where(f => !gone.Contains(f)), false);
-            foreach (var f in gone.Where(f => !used.Contains(f)).ToArray()) { AssetDatabase.DeleteAsset(f); gone.Remove(f); }
+            var used = Used(gone.ToArray(), All().Where(f => !gone.Contains(f)));
+            var trash = gone.Where(f => !used.Contains(f) && AssetDatabase.MoveAssetToTrash(f)).ToArray();
+            gone.ExceptWith(trash);
+            Remember(trash);
             SessionState.SetString(GivenUp, string.Join("|", gone));
+            if (gone.Overlaps(folders)) SessionState.SetBool(Waits, true);
             foreach (var f in gone.Intersect(folders)) Debug.Log("[" + PokoInfo.Title + "] " + PokoText.Format("log.filesKept", f), AssetDatabase.LoadMainAssetAtPath(f));
         }
 
         /// <summary>Puts folders that nothing uses into the recycle bin.</summary>
         public static void Clean(IEnumerable<string> folders)
         {
+            if (EditorApplication.isPlayingOrWillChangePlaymode) return;
             var unused = new HashSet<string>(Unused());
-            var gone = new HashSet<string>(SessionState.GetString(Cleaned, "").Split('|').Where(f => f.Length > 0));
-            foreach (var f in folders) if (unused.Contains(f) && AssetDatabase.MoveAssetToTrash(f)) gone.Add(f);
-            SessionState.SetString(Cleaned, string.Join("|", gone));
+            Remember(folders.Where(f => unused.Contains(f) && AssetDatabase.MoveAssetToTrash(f)).ToArray());
         }
+
+        static void Remember(string[] trash) => SessionState.SetString(Cleaned, string.Join("|", SessionState.GetString(Cleaned, "").Split('|').Where(f => f.Length > 0).Union(trash)));
 
         /// <summary>Folders that went to the recycle bin since Unity was started.</summary>
         const string Cleaned = "PokoOptimizedTool.Cleaned";
 
         [InitializeOnLoadMethod]
-        static void Watch() => Undo.undoRedoPerformed += DropEmpty;
+        static void Watch()
+        {
+            Undo.undoRedoPerformed += DropEmpty;
+            // Unity has to read the saved file first
+            EditorSceneManager.sceneSaved += s => EditorApplication.delayCall += () =>
+            {
+                // once is enough: the search is slow in a large project, and what is still used then goes with the next copy or as an unused folder
+                if (!SessionState.GetBool(Waits, false)) return;
+                SessionState.SetBool(Waits, false);
+                GiveUp(new string[0]);
+            };
+        }
 
         /// <summary>A copy that was deleted can not be taken out of the history of Undo. So when it comes back without its files it is taken away again.</summary>
         static void DropEmpty()
