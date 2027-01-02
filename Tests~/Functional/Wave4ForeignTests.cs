@@ -120,6 +120,41 @@ namespace PokoOptimizedTool.FunctionalTests
             }
         });
 
+        /// <summary>A controller that can not be read at the moment.</summary>
+        sealed class BrokenController : RuntimeAnimatorController
+        {
+            public bool Broken = true;
+            public override AnimationClip[] animationClips => Broken ? throw new InvalidOperationException("no clips today") : new AnimationClip[0];
+        }
+
+        [Test("A clone whose materials can not be looked through is uploaded all the same, and only what had to wait stays as it is")]
+        public void UploadsClonesThatCanNotBeRead() => Project(() =>
+        {
+            foreach (var broken in new[] { false, true })
+            {
+                var a = new TestAvatar();
+                Material red = Dress("red"), blue = Dress("blue");
+                var dress = a.Skinned("Dress", red);
+                var tool = TestAvatar.Bone("Setup", a.Root.transform).gameObject.AddComponent<ModularAvatarMaterialSetter>();
+                tool.material = blue;
+                var controller = new BrokenController { Broken = broken };
+                TestAvatar.Bone("Toy", a.Root.transform).gameObject.AddComponent<Animator>().runtimeAnimatorController = controller;
+                var c = a.Root.AddComponent<PokoOptimizedAvatar>();
+                Only(c.Settings, "RemoveUnusedTextures");
+                c.IsClone = true;
+                var store = PokoStore.InBuild(_ => { }, null);
+                PokoUpload.Outfit(a.Root, store);
+                Object.DestroyImmediate(tool);
+                dress.sharedMaterial = blue;
+                controller.Broken = false;
+                PokoUpload.Baked(a.Root, store);
+                Assert.AreEqual(broken, HasMatCap(dress.sharedMaterial), "waited, broken " + broken);
+                var report = PokoReport.Load(PokoUpload.ReportPath(a.Root.name));
+                Assert.AreEqual("", report.Error, "error, broken " + broken);
+                Assert.AreEqual(broken, report.DebugLines.Any(l => l.Contains("no clips today")), "the reason is in the report, broken " + broken);
+            }
+        });
+
         [Test("ReplaceOthers: textures in the excluded folders of Avatar Compressor are kept")]
         public void KeepsExcludedFolders()
         {
