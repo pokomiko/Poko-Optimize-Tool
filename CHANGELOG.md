@@ -2,6 +2,36 @@
 
 Small changes and fixes raise the last number (1.0.0 to 1.0.1), many new functions raise the middle one (1.0.0 to 1.1.0). The number is shown at the top right of the window.
 
+## 1.2.6 - 2027-01-02
+
+**What's Changed**
+
+- Fixed: outfit toggles with numbers could show the wrong clothes, or two outfits at once, after their FX layers were merged. This happened when a number came in that is not in the menu, for example over OSC or saved with an earlier version of the avatar.
+- Fixed: cut-out edges could get rough when a menu fades the color, moves an alpha mask or changes the cutoff. The same goes for lilToon cutouts with dither, and for Poiyomi with alpha dithering or alpha to coverage.
+- Fixed: textures of materials with parallax, scrolling, fur, refraction, gems or UV tiling were judged at the wrong place and could get too small.
+- Fixed: the AudioLink mask of a glow that a menu switches on was removed.
+- Fixed: PhysBones of which another tool switches only one stay apart, because the toggle stopped the wrong ones after they were joined. The switch of a PhysBone on a mesh is no longer taken for the switch of the mesh.
+- Fixed: a mesh that a menu gives a fur or SPS material keeps its vertex numbers.
+- Fixed: an EditorOnly object no longer hides the real object with the same path. Without NDMF or VRCFury, a toggled outfit could stay on for good.
+- Fixed: Shape Changer and Merge Armature use the right object when two objects have the same path.
+- Fixed: an animation that ends up empty keeps its length, and FX layers stay as they are when another playable layer uses an override controller.
+- Fixed: without NDMF, a second avatar in Play Mode no longer deletes the generated files of the first one.
+- Changed: **Revert** is switched off for a clone that is a prefab file or is open in Prefab Mode.
+- Changed: when FX layers stay because their optimization is switched off in AAO or d4rkAvatarOptimizer, the report says so.
+- New: the textures of color menus also get smaller when AAO or d4rkAvatarOptimizer is on the avatar.
+- New: textures of lilToon materials with UDIM discard, an ID mask or a dissolve can get smaller, and so can the second and third color texture, such as tattoos and stockings.
+- New: FX layers that compare a number with "not equal" can be merged. This is the usual outfit switch with one layer per outfit.
+- New: meshes that a VRCFury toggle only shows, or whose Blendshapes it moves, can get merged slots and an Atlas. Equal slots are also merged once more at the end of an upload.
+- New: small textures and plain colors can share an Atlas of up to 64 KB, which saves material slots. Fine patterns on very small textures can look slightly softer there.
+- New: more PhysBones stop while their clothes are hidden, and settings without effect no longer keep PhysBones apart.
+- New: **Remove skin hidden under clothes** no longer keeps the body from joining other meshes.
+
+Creating a clone takes about as long as with 1.2.5. Only the first one of every avatar takes longer, because all textures are judged again.
+
+**Thanks to**
+
+- [overgodev](https://github.com/overgodev), who made most of the changes of this version and the tests for them ([#11](https://github.com/pokomiko/Poko-Optimize-Tool/pull/11))
+
 ## 1.2.5 - 2027-01-02
 
 **What's Changed**

@@ -11,7 +11,7 @@ namespace PokoOptimizedTool
     {
         public const string Title = "Poko Optimized Tool";
         /// <summary>Has to be the same as in package.json. Small changes and fixes raise the last number, new functions the one in the middle. See CHANGELOG.md.</summary>
-        public const string Version = "1.2.5";
+        public const string Version = "1.2.6";
         const string Usual = "Assets/pokomiko/Poko Optimized Tool";
         /// <summary>Where the tool was up to 1.2.1. A package from there is updated in its old place, and clones can still have their files there.</summary>
         const string Older = "Assets/Poko Optimized Tool";

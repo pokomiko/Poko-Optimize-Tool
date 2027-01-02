@@ -132,7 +132,7 @@ namespace PokoOptimizedTool
         }
 
         /// <summary>Why this clone can not be taken away, as a text key. Null when it can. Unity does not destroy a file, and Prefab Mode needs its root.</summary>
-        static string Stays(Component clone) => EditorApplication.isPlayingOrWillChangePlaymode ? "ui.playMode" : EditorUtility.IsPersistent(clone) ? "ui.prefabFile" : PokoFiles.IsPrefabRoot(clone.gameObject) ? "ui.prefabMode" : null;
+        static string Stays(Component clone) => EditorApplication.isPlayingOrWillChangePlaymode ? "ui.playMode" : EditorUtility.IsPersistent(clone) ? "ui.prefabFile" : PokoFiles.IsPrefabRoot(clone.gameObject) ? "ui.revertMode" : null;
 
         string Problem()
         {

@@ -99,6 +99,7 @@ namespace PokoOptimizedTool
             Traditional.Add("ui.previewAgain", "重新 Preview");
             Traditional.Add("tip.create", "在原模型旁邊建立最佳化後的模型「{0}」，並顯示減輕了多少。\n\n原模型不會改變。新檔案儲存在 Poko Optimized Tool/Generated 中，按 Revert 可以全部移除。");
             Traditional.Add("tip.preview", "事先查看上傳時會做什麼：在原模型旁邊建立複製體「{0}」，並列出所有最佳化內容。\n\n原模型不會改變。Apply on Upload 會自動完成同樣的工作，因此不需要上傳複製體。按 Revert 可以移除複製體。");
+            Traditional.Add("ui.revertMode", "請先離開 Prefab Mode。複本只能在場景中移除。");
             Traditional.Add("tip.revert", "移除最佳化後的複製體及為它產生的檔案，並重新顯示原模型。也可以在這裡關閉 Apply on Upload。\n\n原模型從未被修改，因此一切都會恢復原樣。");
             Traditional.Add("tip.revertNothing", "沒有可以還原的內容：沒有複製體，也沒有元件。");
             Traditional.Add("tip.debug", "以純文字顯示工具所做的一切：設定、已安裝的工具、數值、原因和耗時。\n\n求助時請按 Copy，把文字一起傳給對方。");

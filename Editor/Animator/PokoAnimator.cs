@@ -370,8 +370,10 @@ namespace PokoOptimizedTool
         readonly HashSet<string> _whole = new HashSet<string>();
         /// <summary>For every number: zero and the values that a menu or a driver sets. Anything else can only come from outside, for example over OSC.</summary>
         readonly Dictionary<string, HashSet<float>> _set = new Dictionary<string, HashSet<float>>();
-        /// <summary>Numbers that are compared with "not equal" somewhere. Such a layer has an answer for every number, also for one that nothing on the avatar sets, so no number may be left to chance.</summary>
+        /// <summary>Whole numbers that are compared with "not equal", "greater" or "less" somewhere. Such a layer has an answer for every number, also for one that nothing on the avatar sets, so no number may be left to chance.</summary>
         readonly HashSet<string> _exact = new HashSet<string>();
+        /// <summary>Those of them that are compared with "not equal".</summary>
+        readonly HashSet<string> _unequal = new HashSet<string>();
 
         T Part<T>(T o) where T : Object { o.hideFlags = HideFlags.HideInHierarchy; return _o.Store.AddPart(o); }
 
@@ -383,7 +385,7 @@ namespace PokoOptimizedTool
         {
             var known = new Dictionary<string, HashSet<float>>();
             var numbers = new HashSet<string>();
-            _whole.Clear(); _set.Clear(); _exact.Clear();
+            _whole.Clear(); _set.Clear(); _exact.Clear(); _unequal.Clear();
             var synced = new Dictionary<string, VRCExpressionParameters.Parameter>();
             if (_avatar.expressionParameters && _avatar.expressionParameters.parameters != null)
                 foreach (var p in _avatar.expressionParameters.parameters) if (!string.IsNullOrEmpty(p.name)) synced[p.name] = p;
@@ -453,8 +455,10 @@ namespace PokoOptimizedTool
                     }
                 }
             // only whole numbers can be compared with "not equal"
+            var whole = new HashSet<string>(fx.parameters.Where(p => p.type == AnimatorControllerParameterType.Int).Select(p => p.name));
             foreach (var c in fx.layers.SelectMany(l => Transitions(l.stateMachine)).SelectMany(t => t.conditions))
-                if (c.mode == AnimatorConditionMode.NotEqual) { if (fx.parameters.Any(p => p.name == c.parameter && p.type == AnimatorControllerParameterType.Int)) _exact.Add(c.parameter); else known.Remove(c.parameter); }
+                if (c.mode != AnimatorConditionMode.Equals && whole.Contains(c.parameter)) { _exact.Add(c.parameter); if (c.mode == AnimatorConditionMode.NotEqual) _unequal.Add(c.parameter); }
+                else if (c.mode == AnimatorConditionMode.NotEqual) known.Remove(c.parameter);
             // a copy of a switch is a switch, a copy of anything else can be any number
             for (var again = true; again;)
             {
@@ -510,8 +514,10 @@ namespace PokoOptimizedTool
             var names = conditions.Select(c => c.parameter).Distinct().ToArray();
             if (names.Length > MaxParameters) return "too many parameters";
             foreach (var n in names) if (!known.ContainsKey(n)) return "parameter " + n;
-            var choices = names.Select(n => new Choice { Name = n, Values = known[n].Concat(conditions.Where(c => c.parameter == n && c.mode == AnimatorConditionMode.Equals).Select(c => c.threshold)).Concat(_whole.Contains(n) ? conditions.Where(c => c.parameter == n).Select(Nearest) : new float[0]).Concat(_exact.Contains(n) ? conditions.Where(c => c.parameter == n).SelectMany(Around) : new float[0]).Distinct().OrderBy(v => v).ToArray() }).ToArray();
-            foreach (var c in conditions) if (!_exact.Contains(c.parameter) && _set.TryGetValue(c.parameter, out var set) && !Covers(set, choices.First(x => x.Name == c.parameter).Values, c)) return "parameter " + c.parameter + " gets its numbers from outside";
+            // a layer that only waits for certain numbers has no answer for the others, and a limit in another layer changes nothing about that
+            bool Exact(string n) => _unequal.Contains(n) || _exact.Contains(n) && conditions.Any(c => c.parameter == n && c.mode != AnimatorConditionMode.Equals);
+            var choices = names.Select(n => new Choice { Name = n, Values = known[n].Concat(conditions.Where(c => c.parameter == n && c.mode == AnimatorConditionMode.Equals).Select(c => c.threshold)).Concat(_whole.Contains(n) ? conditions.Where(c => c.parameter == n).Select(Nearest) : new float[0]).Concat(Exact(n) ? conditions.Where(c => c.parameter == n).SelectMany(Around) : new float[0]).Distinct().OrderBy(v => v).ToArray() }).ToArray();
+            foreach (var c in conditions) if (!Exact(c.parameter) && _set.TryGetValue(c.parameter, out var set) && !Covers(set, choices.First(x => x.Name == c.parameter).Values, c)) return "parameter " + c.parameter + " gets its numbers from outside";
             var count = choices.Aggregate(1, (a, c) => a * c.Values.Length);
             if (count > MaxResults) return "too many values";
             foreach (var s in states)
@@ -682,7 +688,15 @@ namespace PokoOptimizedTool
             var motions = values.Select((v, i) => Branch(t, depth + 1, at + i * stride, stride * values.Length, name)).ToArray();
             if (motions.All(m => m == motions[0])) return motions[0];
             var tree = Part(new BlendTree { name = name, blendType = BlendTreeType.Simple1D, blendParameter = t.Choices[depth].Name, useAutomaticThresholds = false });
-            tree.children = values.Select((v, i) => new ChildMotion { motion = motions[i], threshold = v, timeScale = 1, directBlendParameter = One }).ToArray();
+            var children = new List<ChildMotion>();
+            void Add(float at, Motion m) => children.Add(new ChildMotion { motion = m, threshold = at, timeScale = 1, directBlendParameter = One });
+            for (var i = 0; i < values.Length; i++)
+            {
+                Add(values[i], motions[i]);
+                // Nothing on the avatar sets a number in between, but OSC can, or one that was saved with an earlier version. The tree would show a mix of both there
+                if (i + 1 < values.Length && motions[i] != motions[i + 1] && values[i + 1] - 1 > values[i]) Add(values[i + 1] - 1, motions[i]);
+            }
+            tree.children = children.ToArray();
             return tree;
         }
 

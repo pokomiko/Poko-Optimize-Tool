@@ -74,6 +74,7 @@ namespace PokoOptimizedTool
         /// <summary>True when the alpha of this texture can be seen.</summary>
         public virtual bool UsesAlpha(Material m, string sheet) => true;
         /// <summary>The alpha from which on this texture is drawn (for a mask the value in red), or -1 when there is no such limit or an animation moves it.</summary>
+        /// <param name="animated">Null for the limit of the material as it is now, whatever can move it later.</param>
         public virtual float Cutoff(Material m, string sheet, ISet<string> animated) => -1;
         /// <summary>True when the surface is also more or less see-through above that limit, so the value itself can be seen as well.</summary>
         public virtual bool Fades(Material m, string sheet) => false;
@@ -380,8 +381,8 @@ namespace PokoOptimizedTool
         public override float Cutoff(Material m, string sheet, ISet<string> animated)
         {
             var limit = F(m, "_Cutoff", -1);
-            // a dither shows every alpha as a share of the pixels, and the strands of fur are cut by another rule
-            if (Limit(limit) < 0 || On(m, "_UseDither", animated) || Is(m, "Fur") || Has(animated, "_Cutoff") || On(m, "_AlphaMaskMode", animated) && Has(animated, "_AlphaMaskMode", "_AlphaMaskValue", "_AlphaMaskScale")) return -1;
+            // a dither shows every alpha as a share of the pixels. The strands of fur are cut by another rule, and only the surface below them has this limit
+            if (Limit(limit) < 0 || On(m, "_UseDither", animated) || Is(m, "Fur") && animated != null || Has(animated, "_Cutoff") || On(m, "_AlphaMaskMode", animated) && Has(animated, "_AlphaMaskMode", "_AlphaMaskValue", "_AlphaMaskScale")) return -1;
             // the mask does not see the color whose alpha it replaces
             var covers = sheet == "_AlphaMask" && F(m, "_AlphaMaskMode") == 1;
             if (!covers && (sheet != "_OutlineTex" && AlphaMoves(m, "_Color", animated) || (sheet == "_OutlineTex" || sheet == "_AlphaMask" && HasOutline(m)) && AlphaMoves(m, "_OutlineColor", animated))) return -1;
@@ -1012,13 +1013,13 @@ namespace PokoOptimizedTool
         // rendering mode 1 is cutout
         public override float Cutoff(Material m, string sheet, ISet<string> animated)
         {
-            bool Moves(params string[] settings) => settings.Any(p => IsAnimated(m, p, animated));
+            bool Moves(params string[] settings) => animated != null && settings.Any(p => IsAnimated(m, p, animated));
             bool On(string p) => F(m, p) != 0 || Moves(p);
             if (sheet != "_MainTex" || F(m, "_Mode") != 1) return -1;
             // a dither and the samples of a pixel show every alpha as a share of the surface, unless it gets a sharp border first
             if (On("_AlphaDithering") || On("_AlphaToCoverage") && (F(m, "_AlphaSharpenedA2C") == 0 || Moves("_AlphaSharpenedA2C"))) return -1;
-            if (On("_AlphaMod") || Moves("_Cutoff") || On("_MainAlphaMaskMode") && Moves("_MainAlphaMaskMode", "_AlphaMaskValue", "_AlphaMaskBlendStrength", "_AlphaMaskInvert") || AlphaMoves(m, "_Color", animated)) return -1;
-            return Limit(F(m, "_Cutoff", -1) / Mathf.Max(.01f, Alpha(m, "_Color")));
+            if (Moves("_AlphaMod", "_Cutoff") || On("_MainAlphaMaskMode") && Moves("_MainAlphaMaskMode", "_AlphaMaskValue", "_AlphaMaskBlendStrength", "_AlphaMaskInvert") || AlphaMoves(m, "_Color", animated)) return -1;
+            return Limit((F(m, "_Cutoff", -1) - F(m, "_AlphaMod")) / Mathf.Max(.01f, Alpha(m, "_Color")));
         }
 
         static readonly Factor[] Tint = { new Factor { Value = "_Color", Sheet = "_MainTex", Channels = "rgba" } };

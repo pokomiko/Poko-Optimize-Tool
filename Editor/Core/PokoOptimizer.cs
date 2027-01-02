@@ -32,7 +32,7 @@ namespace PokoOptimizedTool
 
         /// <summary>Knows the textures that were made for a blur. Null while no textures are changed.</summary>
         public PokoBlur Blur { get; private set; }
-        /// <summary>For the last stage: materials that had to wait in the first one, because a setup component or an animation named them.</summary>
+        /// <summary>Materials that have to wait in the first stage, because a setup component or an animation names them. The last stage gets them from there.</summary>
         public HashSet<Material> Waited = new HashSet<Material>();
         readonly HashSet<Transform> _excluded = new HashSet<Transform>();
         readonly PokoForeign _foreign;
@@ -121,6 +121,7 @@ namespace PokoOptimizedTool
             Step("scan", .02f);
             Clips = new PokoClips(Root, CurvesOf);
             Refresh();
+            Waited = new HashSet<Material>(Usage.LockedMaterials);
             foreach (var g in Settings.Excluded) if (g && IsExcluded(g.transform)) Report.Keep(PokoZone.Avatar, g.name, "why.excluded");
             foreach (var n in _foreign.Names) Report.Keep(PokoZone.Avatar, n, "why.tool");
             using (Look = Settings.CheckLook ? new PokoLook() : null)
@@ -211,11 +212,12 @@ namespace PokoOptimizedTool
                 Step("meshes", .65f, nameof(PokoOptions.MergeMeshes), nameof(PokoOptions.RemoveBlendShapes), nameof(PokoOptions.MergeSameShapes), nameof(PokoOptions.RemoveHiddenPolygons), nameof(PokoOptions.RemoveBones));
                 using (Look = Settings.CheckLook && Options.MergeMeshes ? new PokoLook() : null) new PokoFinish(this, animator ?? new PokoAnimator(this)).Run();
                 Look = null;
+                Refresh();
                 // skin that was shrunk away may have been the last thing that a PhysBone moved
-                if (Options.RemoveUnusedPhysBones && Options.RemoveHiddenPolygons && Options.RemoveBlendShapes) { Step("physbones", .73f, nameof(PokoOptions.RemoveUnusedPhysBones)); Refresh(); if (new PokoPhysBones(this).RemoveUnused()) Refresh(); }
+                if (Options.RemoveUnusedPhysBones && Options.RemoveHiddenPolygons && Options.RemoveBlendShapes) { Step("physbones", .73f, nameof(PokoOptions.RemoveUnusedPhysBones)); if (new PokoPhysBones(this).RemoveUnused()) Refresh(); }
             }
             // also without joined meshes: some slots only became free or equal when the other tools were done
-            if (Options.MergeSlots && others.Names.Length == 0) { Step("slots", .735f, nameof(PokoOptions.MergeSlots)); Refresh(); new PokoMeshes(this).MergeSlots(); }
+            if (Options.MergeSlots && others.Names.Length == 0) { Step("slots", .735f, nameof(PokoOptions.MergeSlots)); new PokoMeshes(this).MergeSlots(); }
             // after the meshes: one that is made of several has a single switch for all of its PhysBones
             if (Options.StopHiddenPhysBones && !others.StopsPhysBones) { Step("physbones", .74f, nameof(PokoOptions.StopHiddenPhysBones)); if (animator.Change(animator.StopHiddenPhysBones)) { Clips = new PokoClips(PokoClips.Finished(Root), CurvesOf); Refresh(); } }
             if (Options.RemoveUselessLayers && !others.OptimizesFx) { Step("animator", .75f, nameof(PokoOptions.RemoveUselessLayers)); if (animator.Change(animator.Leftovers)) { Clips = new PokoClips(PokoClips.Finished(Root), CurvesOf); Refresh(); } }

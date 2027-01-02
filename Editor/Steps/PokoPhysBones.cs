@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Animations;
 using VRC.Dynamics;
 using VRC.SDK3.Dynamics.PhysBone.Components;
 using Object = UnityEngine.Object;
@@ -281,6 +282,14 @@ namespace PokoOptimizedTool
             return moved > MostMoved ? int.MaxValue : MostMoved - moved;
         }
 
+        /// <summary>Parts that are placed or turned by another object, but never switch it.</summary>
+        static bool OnlyFollows(Component c)
+        {
+            if (c is ContactBase || c is IConstraint) return true;
+            for (var type = c.GetType(); type != null; type = type.BaseType) if (type.Name == "VRCConstraintBase" || type.Name == "VRCHeadChop") return true;
+            return false;
+        }
+
         public bool Merge()
         {
             var weighted = PokoUsage.WeightedBones(_o.Root);
@@ -299,7 +308,7 @@ namespace PokoOptimizedTool
                     : !string.IsNullOrEmpty(p.parameter) ? "it sends the parameter " + p.parameter
                     : !IsFree(p) ? "it is animated or used by another component"
                     // one of several that share a component can not be switched alone. Only the object of the PhysBone counts, switching its first bone never stopped it
-                    : Usage.ReferencesTo(p.transform).Any(c => !(c is Renderer || c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase)) ? "another component may switch its object"
+                    : Usage.ReferencesTo(p.transform).Any(c => !(c is Renderer || c is VRCPhysBoneBase || c is VRCPhysBoneColliderBase || OnlyFollows(c))) ? "another component may switch its object"
                     : p.ignoreTransforms.Any(t => t && (t == root || !t.IsChildOf(root))) ? "it ignores bones of something else"
                     : Usage.IsHumanoid(root) || Usage.HasCounterpart(root, false) ? "its first bone belongs to the body"
                     : family.Any(t => Usage.IsAnimated(t) || Usage.IsHumanoid(t) || _o.IsExcluded(t)) ? "its bones are animated, excluded or a part of the body"

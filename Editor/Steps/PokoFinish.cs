@@ -47,20 +47,17 @@ namespace PokoOptimizedTool
             var loose = Options.MergeMeshes && Options.MergeStaticMeshes ? _o.Root.GetComponentsInChildren<MeshRenderer>(true).Where(IsLoose).ToList() : new List<MeshRenderer>();
             Read(all.Concat<Renderer>(loose));
             if (!_animator.CanRename(new HashSet<string>(all.Select(r => Usage.Path(r.transform))))) return;
-            var merged = false;
-            foreach (var set in Sets(all, loose)) merged |= Join(set);
+            foreach (var set in Sets(all, loose)) Join(set);
             if (_map.Count > 0) _animator.Rename(_map);
-            if (merged) _o.Refresh();
         }
 
-        /// <summary>Joins a set, or as much of it as looks the same. False when all of them stay apart.</summary>
-        bool Join(List<Renderer> set)
+        /// <summary>Joins a set, or as much of it as looks the same.</summary>
+        void Join(List<Renderer> set)
         {
             var alone = set.Where(r => r is SkinnedMeshRenderer).ToList();
             // see-through meshes are sorted by distance as long as they are separate, so joining them needs a look
-            var merged = JoinParts(set, (part, keep) => (_o.Look != null || PokoMeshes.Quiet(part)) && Build(part, keep), alone);
+            JoinParts(set, (part, keep) => (_o.Look != null || PokoMeshes.Quiet(part)) && Build(part, keep), alone);
             foreach (var r in alone) Build(new List<Renderer> { r });
-            return merged;
         }
 
         /// <summary>Joins all of them. When that looks different it finds the one that does not fit, so that one mesh does not keep all the others apart.</summary>
@@ -439,7 +436,8 @@ namespace PokoOptimizedTool
                 finally { if (trial) Object.DestroyImmediate(trial); }
             }
             if (!keep) { _o.Store.Drop(built.Mesh); return true; }
-            if (pictures) { _o.Store.Drop(built.Mesh); Make(true); }
+            // unless the one in the picture has everything already
+            if (pictures && (used.Count < shapes.Count || Options.RemoveHiddenPolygons)) { _o.Store.Drop(built.Mesh); Make(true); }
             MoveEyelids(set, shapes);
             Fill(host);
             foreach (var kv in map) _map[kv.Key] = kv.Value;

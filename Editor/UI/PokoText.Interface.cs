@@ -187,6 +187,7 @@ namespace PokoOptimizedTool
                 "업로드할 때 무엇이 이루어지는지 미리 보여 줍니다. 원본 옆에 클론 \"{0}\"를 만들고 최적화한 내용을 모두 나열합니다.\n\n원본은 바뀌지 않습니다. Apply on Upload가 같은 일을 자동으로 하므로 클론을 업로드할 필요는 없습니다. Revert로 클론을 지울 수 있습니다.",
                 "提前查看上传时会做什么：在原模型旁边创建克隆体“{0}”，并列出所有优化内容。\n\n原模型不会改变。Apply on Upload 会自动完成同样的工作，因此不需要上传克隆体。按 Revert 可以移除克隆体。");
             Add("ui.revert", "Revert");
+            Add("ui.revertMode", "Close Prefab Mode first. A copy can only be removed in a scene.", "先に Prefab Mode を閉じてください。コピーはシーンの中でのみ削除できます。", "ออกจาก Prefab Mode ก่อน เพราะลบสำเนาได้เฉพาะในฉาก", "먼저 Prefab Mode를 닫으세요. 복사본은 씬에서만 지울 수 있습니다.", "请先退出 Prefab Mode。副本只能在场景中移除。");
             Add("tip.revert",
                 "Removes the optimized clone and the files that were made for it, and shows the original again. You can also turn Apply on Upload off here.\n\nThe original avatar was never changed, so everything is as it was before.",
                 "最適化済みクローンと、そのために作成したファイルを削除し、元のアバターを表示します。Apply on Upload もここでオフにできます。\n\n元のアバターは一度も変更していないため、すべて元どおりになります。",

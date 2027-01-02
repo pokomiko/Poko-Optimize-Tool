@@ -23,7 +23,7 @@ namespace PokoOptimizedTool
             public Stopped(string avatar, string reason, Exception e) : base(PokoText.Format("ui.uploadFailed", avatar, reason), e) { Avatar = avatar; Reason = reason; }
         }
 
-        sealed class Job { public PokoSettings Settings; public PokoReport Report; public HashSet<Material> Locked; public bool Clone; public int PhysBones, Colliders; public System.Diagnostics.Stopwatch Time; }
+        sealed class Job { public PokoSettings Settings; public PokoReport Report; public HashSet<Material> Waited = new HashSet<Material>(); public bool Clone; public int PhysBones, Colliders; public System.Diagnostics.Stopwatch Time; }
 
         /// <summary>Set by the NDMF plugin. The steps then run inside NDMF, in the right order with Modular Avatar.</summary>
         public static bool HandledByNdmf;
@@ -100,10 +100,15 @@ namespace PokoOptimizedTool
             if (adapted.Count > 0) job.Report.Note(PokoZone.Texture, "log.adapted", adapted.Count);
             Run(root, job, () =>
             {
-                // the first stage of a clone was done long ago, but these materials had to wait there as well
-                job.Locked = new PokoUsage(root, new PokoClips(root)).LockedMaterials;
-                if (clone) return;
+                if (clone)
+                {
+                    // the first stage of a clone was done long ago, but these materials had to wait there as well. Without this list only a few textures stay larger
+                    try { job.Waited = new PokoUsage(root, new PokoClips(root)).LockedMaterials; }
+                    catch (Exception e) { job.Report.Debug(e.ToString()); }
+                    return;
+                }
                 var optimizer = PokoGuard.Run(root, settings, job.Report, () => new PokoOptimizer(root, settings, job.Report, store, Progress), o => o.Outfit(), store);
+                job.Waited = optimizer.Waited;
                 Save(job, store, root);
                 ExcludeFromCompressor(root, store.Folder, store.Textures.Concat(optimizer.Judged));
             });
@@ -121,7 +126,7 @@ namespace PokoOptimizedTool
             var after = before;
             Run(root, job, () =>
             {
-                var optimizer = PokoGuard.Run(root, job.Settings, job.Report, () => new PokoOptimizer(root, job.Settings, job.Report, store, Progress) { Waited = job.Locked }, o => o.Baked(), store);
+                var optimizer = PokoGuard.Run(root, job.Settings, job.Report, () => new PokoOptimizer(root, job.Settings, job.Report, store, Progress) { Waited = job.Waited }, o => o.Baked(), store);
                 Save(job, store, root);
                 ExcludeFromCompressor(root, store.Folder, store.Textures.Concat(optimizer.Judged));
                 after = PokoStats.Measure(root);

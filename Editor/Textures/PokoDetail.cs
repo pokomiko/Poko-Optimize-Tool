@@ -257,7 +257,9 @@ namespace PokoOptimizedTool
                 }
                 var alpha = sheet.HasAlpha && s.UsesAlpha(m, n);
                 var limit = s.Cutoff(m, n, animated);
-                if (limit >= 0) e.Limits.Add((limit, sheet.Read == "r"));
+                // an edge that an animation moves can be anywhere, but most of the time it is where the material has it
+                var now = limit >= 0 ? limit : s.Cutoff(m, n, null);
+                if (now >= 0) e.Limits.Add((now, sheet.Read == "r"));
                 var soft = limit < 0 || s.Fades(m, n);
                 e.SoftAlpha |= alpha && soft;
                 e.SoftRed |= soft || sheet.Read != "r";
